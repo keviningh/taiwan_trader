@@ -1,0 +1,39 @@
+{
+    "TAIFEX.TX": {
+        "20260716": {
+            "from": "TX202607",
+            "to": "TX202608",
+            "price_date": "20260715",
+            "old_settle": 45830.0,
+            "new_settle": 46066.0
+        },
+        "20260820": {
+            "from": "TX202608",
+            "to": "TX202609",
+            "price_date": "20260819",
+            "old_settle": 44612.0,
+            "new_settle": 44500.0
+        },
+        "20260917": {
+            "from": "TX202609",
+            "to": "TX202610",
+            "price_date": "20260916",
+            "old_settle": 45759.0,
+            "new_settle": 46060.0
+        },
+        "20261022": {
+            "from": "TX202610",
+            "to": "TX202611",
+            "price_date": "20261021",
+            "old_settle": 46650.0,
+            "new_settle": 47013.0
+        },
+        "20261119": {
+            "from": "TX202611",
+            "to": "TX202612",
+            "price_date": "20261118",
+            "old_settle": 40024.0,
+            "new_settle": 40332.0
+        }
+    }
+}

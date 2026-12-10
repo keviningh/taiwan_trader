@@ -1,0 +1,32 @@
+{
+    "TW_RETAIL": {
+        "TWSE.STK": {
+            "commission": 0.001425,
+            "commission_by_volume": false
+        },
+        "TWSE.ETF": {
+            "commission": 0.001425,
+            "commission_by_volume": false
+        },
+        "TPEX.STK": {
+            "commission": 0.001425,
+            "commission_by_volume": false
+        },
+        "TPEX.ETF": {
+            "commission": 0.001425,
+            "commission_by_volume": false
+        },
+        "TAIFEX.TX": {
+            "commission": 40,
+            "commission_by_volume": true
+        },
+        "TAIFEX.MTX": {
+            "commission": 25,
+            "commission_by_volume": true
+        },
+        "TAIFEX.TMF": {
+            "commission": 20,
+            "commission_by_volume": true
+        }
+    }
+}

@@ -1,0 +1,50 @@
+# 依賴宣告與測試設定。
+#
+# 為什麼要分層：這個專案的三個部分依賴程度差很多，混在一起宣告會逼人裝用不到的東西，
+# 也讓 CI 沒辦法只跑「不需要 wtpy 與 storage/ 資料」的那一層。
+#
+#   核心引擎   backtest/{engine,account,metrics,compare,config}.py
+#              零第三方依賴，純標準函式庫。0.1 / 0.2 的測試只需要 dev 這組。
+#   plot       backtest/analysis/report.py  需要 matplotlib + numpy
+#   wt         backtest_wt/、market_updater/、tools/  需要 wtpy + requests
+#
+# 版本下限寫的是「開發當下實測可用的版本」，不是查證過的最低相容版本。真的需要往下
+# 相容時再逐一驗，不要憑印象放寬。
+#
+# 沒有 [build-system]：這個 repo 不是要打包發佈的套件，只是要宣告依賴與讓 pytest
+# 找得到 backtest。若哪天要 pip install -e . 再補。
+
+[project]
+name = "taiwan-trader"
+version = "0.1.0"
+description = "台指期資料管線、WonderTrader 回測，以及一個自己手寫的最小回測引擎"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.11", "numpy>=2.5"]
+wt = ["wtpy>=0.9.10", "requests>=2.34"]
+dev = ["pytest>=9", "hypothesis>=6"]
+
+[tool.pytest.ini_options]
+# backtest 用的是平坦模組（from account import ...），不是套件，所以要把
+# 那個目錄本身推進 sys.path。pytest 預設只會推測試檔所在的目錄（也就是 tests/）。
+#
+# 進入點（run_*.py / verify_*.py）不受這個設定影響：以腳本方式執行時，Python 會把
+# 腳本自己的目錄放進 sys.path[0]，所以 `python3 backtest/run_futures.py`（或編輯器的
+# 執行按鈕）本來就找得到同目錄的模組。
+pythonpath = ["backtest", "."]
+testpaths = ["tests"]
+addopts = "-q"
+
+# 字型不是 pip 裝得到的依賴，但缺了 report.py 只會畫出豆腐字、不會報錯，所以記在這裡：
+#   Debian/Ubuntu:  sudo apt install fonts-noto-cjk
+#   需要的 family:  Noto Sans CJK TC（見 report.py 的 plt.rcParams 設定）
+
+[tool.ruff.lint.per-file-ignores]
+# 進入點先把專案根目錄加進 sys.path（common/ 在那裡），之後的 import 才找得到
+"market_updater/update_taiwan.py" = ["E402"]
+"backtest/run_futures.py" = ["E402"]
+"backtest/run_stock.py" = ["E402"]
+"backtest/verify_futures.py" = ["E402"]
+"backtest/verify_stock.py" = ["E402"]

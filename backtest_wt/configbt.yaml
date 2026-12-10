@@ -1,0 +1,15 @@
+env:
+    mocker: cta
+replayer:
+    basefiles:
+        commodity: common/commodities.json
+        contract: common/contracts.json
+        holiday: common/holidays.json
+        session: common/sessions.json
+    stime: 202001020900
+    etime: 202606240900
+    fees: common/fees.json
+    mode: csv
+    store:
+        path: ../storage/
+        module: WtDataStorage   #历史数据存储模块，如果是csv，该配置不生效

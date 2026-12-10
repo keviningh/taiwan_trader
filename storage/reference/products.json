@@ -1,0 +1,201 @@
+{
+    "ticks": {
+        "TW_STOCK": [
+            {
+                "price_from": 0,
+                "tick": 0.01
+            },
+            {
+                "price_from": 10,
+                "tick": 0.05
+            },
+            {
+                "price_from": 50,
+                "tick": 0.1
+            },
+            {
+                "price_from": 100,
+                "tick": 0.5
+            },
+            {
+                "price_from": 500,
+                "tick": 1
+            },
+            {
+                "price_from": 1000,
+                "tick": 5
+            }
+        ],
+        "TW_ETF": [
+            {
+                "price_from": 0,
+                "tick": 0.01
+            },
+            {
+                "price_from": 50,
+                "tick": 0.05
+            }
+        ],
+        "TW_FUTURES": [
+            {
+                "price_from": 0,
+                "tick": 1
+            }
+        ]
+    },
+    "sessions": {
+        "TW_STOCK": {
+            "sections": [
+                {
+                    "name": "day",
+                    "open": "09:00",
+                    "close": "13:30",
+                    "opening_auction": [
+                        "08:30",
+                        "09:00"
+                    ],
+                    "closing_auction": [
+                        "13:25",
+                        "13:30"
+                    ]
+                }
+            ]
+        },
+        "TW_FUTURES": {
+            "sections": [
+                {
+                    "name": "night",
+                    "open": "15:00",
+                    "close": "05:00",
+                    "opening_auction": [
+                        "14:50",
+                        "15:00"
+                    ]
+                },
+                {
+                    "name": "day",
+                    "open": "08:45",
+                    "close": "13:45",
+                    "opening_auction": [
+                        "08:30",
+                        "08:45"
+                    ]
+                }
+            ]
+        }
+    },
+    "expiries": {
+        "TW_INDEX_MONTHLY": {
+            "weekday": "wednesday",
+            "nth_in_month": 3,
+            "last_trading_day_sections": {
+                "day": {
+                    "close": "13:30"
+                }
+            }
+        }
+    },
+    "taxes": {
+        "TW_STOCK": {
+            "buy": 0.0,
+            "sell": 0.003,
+            "sell_daytrade": 0.0015
+        },
+        "TW_ETF": {
+            "buy": 0.0,
+            "sell": 0.001
+        },
+        "TW_FUTURES": {
+            "buy": 0.00002,
+            "sell": 0.00002
+        }
+    },
+    "exchanges": {
+        "TWSE": {
+            "name": "臺灣證券交易所",
+            "timezone": "Asia/Taipei",
+            "currency": "TWD",
+            "calendar": "TAIWAN",
+            "products": {
+                "STK": {
+                    "name": "台股上市股票",
+                    "security_type": "stock",
+                    "multiplier": 1,
+                    "tick": "TW_STOCK",
+                    "session": "TW_STOCK",
+                    "tax": "TW_STOCK"
+                },
+                "ETF": {
+                    "name": "台股上市ETF",
+                    "security_type": "etf",
+                    "multiplier": 1,
+                    "tick": "TW_ETF",
+                    "session": "TW_STOCK",
+                    "tax": "TW_ETF"
+                }
+            }
+        },
+        "TPEX": {
+            "name": "證券櫃檯買賣中心",
+            "timezone": "Asia/Taipei",
+            "currency": "TWD",
+            "calendar": "TAIWAN",
+            "products": {
+                "STK": {
+                    "name": "台股上櫃股票",
+                    "security_type": "stock",
+                    "multiplier": 1,
+                    "tick": "TW_STOCK",
+                    "session": "TW_STOCK",
+                    "tax": "TW_STOCK"
+                },
+                "ETF": {
+                    "name": "台股上櫃ETF",
+                    "security_type": "etf",
+                    "multiplier": 1,
+                    "tick": "TW_ETF",
+                    "session": "TW_STOCK",
+                    "tax": "TW_ETF"
+                }
+            }
+        },
+        "TAIFEX": {
+            "name": "臺灣期貨交易所",
+            "timezone": "Asia/Taipei",
+            "currency": "TWD",
+            "calendar": "TAIWAN",
+            "products": {
+                "TX": {
+                    "name": "臺股期貨",
+                    "security_type": "future",
+                    "multiplier": 200,
+                    "tick": "TW_FUTURES",
+                    "session": "TW_FUTURES",
+                    "tax": "TW_FUTURES",
+                    "expiry": "TW_INDEX_MONTHLY",
+                    "initial_margin": 701000
+                },
+                "MTX": {
+                    "name": "小型臺指期貨",
+                    "security_type": "future",
+                    "multiplier": 50,
+                    "tick": "TW_FUTURES",
+                    "session": "TW_FUTURES",
+                    "tax": "TW_FUTURES",
+                    "expiry": "TW_INDEX_MONTHLY",
+                    "initial_margin": 175250
+                },
+                "TMF": {
+                    "name": "微型臺指期貨",
+                    "security_type": "future",
+                    "multiplier": 10,
+                    "tick": "TW_FUTURES",
+                    "session": "TW_FUTURES",
+                    "tax": "TW_FUTURES",
+                    "expiry": "TW_INDEX_MONTHLY",
+                    "initial_margin": 35050
+                }
+            }
+        }
+    }
+}
