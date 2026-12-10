@@ -91,6 +91,16 @@ pip install requests matplotlib numpy pytest hypothesis
   執行假設、風控規則與策略都在檔案開頭設定；結果畫成一張摘要圖，交易明細寫成 csv。
 - **對帳**：先跑 WT 那側 `python backtest_wt/bt_futures.py`，再跑 `python backtest/verify_futures.py`（股票是
   `bt_stock.py` / `verify_stock.py`）。重建 csv 之後，要先清掉 WT 的快取 `storage/his/` 再跑 WT。
+  - ⚠️ **期貨的對帳區間寫死在兩個檔案裡，要改成自己資料有的日子**：新抓的 tick 只有最近約 30 個交易日，原本的
+    2026-07-06 ~ 09-30 不會在裡面。兩邊要對到同一段：
+
+    | 檔案 | 寫法 | 例：交易日 2026-07-06 ~ 09-30 |
+    |---|---|---|
+    | `backtest/verify_futures.py` | `START`、`END` 寫交易日 | `date(2026, 7, 6)`、`date(2026, 9, 30)` |
+    | `backtest_wt/bt_futures.py` | `configBacktest(起點, 終點)`，寫成 `年月日時分` | `202607031459`、`202609301345` |
+
+    WT 的起點是第一個交易日的夜盤開盤（前一個交易日 15:00）**再往前一分鐘** —— WT 的起點不含那一分鐘；終點是最後一天
+    的 13:45。起點之前至少要留一個交易日的資料給兩邊暖身。股票的日線從 2021 年起都抓得到，不用改。
 
 ## 資料
 
