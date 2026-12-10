@@ -62,12 +62,27 @@ market_updater ──> storage/（參考資料、1 分 K、tick）
 
 ## 怎麼跑
 
-需要 Python 3.12 以上。
+### 環境
+
+實測環境是 Linux、Python 3.12，裝在一個獨立的 venv（作者的叫 `wonder-env`）。
+
+tick 存成 WonderTrader 的 `.dsb` 格式（壓縮的二進位檔），讀寫都要 WonderTrader 的 Python 版
+[wtpy](https://github.com/wondertrader/wtpy)：`market_updater` 寫 tick、回測引擎讀 tick、`backtest_wt` 跑 WT 都用到它。
+實測是從原始碼裝 0.9.10（commit `c386cc0`）；wtpy 的 repo 附了編好的 Linux 函式庫，WonderTrader 本體
+（[C++](https://github.com/wondertrader/wondertrader)）不用另外編譯。
 
 ```
-pip install matplotlib numpy pytest hypothesis   # 引擎、報表、測試
-pip install wtpy requests                        # 讀 tick、market_updater、backtest_wt
+python3.12 -m venv ~/python-envs/wonder-env
+source ~/python-envs/wonder-env/bin/activate
+
+git clone https://github.com/wondertrader/wtpy.git
+pip install -e wtpy                               # 讀寫 tick、market_updater、backtest_wt
+pip install requests matplotlib numpy pytest hypothesis
 ```
+
+只跑 1 分 K 的回測與測試可以不裝 wtpy：引擎要讀 tick 時才 import 它。
+
+### 執行
 
 - **測試**：`python -m pytest`。剛 clone 下來沒有行情資料時，需要資料的測試會略過（skipped），不算失敗。
 - **抓資料**：`python market_updater/update_taiwan.py`，會建出 `storage/csv/`、`storage/bin/`。⚠️ 期交所只保留最近
