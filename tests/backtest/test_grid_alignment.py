@@ -30,7 +30,7 @@ from core.sim.exchange import SimExchange
 from model.market import Period
 from model.order import Cross, LimitOrder, MarketOrder, OCAOrder, OrderSide, TouchOrder
 
-from tests.backtest.helpers import FakeHistory, make_bar
+from tests.backtest.helpers import FakeHistory, make_bar, needs_market_data
 
 TICK = 1.0  # TX 的跳動（RAW 空間）
 BUY, SELL = OrderSide.BUY, OrderSide.SELL
@@ -82,6 +82,7 @@ FAKE_FACTORS = [
 # ---------------------------------------------------------------- 係數表
 
 
+@needs_market_data
 def test_factor_table_matches_the_hot_file(tx):
     """
     這條是**防分岔**的：係數規則只有一份（common.rollover），但算到哪一天不同 —— HOT csv 算到

@@ -18,7 +18,7 @@ from core.market.ticks import TickArchive
 from core.sim.broker import SimBroker
 from core.sim.exchange import SimExchange
 
-from tests.backtest.helpers import FakeHistory
+from tests.backtest.helpers import FakeHistory, needs_market_data
 
 BOTH = FlatBeforeClose(sections=frozenset({"night", "day"}), no_new_within=timedelta(minutes=15), flatten_within=timedelta(minutes=5))
 
@@ -43,6 +43,7 @@ def test_raw_switches_contracts_like_hot_but_is_not_adjusted(raw, hot):
     assert (month.is_continuous, month.is_adjusted) == (False, False)
 
 
+@needs_market_data
 def test_raw_trades_the_same_contract_as_hot_every_day(raw, hot):
     days = TickArchive(hot).trading_dates()
     assert days
@@ -50,6 +51,7 @@ def test_raw_trades_the_same_contract_as_hot_every_day(raw, hot):
     assert len({raw.contract_on(d) for d in days}) > 1  # 封存跨過換月，比對才有意義
 
 
+@needs_market_data
 def test_raw_has_no_factor_and_snaps_on_the_raw_grid(raw, hot):
     day = TickArchive(hot).trading_dates()[0]
     with pytest.raises(ValueError, match="沒有復權"):
@@ -65,6 +67,7 @@ def test_raw_is_read_from_ticks_only(raw):
         MarketHistory(raw, period="m1")
 
 
+@needs_market_data
 def test_raw_ticks_are_that_contracts_prices_and_hot_divided_by_the_factor(raw, hot):
     """第一個交易日：RAW 串流的價格就是那個月份合約的封存，HOT 除以當天係數也回到它（HOT 四捨五入到 0.01）。"""
     day = TickArchive(hot).trading_dates()[0]

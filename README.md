@@ -1,51 +1,129 @@
 # taiwan_trader
 
-以 [WonderTrader](https://github.com/wondertrader/wondertrader) 為交易/回測引擎，處理台股（TWSE/TPEX）與台指期貨（TAIFEX）行情資料的更新、回測與量化策略專案。
+**English summary.** A backtesting engine for Taiwan index futures (TAIFEX TX) and stocks, written from scratch:
+the market data pipeline, order management, a simulated broker and exchange, a risk layer and the accounting.
+Every execution assumption is decided explicitly and written down, and the engine is reconciled trade by trade
+against [WonderTrader](https://github.com/wondertrader/wondertrader).
+
+- **Layered execution**: strategy → declarative OMS → risk → simulated broker → simulated exchange, with latency,
+  cancel/fill races and cancel-before-new.
+- **Reconciled against WonderTrader**: 13,602 futures trades and 36 stock trades match on signals, fill prices,
+  P&L and daily equity.
+- **Risk layer**: flat before close, margin, daily loss limit, halting.
+- **One loop for ticks and bars**; back-adjusted (HOT) and real-price (RAW) continuous contracts; trading ranges by
+  trading day, reading only the data the strategy needs to warm up.
+- **Design documents for every decision**, including what the engine deliberately does not simulate.
+
+The documentation below and in the code is in Traditional Chinese.
+
+---
+
+## 這是什麼
+
+處理台指期（TAIFEX）與台股（TWSE / TPEX）的回測專案，三個部分：
+
+- **`backtest/`：自己寫的回測引擎**。目的不是功能完整，而是把每一個成交假設自己決定一次、寫清楚理由與代價，
+  再跟 WonderTrader 比對，找出套件替我們做了哪些原本不知道的決定。
+- **`market_updater/`：每日資料更新**。從證交所、櫃買中心、期交所抓參考資料與行情，建 1 分 K 與連續合約。
+- **`backtest_wt/`：WonderTrader 那一側**。同樣的策略在 WT 上跑一次，當作對帳的基準。
+
+## 引擎的特點
+
+- **宣告式 OMS、照「誰做的」分層**：策略每根 bar 宣告現在想要的單，OMS 跟在外的單比對出新單、改單、撤單；
+  風控只判斷、OMS 動手；券商扣著條件單與預約單；交易所撮合、套用盤別與滑價。延遲、撤單途中先成交的競態、
+  先撤後送都模擬得到。
+- **跟 WonderTrader 逐筆對帳**：期貨 13,602 筆、股票 36 筆，訊號、成交價、逐筆毛損益、逐日權益四個階段全部一致；
+  費用的口徑差異列出來並說明差在哪。
+- **風控層**：收盤前平倉、保證金（風險指標低了只准減倉、再低就平倉）、單日虧損上限、停機。
+- **tick 與 bar 走同一個迴圈**：決策時間由時鐘決定，不偷看還沒處理的資料；bar 模式有悲觀的撮合規則，
+  tick 模式逐筆撮合。
+- **連續合約兩種**：HOT（回頭復權，給長期策略）、RAW（每天用當天的合約、實際價格，給日內策略）。
+- **交易區間用交易日**：夜盤屬於隔天的交易日、結算日提早收盤、颱風停市都照日曆；資料只從暖身需要的那天開始讀。
+- **每個決定都有設計文件**：結論、為什麼、代價，包括「本引擎不模擬的事」。見 [backtest/Design/](backtest/Design/README.md)。
+
+## 架構
+
+```
+market_updater ──> storage/（參考資料、1 分 K、tick）
+                       │
+                       ▼
+               MarketHistory.stream()          bar 或 tick，照時間順序
+                       │
+         時鐘、MarketData（多週期彙總）──> Strategy.decide()    宣告想要的單
+                                               │
+                         OrderManager          比對在外的單；套用風控的限制與事前檢查
+                                               │
+                         SimBroker             條件單、預約單、延遲
+                                               │
+                         SimExchange           撮合、滑價、盤別
+                                               │
+                         Account               FIFO 記帳、手續費與稅
+```
+
+## 怎麼跑
+
+需要 Python 3.12 以上。
+
+```
+pip install matplotlib numpy pytest hypothesis   # 引擎、報表、測試
+pip install wtpy requests                        # 讀 tick、market_updater、backtest_wt
+```
+
+- **測試**：`python -m pytest`。剛 clone 下來沒有行情資料時，需要資料的測試會略過（skipped），不算失敗。
+- **抓資料**：`python market_updater/update_taiwan.py`，會建出 `storage/csv/`、`storage/bin/`。⚠️ 期交所只保留最近
+  約 30 個交易日的 tick，所以新抓只拿得到最近這一段。
+- **回測**：`python backtest/run_futures.py`（期貨）、`backtest/run_stock.py`（股票）。商品、週期、交易日區間、
+  執行假設、風控規則與策略都在檔案開頭設定；結果畫成一張摘要圖，交易明細寫成 csv。
+- **對帳**：先跑 WT 那側 `python backtest_wt/bt_futures.py`，再跑 `python backtest/verify_futures.py`（股票是
+  `bt_stock.py` / `verify_stock.py`）。重建 csv 之後，要先清掉 WT 的快取 `storage/his/` 再跑 WT。
+
+## 資料
+
+`storage/reference/`（商品規格、交易時段、日曆、換月排程、標的名冊）進 git；行情資料不進：
+
+| 位置 | 內容 | 不見了怎麼辦 |
+|---|---|---|
+| `storage/csv/` | 股票日線、期貨 1 分 K（RAW / HOT） | 重抓股票、從 tick 重建 |
+| `storage/bin/ticks/` | 期貨 tick | **只有這份重建不了**：另外備份在私人 repo `taiwan_trader_ticks` |
+| `storage/his/` | WonderTrader 的快取 | 從 csv 重建 |
+
+資料管線的設計（參考資料不從行情反推、tick 缺的才抓、1 分 K 只建到日曆核對過的那天）見
+[market_updater/README.md](market_updater/README.md)。
 
 ## 目錄結構
 
 ```
-common/         參考資料的讀取與規則（商品設定、日曆、換月排程），market_updater、backtest、backtest_wt 共用；只讀不寫
-market_updater/  每日資料更新：從證交所、櫃買中心、期交所抓參考資料與行情資料，寫進 storage/
-  update_taiwan.py  唯一進入點：追蹤清單（要下載哪些行情）寫在這裡
-  sources/        外部來源：連線、節流、解析（一個網站一個）
-  reference/      參考資料的更新：日曆、換月排程、標的名冊；期貨合約規則（商品設定讀 common/）
-  market/         行情資料：股票日線、期貨 tick；從 tick 建 1 分 K 與連續合約
-  storage/        行情資料的讀寫：位置、檔名、格式（Storage、WtDsb）
-storage/        資料落地位置：reference/（參考資料，進版控）、csv/（bar）、bin/ticks/（tick，另外備份）、his/（WT 的快取）
-backtest_wt/    WonderTrader 側的回測：進入點、設定檔與 CTA 策略
-  common/       wt_config.py 從 storage/reference/ 產生的 WT 設定（不進版控、不要手改）
-  strategies/   CTA 策略實作（DualThrust、RBreaker）
-tools/          手動診斷用的小工具
+backtest/          自己寫的回測引擎
+  core/            引擎、帳戶、商品、OMS 與風控（execution/）、市場資料（market/）、模擬券商與交易所（sim/）
+  model/           策略與平台共用的型別：K 線、tick、委託
+  strategies/      策略
+  analysis/        績效指標、報表、交易明細、對帳比較
+  Design/          設計文件
+  run_*.py         回測進入點；verify_*.py 跟 WT 對帳
+backtest_wt/       WonderTrader 那一側：進入點、設定產生器、策略
+market_updater/    每日資料更新，進入點 update_taiwan.py
+common/            參考資料的讀取與規則，三邊共用、只讀不寫
+storage/           資料（只有 reference/ 進 git）
+tests/             引擎與參考資料的測試
+tools/             手動診斷用的小工具
 ```
 
-## market_updater — 每日資料更新
+## 策略
 
-進入點是 `market_updater/update_taiwan.py`，照依賴順序跑：日曆 → 換月排程、標的名冊 → 股票日線、期貨 tick
-→ 1 分 K → 連續合約。分層、格式與取捨見 [market_updater/README.md](market_updater/README.md)。
+策略是用來檢驗引擎的，不是要證明能賺錢。
 
-- **參考資料不從行情反推**：日曆比對證交所的實際交易日、換月照合約規則用結算價、期貨合約名冊由規則產生。
-- **期貨 tick 缺的才抓**：最近 30 個交易日 × 規則決定的月份（近月與下個月），中間漏掉的下次跑會補上。
-- **1 分 K 只建到日曆核對過的那天**：還沒確認的臨時停市（颱風）不會被當成缺資料。
-- **手寫的只有兩份**：`storage/reference/products.json`（商品、交易時段、稅）與 `brokers.json`（券商的手續費）。
+| 策略 | 用途 |
+|---|---|
+| `DualThrust` | 期貨對帳的基準，翻譯自 WT 版，不改行為 |
+| `MaCross` | 股票對帳的基準（日線均線交叉、只做多） |
+| `DualThrustDay` / `DualThrustDayOCA` | 軌用日線、觸發用 m1；比較兩種進場方式 |
+| `RBreaker` / `RBreakerScaled` | 日內策略，經典版與參數版 |
+| `MaCrossIntraday` / `MaCrossVolume` | 日內均線交叉，比較時間 K 與量 K |
 
-## storage/ 為什麼不進版控，以及 tick 的備份
+## 文件
 
-`storage/` 只有 `reference/` 進這個 repo（手寫的設定與程式產生的參考資料，都很小）；其他是資料、會持續成長，
-不進版控（見 `.gitignore`）。其中只有**期貨 tick**
-重新產生不了：期交所只留最近約 30 個交易日，所以另外備份在 [taiwan_trader_ticks](https://github.com/keviningh/taiwan_trader_ticks)，
-那是唯一的一份。股票日線可以重抓，RAW/HOT bar 與 WonderTrader 的 `.dsb` 快取可以從 tick 重建。
-
-- 新的電腦還原：`git clone git@github.com:keviningh/taiwan_trader_ticks.git storage/bin/ticks`
-- 每天更新完：在 `storage/bin/ticks/` 裡 `git add . && git commit -m "ticks $(date +%F)" && git push`
-
-tick 備份是獨立的 repo，不是這個 repo 的 submodule：tick 只會一直往後增加，不需要「程式的某個版本對應到資料的
-某個版本」，綁成 submodule 反而每天都要在這裡多一個更新指標的 commit。
-
-## backtest / strategies
-
-`backtest_wt/bt_futures.py` / `bt_stock.py` 是回測進入點（期貨 / 股票），讀取 `backtest_wt/configbt.yaml`，載入 `backtest_wt/strategies/` 底下的 CTA 策略（`DualThrust`、`RBreaker`、`MaCross`）對 `storage/` 裡的資料做回測，並輸出績效分析到 `backtest_wt/outputs_bt/`。
-
-## tools
-
-`tools/inspect_dsb.py`：手動把單一 `.dsb`（tick 或 bar）檔案轉存成 csv，方便肉眼檢查內容，不屬於每日更新 pipeline 的一部分。
+- [backtest/Design/](backtest/Design/README.md)：現在的設計。委託與撮合、時間與資料、策略介面、記帳、對帳各一份，
+  加上決策索引與測試對照
+- [market_updater/README.md](market_updater/README.md)：資料管線
+- [TODO.md](TODO.md)：待辦與優先序
+- [CHANGELOG.md](CHANGELOG.md)：改動紀錄

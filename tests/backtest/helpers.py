@@ -7,6 +7,9 @@
 """
 
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
+
+import pytest
 
 from core.account import Account, Commission
 from core.engine import BacktestEngine
@@ -18,6 +21,13 @@ from core.sim.broker import SimBroker
 from core.sim.exchange import SimExchange
 from model.market import Bar, Period, PriceRange
 from model.order import Cross, MarketOrder, OrderSide, TouchOrder
+
+# 行情資料（1 分 K 與 tick）不進 git，跑 market_updater/update_taiwan.py 才有。剛 clone 下來沒有，用到的測試略過而不是失敗
+_STORAGE = Path(__file__).resolve().parents[2] / "storage"
+needs_market_data = pytest.mark.skipif(
+    not (_STORAGE / "csv" / "TAIFEX.TX.HOT_m1.csv").exists() or not any((_STORAGE / "bin" / "ticks").glob("*/*.dsb")),
+    reason="需要本機的行情資料（先跑 market_updater/update_taiwan.py）",
+)
 
 # 沒有任何風控規則。沒開單日虧損就沒有狀態，共用一個沒關係；呼叫端寫 risk=NO_LIMITS 就看得出這次不限制
 NO_LIMITS = RiskManager(max_position=None, flat_before_close=None, margin=None, daily_loss=None)

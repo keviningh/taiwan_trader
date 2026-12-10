@@ -18,6 +18,8 @@ from core.market.history import MarketHistory
 from core.market.ticks import TickArchive
 from model.market import Period
 
+from tests.backtest.helpers import needs_market_data
+
 
 @pytest.fixture(scope="module")
 def tx() -> Instrument:
@@ -116,6 +118,7 @@ def test_wrong_columns_fail_at_construction(tx, tmp_path, monkeypatch):
 # ---------------------------------------------------------------- bar
 
 
+@needs_market_data
 def test_bars_are_chronological_and_carry_the_trading_date(hist):
     """時間遞增、交易日不倒退 —— 後者是 `ticks_in` 與日線彙總的前提。"""
     bars = hist._bars.bars
@@ -124,6 +127,7 @@ def test_bars_are_chronological_and_carry_the_trading_date(hist):
     assert tds == sorted(tds)
 
 
+@needs_market_data
 def test_night_session_bar_belongs_to_the_next_trading_date(hist):
     """
     夜盤 15:00 的 bar 掛鐘還在前一天，交易日卻是隔天 —— 這是整個專案最容易錯的一條
@@ -133,6 +137,7 @@ def test_night_session_bar_belongs_to_the_next_trading_date(hist):
     assert night.trading_date > night.dt.date()
 
 
+@needs_market_data
 def test_minute_bars_end_one_length_later(hist):
     """
     `end_dt` 由讀檔的地方填（決策 #36）。該節最後一根也一樣：13:44 那根含 13:45:00 的成交，
@@ -143,6 +148,7 @@ def test_minute_bars_end_one_length_later(hist):
     assert any(b.end_dt.time() == time(13, 45) for b in bars)
 
 
+@needs_market_data
 def test_daily_bars_end_at_the_last_close_of_their_trading_date():
     """日線的標籤是開盤（09:00），收完是當天最後一節的收盤（13:30）。"""
     stk = MarketHistory(Instrument("TWSE", "STK", contract="2330"), period="d")
@@ -174,6 +180,7 @@ def test_futures_daily_ends_at_the_day_close_not_the_night_close(tx, tmp_path, m
     ]
 
 
+@needs_market_data
 def test_period_mismatch_is_rejected(hist):
     """
     檔名說 m1，資料本身也要說得通。有了這道檢查，彙總方向就能純比標籤的算術，
@@ -185,6 +192,7 @@ def test_period_mismatch_is_rejected(hist):
         archive_m5._check_period_matches(hist._bars.bars)
 
 
+@needs_market_data
 def test_calendar_that_ends_too_early_is_rejected(tx):
     """
     假日曆沒涵蓋到 bar 的範圍時，`trading_date` 會把休市日當成交易日往後推 ——
@@ -196,6 +204,7 @@ def test_calendar_that_ends_too_early_is_rejected(tx):
         MarketHistory(inst, period="m1")._bars.bars
 
 
+@needs_market_data
 def test_calendar_agrees_with_the_exchanges_trading_dates(tx):
     """
     RAW 快取的 `trading_date` 欄來自 tick 檔名，也就是交易所分的交易日；日曆算的要一模一樣。
@@ -221,6 +230,7 @@ def test_calendar_agrees_with_the_exchanges_trading_dates(tx):
     ],
     ids=["missing_closure", "extra_closure"],
 )
+@needs_market_data
 def test_tick_file_contradicting_the_calendar_is_rejected(closed_days, match):
     """讀 tick 時頭尾各驗一筆：verify 不讀 tick，靠的是上面那條；這條擋 tick base 回測。"""
     inst = Instrument("TAIFEX", "TX", contract="HOT")
@@ -229,6 +239,7 @@ def test_tick_file_contradicting_the_calendar_is_rejected(closed_days, match):
         TickArchive(inst).day(date(2026, 7, 13))
 
 
+@needs_market_data
 def test_bars_are_lazy_and_cached(tx):
     """bar 有數萬列，建構時不該付那個成本 —— 第一次存取才載入，之後重用同一份。"""
     h = MarketHistory(tx, period="m1")
@@ -237,6 +248,7 @@ def test_bars_are_lazy_and_cached(tx):
     assert h._bars.bars is first
 
 
+@needs_market_data
 def test_stream_since_starts_at_that_trading_day(hist, tx):
     """`since` 是暖身起點：從那個交易日的第一根開始，跟從頭讀時那天的第一根一樣；tick 更早的日子不讀。"""
     bars = list(hist.stream())
@@ -256,6 +268,7 @@ def _bar_at(hist, text: str):
     return next(b for b in hist._bars.bars if b.dt.strftime("%Y-%m-%d %H:%M") == text)
 
 
+@needs_market_data
 def test_ticks_in_matches_the_bar_it_came_from(hist, tx):
     """
     bar 是從 tick 建出來的，所以切出來的區間 high/low 必須等於 bar 自己的。
@@ -270,6 +283,7 @@ def test_ticks_in_matches_the_bar_it_came_from(hist, tx):
     assert min(t.price for t in seg) == pytest.approx(b.low / f, abs=0.6)
 
 
+@needs_market_data
 def test_ticks_in_is_half_open(hist):
     """下一根 bar 正好從 end 開始，閉區間會讓同一筆 tick 同時屬於兩根。"""
     b = _bar_at(hist, "2026-07-09 10:00")
@@ -279,6 +293,7 @@ def test_ticks_in_is_half_open(hist):
     assert max(t.dt for t in seg) < end
 
 
+@needs_market_data
 def test_ticks_in_includes_the_closing_instant_in_the_last_bar(hist):
     """
     區間是 `[dt, end_dt)`，但該節最後一根右端是閉的 —— 13:45:00 的成交在那根的 OHLC 裡，
@@ -294,6 +309,7 @@ def test_ticks_in_includes_the_closing_instant_in_the_last_bar(hist):
     pytest.skip("封存裡沒有收盤那一刻剛好有成交的日子")
 
 
+@needs_market_data
 def test_ticks_in_returns_none_when_the_day_has_no_archive(hist):
     """
     `None` 與空 list 是兩件事：前者是「這個交易日沒有封存」，後者代表 bar 與封存
@@ -305,12 +321,14 @@ def test_ticks_in_returns_none_when_the_day_has_no_archive(hist):
     assert hist.ticks_in(gaps[0]) is None
 
 
+@needs_market_data
 def test_instrument_without_archive_gets_none(tx):
     """個股沒有 tick 封存 —— 引擎靠這個 `None` 決定退回保守假設。"""
     stk = MarketHistory(Instrument("TWSE", "STK", contract="2330"), period="d")
     assert stk.ticks_in(stk._bars.bars[-1]) is None
 
 
+@needs_market_data
 def test_tick_cache_survives_and_rebuilds(hist):
     """
     只快取最近用過的那一天：引擎按時間順序跑，命中率接近 100%；全部留著要約 0.9GB。
@@ -325,6 +343,7 @@ def test_tick_cache_survives_and_rebuilds(hist):
     assert [t.dt for t in again] == [t.dt for t in first]
 
 
+@needs_market_data
 def test_daily_series_covers_the_whole_trading_date(tx):
     """日線沒有固定長度，`ticks_in` 涵蓋整個交易日而不是某段分鐘。"""
     stk = MarketHistory(Instrument("TWSE", "STK", contract="2330"), period="d")
@@ -336,11 +355,13 @@ def test_daily_series_covers_the_whole_trading_date(tx):
 # ---------------------------------------------------------------- 串流（決策 #34）
 
 
+@needs_market_data
 def test_bar_stream_is_the_bar_archive_in_order(hist):
     bars = list(hist.stream())
     assert bars == hist._bars.bars
 
 
+@needs_market_data
 def test_tick_stream_is_converted_to_hot_and_ordered(tx):
     """
     tick 在 history 換成 HOT，算法跟 CSV 一樣（`round(RAW × 當天係數, 2)`）；
@@ -364,6 +385,7 @@ def test_tick_period_requires_an_archive():
 # ---------------------------------------------------------------- tick 檔依合約查找（決策 #33）
 
 
+@needs_market_data
 def test_tick_files_follow_the_contract_traded_that_day(tx):
     """
     HOT 查換月排程拿到當天的主力月份；特定月份只拿那個月份 —— 07-06 封存的是 202607，
