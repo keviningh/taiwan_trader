@@ -10,6 +10,8 @@
           （見 Design 決策 #1、#16）。
           這也是唯一碰得到未平倉評價與交易日歸屬的階段。
 
+任何一個階段有差（或費用的量級檢查沒過），`compare()` 回傳 False，verify 腳本以 exit 1 結束 —— 不用靠人眼看輸出。
+
 比對目標是 closes.csv（完整來回），不是 trades.csv（單次成交）——
 後者每列是一個 OPEN 或 CLOSE 動作，跟 Trade 的結構不同。
 
@@ -249,8 +251,8 @@ def compare_signals(mine: ComparableRun, wt: ComparableRun) -> bool:
     return True
 
 
-def compare_fills(mine: ComparableRun, wt: ComparableRun) -> None:
-    """階段二：訊號一致後，比成交價——差異只可能來自成交假設。"""
+def compare_fills(mine: ComparableRun, wt: ComparableRun) -> int:
+    """階段二：訊號一致後，比成交價——差異只可能來自成交假設。回傳不同的筆數。"""
     mine, wt = mine.trades, wt.trades
     shown = 0
     for i, (m, w) in enumerate(zip(mine, wt)):
@@ -268,14 +270,15 @@ def compare_fills(mine: ComparableRun, wt: ComparableRun) -> None:
         shown += 1
 
     print(f"成交價不同的筆數：{shown} / {len(mine)}")
+    return shown
 
 
 def compare_pnl(
     mine: ComparableRun, wt: ComparableRun, *, wt_fee_has_commission: bool
-) -> None:
+) -> int:
     """
     階段三：損益。兩邊在載入時都已經正規化成毛損益，所以這裡若還有差，
-    代表的是記帳本身的問題（契約乘數、方向、口數），而不是手續費口徑。
+    代表的是記帳本身的問題（契約乘數、方向、口數），而不是手續費口徑。回傳逐筆毛損益不同的筆數。
 
     csv 只寫到小數 2 位，所以總計層級出現個位數的差異是顯示精度，不是記帳錯誤。
     """
@@ -320,14 +323,12 @@ def compare_pnl(
     )
     print()
     print("  ※ 斷言的只有【逐筆毛損益】。費用兩行是對照用的：")
+    return shown
 
 
 def compare_equity(
     mine: ComparableRun,
     wt: ComparableRun,
-    *,
-    wt_fee_has_commission: bool,
-    fee_tolerance: float,
 ) -> None:
     """
     階段四：逐交易日對照權益曲線。**只斷言 `realized` 與 `unrealized`**。
@@ -381,13 +382,7 @@ def compare_equity(
     print(f"\n逐日不一致的天數：{shown} / {len(wt_rows)}")
     if not shown and not missing:
         print("✓ realized / unrealized 逐日完全一致")
-
-    _report_costs(
-        mine_by_date,
-        wt_rows,
-        wt_fee_has_commission=wt_fee_has_commission,
-        fee_tolerance=fee_tolerance,
-    )
+    return shown + len(missing)
 
 
 def _report_costs(
@@ -396,9 +391,10 @@ def _report_costs(
     *,
     wt_fee_has_commission: bool,
     fee_tolerance: float,
-) -> None:
+) -> bool:
     """
-    階段四的費用區塊：**只列出、不斷言**（原因見 `compare_equity` 的 docstring）。
+    階段四的費用區塊：費用的值**只列出、不斷言**（原因見 `compare_equity` 的 docstring），
+    只有量級檢查算數 —— 回傳是否在 `fee_tolerance` 以內。
 
     WT 的費用欄位含手續費時（股票），拿自己的手續費 + 稅跟它比；只有稅時（期貨），只比稅。
     比的那一行有個量級檢查 —— 它擋不了小數點後的差異（本來也不該擋），但擋得住
@@ -406,14 +402,14 @@ def _report_costs(
     `products.json` 的稅 + `brokers.json` 的手續費 → `wt_config.py` → WT 這條鏈的東西。
     """
     if not wt_rows:
-        return
+        return True
     w = wt_rows[-1]
     m = mine_by_date.get(w.date)
-    if m is None:
-        return
+    if m is None:  # 缺的那天已經算在階段四
+        return True
 
     print()
-    print("  ── 交易成本（只列出，不參與斷言）" + "─" * 22)
+    print("  ── 交易成本（只列出；量級超過容許值才算失敗）" + "─" * 12)
     mine_cost, wt_cost = (m.fee, w.fee) if wt_fee_has_commission else (m.tax, w.tax)
     diff = mine_cost - wt_cost
     rel = abs(diff) / mine_cost if mine_cost else 0.0
@@ -439,6 +435,7 @@ def _report_costs(
         "兩邊收一樣的費用" if wt_fee_has_commission else "-(手續費 + 稅的復權校正)"
     )
     print(f"  權益差距   {m.dynbalance - w.dynbalance:>33,.0f}   = {explained}")
+    return rel <= fee_tolerance
 
 
 def compare(
@@ -449,7 +446,7 @@ def compare(
     fee_tolerance: float,
 ) -> bool:
     """
-    四階段對帳的進入點。兩邊都已經轉成 ComparableRun 才進來。
+    四階段對帳的進入點。兩邊都已經轉成 ComparableRun 才進來。全部一致（費用量級也在容許內）才回傳 True。
 
     `wt_fee_has_commission`：WT 的費用欄位有沒有含手續費；`fee_tolerance`：費用容許的相對差
     （都見模組說明）。只影響費用怎麼對照，不影響四階段的斷言。
@@ -458,28 +455,47 @@ def compare(
     print("階段一：進出場時機與方向")
     print("=" * 60)
     if not compare_signals(mine, wt):
-        return False
+        return _verdict(["階段一 訊號"])
+
+    failed = []
 
     print()
     print("=" * 60)
     print("階段二：成交價")
     print("=" * 60)
-    compare_fills(mine, wt)
+    if compare_fills(mine, wt):
+        failed.append("階段二 成交價")
 
     print()
     print("=" * 60)
     print("階段三：損益（毛損益口徑）")
     print("=" * 60)
-    compare_pnl(mine, wt, wt_fee_has_commission=wt_fee_has_commission)
+    if compare_pnl(mine, wt, wt_fee_has_commission=wt_fee_has_commission):
+        failed.append("階段三 逐筆毛損益")
 
     print()
     print("=" * 60)
     print("階段四：權益曲線（逐交易日）")
     print("=" * 60)
-    compare_equity(
-        mine,
-        wt,
+    if compare_equity(mine, wt):
+        failed.append("階段四 逐日 realized / unrealized")
+    fees_ok = _report_costs(
+        {d.date: d for d in mine.daily_equity},
+        wt.daily_equity,
         wt_fee_has_commission=wt_fee_has_commission,
         fee_tolerance=fee_tolerance,
     )
+    if not fees_ok:
+        failed.append("費用量級")
+    return _verdict(failed)
+
+
+def _verdict(failed: list[str]) -> bool:
+    """最後一行結論：哪幾項有差。全部一致回傳 True。"""
+    print()
+    print("=" * 60)
+    if failed:
+        print(f"✗ 對帳失敗：{'、'.join(failed)}")
+        return False
+    print("✓ 四個階段全部一致，費用量級在容許內")
     return True

@@ -89,9 +89,11 @@ if __name__ == "__main__":
     engine.set_strategy(DualThrust(bar_cnt=BAR_CNT, days=DAYS, k1=K1, k2=K2))
     engine.run()
 
-    compare(
+    matched = compare(
         to_comparable(engine.results()),
         load_wt_run(WT_OUTPUT_DIR, holidays=INSTRUMENT.calendar.closed_days),
         wt_fee_has_commission=False,  # 期貨手續費每口固定，WT 的費率裝不下，只剩稅
         fee_tolerance=FEE_TOLERANCE,
     )
+    if not matched:  # 回歸檢查：有差就以非零結束，不靠人眼看輸出
+        sys.exit(1)

@@ -94,7 +94,7 @@ if __name__ == "__main__":
     engine.set_strategy(MaCross(fast=FAST, slow=SLOW, qty=QTY))
     engine.run()
 
-    compare(
+    matched = compare(
         to_comparable(engine.results()),
         to_bar_labels(
             load_wt_run(WT_OUTPUT_DIR, holidays=INSTRUMENT.calendar.closed_days)
@@ -102,3 +102,5 @@ if __name__ == "__main__":
         wt_fee_has_commission=True,  # 股票手續費按金額比例，跟稅一起折進 WT 的費率
         fee_tolerance=FEE_TOLERANCE,
     )
+    if not matched:  # 回歸檢查：有差就以非零結束，不靠人眼看輸出
+        sys.exit(1)

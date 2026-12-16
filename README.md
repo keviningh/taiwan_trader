@@ -8,7 +8,7 @@ against [WonderTrader](https://github.com/wondertrader/wondertrader).
 - **Layered execution**: strategy → declarative OMS → risk → simulated broker → simulated exchange, with latency,
   cancel/fill races and cancel-before-new.
 - **Reconciled against WonderTrader**: 13,602 futures trades and 36 stock trades match on signals, fill prices,
-  P&L and daily equity.
+  gross P&L per trade and daily realized/unrealized P&L; the reconciliation scripts exit non-zero on any mismatch.
 - **Risk layer**: flat before close, margin, daily loss limit, halting.
 - **One loop for ticks and bars**; back-adjusted (HOT) and real-price (RAW) continuous contracts; trading ranges by
   trading day, reading only the data the strategy needs to warm up.
@@ -32,8 +32,8 @@ The documentation below and in the code is in Traditional Chinese.
 - **宣告式 OMS、照「誰做的」分層**：策略每根 bar 宣告現在想要的單，OMS 跟在外的單比對出新單、改單、撤單；
   風控只判斷、OMS 動手；券商扣著條件單與預約單；交易所撮合、套用盤別與滑價。延遲、撤單途中先成交的競態、
   先撤後送都模擬得到。
-- **跟 WonderTrader 逐筆對帳**：期貨 13,602 筆、股票 36 筆，訊號、成交價、逐筆毛損益、逐日權益四個階段全部一致；
-  費用的口徑差異列出來並說明差在哪。
+- **跟 WonderTrader 逐筆對帳**：期貨 13,602 筆、股票 36 筆，訊號、成交價、逐筆毛損益、逐日已實現與未實現損益四個階段
+  全部一致；費用的口徑差異列出來並說明差在哪。任何一個階段有差，對帳腳本就以非零結束，可以當回歸檢查。
 - **風控層**：收盤前平倉、保證金（風險指標低了只准減倉、再低就平倉）、單日虧損上限、停機。
 - **tick 與 bar 走同一個迴圈**：決策時間由時鐘決定，不偷看還沒處理的資料；bar 模式有悲觀的撮合規則，
   tick 模式逐筆撮合。
