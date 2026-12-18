@@ -34,6 +34,13 @@
             "price_date": "20261118",
             "old_settle": 40024.0,
             "new_settle": 40332.0
+        },
+        "20261217": {
+            "from": "TX202612",
+            "to": "TX202701",
+            "price_date": "20261216",
+            "old_settle": 36834.0,
+            "new_settle": 36914.0
         }
     }
 }

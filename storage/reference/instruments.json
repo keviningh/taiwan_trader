@@ -27,6 +27,10 @@
         "name": "臺股期貨 2027/01",
         "product": "TX"
     },
+    "TAIFEX.TX202702": {
+        "name": "臺股期貨 2027/02",
+        "product": "TX"
+    },
     "TPEX.00411A": {
         "name": "主動統一前沿科技",
         "product": "ETF",
