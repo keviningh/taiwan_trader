@@ -147,13 +147,14 @@
 
 ## 交易所（模擬）
 
-不知道是誰的單，只認單號。
+不知道是誰的單，只認帳戶與單號。細節見 [exchange.md](exchange.md)。
 
 - **收資料**：資料源放進來的交易狀態與成交。
-- **行情**：發布成交（有五檔就先發五檔）與交易狀態。
-- **撮合**：逐筆撮合。K 棒的時段撮的是拆出來的 tick：一根 K 裡兩張單都觸發時，先後看拆的路徑，不是悲觀規則。
-  滑價、盤別、口數上限也在這裡。
-- **失效**：每一節收盤，當節有效的單失效。
+- **行情**：發布成交與交易狀態；同一筆成交先發成交回報，再發行情。
+- **撮合**：逐筆撮合，只用送到之後的成交。只收市價與限價（ROD）；限價碰到就全部成交，在那一筆的價格。
+  K 棒的時段撮的是拆出來的 tick：一根 K 裡兩張單都觸發時，先後看拆的路徑，不是悲觀規則。
+  滑價、口數上限、跳動網格也在這裡。
+- **開盤、收盤**：看交易狀態；沒開盤的合約拒單，每一節收盤，掛著的單失效。
 
 ## 券商（模擬）
 
@@ -216,8 +217,10 @@ engine/
 | `client/` | `messages`、`clock`、券商介面 | `exchange/`、`broker/` 的內部 |
 | `broker/` | `messages`、`clock` | `client/` |
 | `source/` | `messages`、`clock`、`common` | `exchange/`、`broker/`、`client/` |
-| `exchange/` | `messages`、`clock` | `source/`、`broker/`、`client/` |
+| `exchange/` | `messages`、`clock`、`common` | `source/`、`broker/`、`client/` |
 | `run` | 全部 | — |
+
+整個 `engine/` 在 repo 裡只相依 `common`，不相依 `market_updater`、`backtest`。
 
 只有 `run` 認得全部，其他各層只透過訊息溝通 —— 之後要拆成獨立的程式，只是搬檔案。
 
