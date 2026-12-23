@@ -166,7 +166,8 @@
 - **條件單**：逐筆判斷觸價，條件到了才把子單送給交易所；
   預約單在下一節開盤（交易狀態）放出。實盤時這是真實券商自己在做。
 - **實際帳戶**：收到交易所的成交回報就更新，以它為準。每個商品的部位照先進先出（假設，之後拿券商對帳單核對）、
-  現金、費用、權益、保證金。成交後與收盤後主動發帳戶快照；收到查詢也回一份。
+  現金、費用（手續費照帳戶的方案、稅照商品，`engine/fees.py`）、權益、保證金。成交後與收盤後主動發帳戶快照；
+  收到查詢也回一份。
 - **強制規則**（之後）：保證金不足拒單、風險指標約 25% 代為沖銷、盤後追繳。
 
 ## 策略端
@@ -206,6 +207,7 @@ engine/
   messages      行情、委託、回報、帳戶快照（三種模式共用）
   clock         事件佇列、時鐘（模擬時間／牆上時鐘）、計時器
   transport     匯流排與傳送層（現在只有程式內）
+  fees          交易費用：手續費照券商的方案、稅照商品（券商與策略端共用）
   source/       資料源：歷史（tick、K 棒拆 tick）、之後即時
   exchange/     模擬交易所：撮合、單的管理、發行情與回報
   broker/       模擬券商：轉送、條件單與預約單、實際帳戶、強制規則
@@ -215,8 +217,8 @@ engine/
 
 | 誰 | 可以 import | 不可以 import |
 |---|---|---|
-| `client/` | `messages`、`clock`、券商介面 | `exchange/`、`broker/` 的內部 |
-| `broker/` | `messages`、`clock`、`common` | `source/`、`exchange/`、`client/` |
+| `client/` | `messages`、`clock`、`fees`、券商介面 | `exchange/`、`broker/` 的內部 |
+| `broker/` | `messages`、`clock`、`fees`、`common` | `source/`、`exchange/`、`client/` |
 | `source/` | `messages`、`clock`、`common` | `exchange/`、`broker/`、`client/` |
 | `exchange/` | `messages`、`clock`、`common` | `source/`、`broker/`、`client/` |
 | `run` | 全部 | — |
@@ -238,7 +240,7 @@ engine/
 
 ## 待決定
 
-- 實際帳戶與策略帳戶的欄位細節
+- 策略帳戶的欄位細節
 - 實作分幾段、先搬哪一段
 - 跨換月的部位由誰換：策略自己，或一個換月管理
 - 股票除權息要不要做（券商收到除權息事件，實際帳戶入帳）
