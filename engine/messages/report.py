@@ -66,10 +66,13 @@ class OrderFilled(_Report):
     side: Side
     price: float
     qty: int  # 這次成交的口數
+    leaves_qty: int  # 還沒成交的口數；0 是全部成交，單不在簿上了
 
     def __post_init__(self) -> None:
         if self.qty <= 0:
             raise ValueError(f"成交口數要為正：{self.qty}")
+        if self.leaves_qty < 0:
+            raise ValueError(f"剩餘口數不能是負的：{self.leaves_qty}")
 
 
 @dataclass(frozen=True, slots=True)

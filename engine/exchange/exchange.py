@@ -81,7 +81,7 @@ class Exchange:
             self._report(
                 OrderFilled(
                     self._now(), r.order_id, r.account, r.symbol,
-                    side=r.order.side, price=price, qty=r.order.qty,
+                    side=r.order.side, price=price, qty=r.order.qty, leaves_qty=0,
                 )
             )  # fmt: skip
 

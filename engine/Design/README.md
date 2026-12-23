@@ -158,10 +158,11 @@
 
 ## 券商（模擬）
 
-不知道策略，只認帳戶與商品。
+不知道策略，只認帳戶與單號。細節見 [broker.md](broker.md)。
 
 - **轉送行情**：交易所的行情原樣發布到客戶那一側（可以有行情延遲）。
-- **委託**：一般的單加上延遲送給交易所；條件單（觸價、二擇一）、預約單扣在這裡，回「接單」。
+- **檢查**：自己的規則，包含交易所的；不過就拒，不送給交易所。
+- **委託**：一般的單換成券商的單號送給交易所；條件單（觸價、二擇一）、預約單扣在這裡，回「接單」。
 - **條件單**：逐筆判斷觸價，條件到了才把子單送給交易所；
   預約單在下一節開盤（交易狀態）放出。實盤時這是真實券商自己在做。
 - **實際帳戶**：收到交易所的成交回報就更新，以它為準。每個商品的部位照先進先出（假設，之後拿券商對帳單核對）、
@@ -215,7 +216,7 @@ engine/
 | 誰 | 可以 import | 不可以 import |
 |---|---|---|
 | `client/` | `messages`、`clock`、券商介面 | `exchange/`、`broker/` 的內部 |
-| `broker/` | `messages`、`clock` | `client/` |
+| `broker/` | `messages`、`clock`、`common` | `source/`、`exchange/`、`client/` |
 | `source/` | `messages`、`clock`、`common` | `exchange/`、`broker/`、`client/` |
 | `exchange/` | `messages`、`clock`、`common` | `source/`、`broker/`、`client/` |
 | `run` | 全部 | — |
