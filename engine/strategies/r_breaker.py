@@ -12,7 +12,7 @@ R-Breaker：用**前一個交易日**的高、低、收算出六個價位，盤�
     突破賣出 sbreak   空手時跌破就做空（順勢）
 
 `RBreakerScaled` 繼承 `RBreaker`，只換價位的算法（`_bounds`）：進出場規則只有一份，兩支並排跑，差異只能來自價位。
-收盤前平倉交給風控（`FlatBeforeClose`），策略不管。
+收盤前平倉寫成設定（`flat_before_close`），由風控執行，`decide` 不管。
 
 「一天」是交易日：台指期的夜盤屬於隔天的交易日。前一天的高低收來自日線（已收完的那根），當天到目前的高低從 m1
 裡挑出同一個交易日的 bar 算。
@@ -20,7 +20,10 @@ R-Breaker：用**前一個交易日**的高、低、收算出六個價位，盤�
 
 from typing import NamedTuple
 
+from datetime import timedelta
+
 from engine.client.orders import market_order
+from engine.client.risk import FlatBeforeClose
 from engine.messages.market import Bar
 from engine.messages.order import Order, Side
 
@@ -45,6 +48,10 @@ class RBreaker:
         # m1 是 main，要訂夠一整個交易日：反手要看當天到目前的最高、最低。日線只要已收完的前一天
         self.subscriptions = [("m1", _DAY_MINUTES), ("d", 1)]
         self.main = "m1"
+        # 日內：每一節收盤前 15 分鐘只准減倉、5 分鐘平倉
+        self.flat_before_close = FlatBeforeClose(
+            None, timedelta(minutes=15), timedelta(minutes=5)
+        )
 
     def decide(self, market, account) -> list[Order]:
         # 當天的日線還沒收完、看不到，所以最後一根就是前一個交易日：價位一整天固定

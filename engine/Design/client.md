@@ -8,6 +8,7 @@
 | `market_data.py` | `MarketData`：從成交建 K 棒、換月 |
 | `orders.py` | 給策略用的建立函式；OMS 用的單的規則（槽位、對齊網格） |
 | `oms.py` | `OrderManager`：宣告 → 新單、改單、撤單；委託狀態 |
+| `risk.py` | 風控：收盤前平倉、部位上限 |
 | `strategy_account.py` | 策略帳戶（影子帳）：部位、損益、費用、來回交易 |
 
 策略放在 `engine/strategies/`（`MaCrossIntraday`、`RBreaker`），規則跟 `backtest/` 的同名策略一樣。
@@ -16,14 +17,16 @@
 
 ```python
 Client(clock, client_bus, catalog, schedules, fee_plans, account="A", fee_plan="TW_RETAIL",
-       strategies=[StrategySpec("ma", MaCrossIntraday(5, 20, 1), code="TAIFEX.TX", initial_capital=1_000_000)],
+       strategies=[StrategySpec("ma", MaCrossIntraday(5, 20, 1), code="TAIFEX.TX",
+                           initial_capital=1_000_000, max_position=None)],
        first_day=date(2026, 7, 6))
 ```
 
 - 一個帳戶、多支策略，一支策略只管一個商品。商品在組裝時給，策略本身不寫死。
 - 一份 MarketData 給所有策略：同一個商品同一個週期只建一份，根數取最多的；每支策略只看到自己訂的根數。
 - 策略的 main 週期收完一根，而且每個週期都湊滿根數（暖身完）、那根的交易日 ≥ `first_day`，才叫 `decide`。
-- 每支策略各有 OMS 與策略帳戶。單號是 `策略名稱-流水號`，回報照單號找回策略：成交先記進策略帳戶，再交給 OMS。
+- 每支策略各有 OMS、策略帳戶、風控。單號是 `策略名稱-流水號`，回報照單號找回策略：成交先記進策略帳戶，再交給 OMS。
+- 每一節開盤時，照開盤狀態帶的收盤時間，替有收盤前平倉的策略排好限制開始的計時器。
 - 換月現在只記在 `rolls`，還沒通知策略。
 
 ## 策略介面
@@ -32,6 +35,7 @@ Client(clock, client_bus, catalog, schedules, fee_plans, account="A", fee_plan="
 class MaCrossIntraday:
     subscriptions = [("m1", 31)]     # (週期, 根數)
     main = "m1"                      # 哪個週期收完就叫 decide
+    flat_before_close = FlatBeforeClose(None, timedelta(minutes=15), timedelta(minutes=5))  # 日內才寫
     def decide(self, market, account) -> list[Order]: ...
 ```
 
@@ -65,11 +69,39 @@ class MaCrossIntraday:
 
 - **送出前**：價格對齊網格，往對自己不利的那邊（限價買往下、賣往上；往上碰的觸發價往上、往下碰的往下）。
   新單用商品現在的合約；改單、撤單用那張單原本的合約。
+- **風控**：宣告與每次重比之前，先照這一刻的限制改寫；新單、改單送出前過事前檢查。擋下的記進 `blocked`。
 - **先撤、後送**：還有沒被宣告的單在外，新單先扣著，等它們都結束才送 —— 它們在路上可能先成交，一起送會重複成交。
   扣著的期間有任何成交就作廢，等策略重講。改單照送。
 - **每個回報之後再比一次**：拿在外的單當意圖，扣著的新單該放就放，當時撤不了（還沒被接單）的單改得動了就撤。
 - **狀態**：FIX `OrdStatus` 的子集 —— 在路上（新單、改單、撤單）、已接單、部分成交、成交、撤單、拒單、失效。
   部分成交時有請求在路上就維持在路上，確認後回到部分成交。單還在外卻撤單被拒，兩邊對不上，報錯。
+
+## 風控
+
+一支策略一份，自己的紀律，比券商嚴。設定分兩處：
+
+| 設定 | 寫在哪 | 為什麼 |
+|---|---|---|
+| 收盤前平倉 `flat_before_close` | 策略 | 是策略的性質：日內策略才要，波段策略不寫 |
+| 部位上限 `max_position` | 組裝（`StrategySpec`） | 是帳戶的紀律，不是策略的邏輯 |
+
+執行都在風控與 OMS，不在 `decide`：`decide` 只在 K 收完時被叫，平倉要準時、撤單確認的那一刻就要動作；
+先撤、再平是有步驟的流程，宣告式寫不出來；策略寫錯時紀律照樣要守住。
+
+**收盤前平倉** `FlatBeforeClose(sections, no_new_within, flatten_within)`：
+
+- `sections` 是套用的節，None 是每一節（策略不用知道商品的節名）。
+- 離收盤 `no_new_within` 以內**只准減倉**：只留減倉的單，照宣告順序累計，口數加總不超過部位（二擇一取最大的那一腳）。
+- 離收盤 `flatten_within` 以內**平倉**：先撤其他在外的單，都有結果了才照當下的部位送一張市價平倉單（tag `flat_before_close`）。
+  它們在路上可能成交，一起送會反向開倉。
+- 收盤那一刻還算這一節（限制是平倉），收盤之後沒有限制。
+- 什麼時候看：策略決策時、限制開始的兩個時刻（計時器）、每個回報之後。撤單確認的那一刻就送平倉單；平倉之後又有成交就再平。
+  `backtest/` 是每一筆 tick 看一次，要先撤單時平倉單晚一筆才送；這裡早一筆。
+- 給期貨商品（連續）時一定要每一節都平：每天照換月排程換約、價格不復權，部位跨過換月就會拿舊合約的成本跟新合約比。
+  建立時檢查，節名不在交易時段裡也報錯。
+
+**部位上限**（事前檢查）：最壞情況 = 現有部位 + 其他在外的單同方向最多加的 + 這張可能送出的每一張全部成交。
+超過上限、而且比沒有這張時更大就擋；已經超限時，減倉的照樣放行。
 
 ## 策略帳戶
 
@@ -122,7 +154,6 @@ md.contract("TAIFEX.TX")        # 現在的合約
 
 ## 還沒做
 
-- 收盤前平倉、部位上限
 - 對帳、保證金紀律、單日虧損上限
 - 換月通知策略、跨換月的部位
 - 量 K、復權

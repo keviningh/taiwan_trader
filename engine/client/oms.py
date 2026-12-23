@@ -6,6 +6,8 @@ OMS：一支策略的委託。策略宣告想要的單，OMS 跟在外的單比�
 - 送出前：價格對齊網格；連續代號換成現在的合約（新單才換，改單、撤單用那張單原本的合約）。
 - 先撤、後送：還有沒被宣告的單在外，新單先扣著，等它們都結束才送；扣著的期間有成交就作廢，等策略重講。
 - 每收到一個回報就再看一次：扣著的新單該放就放，當時撤不了的單改得動了就撤。
+- 風控：宣告與在外的單先照這一刻的限制改寫（收盤前只准減倉、平倉），新單、改單送出前再過事前檢查。
+  限制開始的時刻（`on_time`）也照樣改寫在外的單，不等策略決策。
 """
 
 import itertools
@@ -13,9 +15,13 @@ from collections.abc import Callable
 from datetime import datetime
 from enum import Enum
 
+from typing import NamedTuple
+
 from common.products import TickTable
-from engine.client.orders import aligned, slot
-from engine.messages.order import Order
+from engine.client.orders import aligned, capped, market_order, may_send, slot
+from engine.client.risk import Limit, RiskManager
+from engine.clock import Clock
+from engine.messages.order import Order, Side
 from engine.messages.report import (
     OrderAccepted,
     OrderCanceled,
@@ -133,6 +139,14 @@ class ClientOrder:
         return f"ClientOrder({self.id} {self.symbol} {self.status.name} {self.order})"
 
 
+class Blocked(NamedTuple):
+    """風控擋下、沒有送出的單。"""
+
+    dt: datetime
+    order: Order
+    reason: str
+
+
 class _AwaitingNew:
     """先撤、後送時扣著的新單。"""
 
@@ -162,20 +176,30 @@ class OrderManager:
         self,
         id_prefix: str,
         account: str,
+        clock: Clock,
         send: Callable[[Request], None],
         contract: Callable[[], str | None],
+        section: Callable[[], tuple[str, datetime] | None],
+        position: Callable[[], int],
         ticks_of: Callable[[str], TickTable],
+        risk: RiskManager,
     ) -> None:
         """
-        `id_prefix` 讓同一個帳戶的多支策略單號不撞；`send` 把請求送給券商；`contract()` 是策略的商品現在的合約。
+        `id_prefix` 讓同一個帳戶的多支策略單號不撞；`send` 把請求送給券商。`contract()` 是策略的商品現在的合約，
+        `section()` 是最近開盤的那一節（名字, 收盤時間），`position()` 是策略帳戶的部位。
         """
         self._account = account
+        self._clock = clock
         self._send = send
         self._contract = contract
+        self._section = section
+        self._position = position
         self._ticks_of = ticks_of
+        self._risk = risk
         self._ids = (f"{id_prefix}{n}" for n in itertools.count(1))
         self.orders: dict[str, ClientOrder] = {}  # 送出過的每一張，照建立順序
         self.open_orders: list[ClientOrder] = []
+        self.blocked: list[Blocked] = []
         self._awaiting = _AwaitingNew()
 
     def reconcile(self, declared: list[Order], now: datetime) -> None:
@@ -186,13 +210,17 @@ class OrderManager:
         ticks = self._ticks_of(symbol)
         declared = [aligned(o, ticks) for o in declared]
         self._awaiting.clear()  # 策略重講了，之前扣著的作廢
-        self._dispatch(declared, now)
+        self._dispatch(self._restrict(declared, now), now)
 
     def on_report(self, r: Report) -> None:
         w = self.orders[r.order_id]
         if w.is_open:
             self._update(w, r)
-        self._follow_up(r.dt)
+        self._follow_up(self._clock.now())
+
+    def on_time(self) -> None:
+        """風控的限制開始的時刻：照限制改寫在外的單。"""
+        self._follow_up(self._clock.now())
 
     def _update(self, w: ClientOrder, r: Report) -> None:
         if isinstance(r, (OrderAccepted, OrderCanceled, OrderReplaced)):
@@ -215,8 +243,56 @@ class OrderManager:
         waiting = self._awaiting.cancels
         intent = [w.order for w in amendable if w.id not in waiting]
         intent += self._awaiting.release(self.orders)
+        intent = self._restrict(intent, now)
         if intent != current:
             self._dispatch(intent, now)
+
+    def _restrict(self, declared: list[Order], now: datetime) -> list[Order]:
+        """照風控這一刻的限制改寫意圖，拿掉的記進 `blocked`。"""
+        r = self._risk.restriction(now, self._section())
+        if r is None:
+            return declared
+        if r.limit is Limit.FLATTEN:
+            kept, dropped = self._flatten(declared, r.tag)
+        else:
+            kept, dropped = self._reduce_only(declared)
+        self.blocked += [Blocked(now, o, r.reason) for o in dropped]
+        return kept
+
+    def _reduce_only(self, declared: list[Order]) -> tuple[list[Order], list[Order]]:
+        """
+        只留減倉的單，照宣告順序累計，口數加總不超過部位 —— 兩張各自減倉的單都成交也會反向開倉。
+        二擇一只會成交一腳，取最大的那一腳。
+        """
+        position = self._position()
+        kept, dropped = [], []
+        remaining = abs(position)
+        for o in declared:
+            reduces = all(s.signed_qty * position < 0 for s in may_send(o))
+            if not (reduces and remaining):
+                dropped.append(o)
+                continue
+            o = capped(o, remaining)
+            kept.append(o)
+            remaining -= max(s.qty for s in may_send(o))
+        return kept, dropped
+
+    def _flatten(
+        self, declared: list[Order], tag: str
+    ) -> tuple[list[Order], list[Order]]:
+        """
+        先撤、後平：還有其他在外的單（含請求在路上的）就只撤不平 —— 它們可能在路上成交，平倉單一起送會反向開倉。
+        都有結果了才照當下的部位送一張市價平倉單。
+        """
+        position = self._position()
+        flat = None
+        if position:
+            side = Side.SELL if position > 0 else Side.BUY
+            flat = market_order(side, abs(position), tag)
+        working = [w for w in self.open_orders if w.is_open and w.order != flat]
+        if flat is None or working:
+            return [], declared
+        return [flat], [o for o in declared if o != flat]
 
     def _dispatch(self, intent: list[Order], now: datetime) -> None:
         open_orders = [w for w in self.open_orders if w.is_open]
@@ -230,8 +306,12 @@ class OrderManager:
             if w is None:
                 to_open.append(order)
             elif w.can_amend and w.order != order:
-                w.request_replace(order)
-                requests.append(ReplaceOrder(now, w.id, self._account, w.symbol, order))
+                others = [x.order for x in open_orders if x is not w]
+                if self._allows(order, others, now):
+                    w.request_replace(order)
+                    requests.append(
+                        ReplaceOrder(now, w.id, self._account, w.symbol, order)
+                    )
 
         cancels = []
         for w in occupied.values():
@@ -249,6 +329,8 @@ class OrderManager:
         else:
             symbol = self._contract()
             for order in to_open:
+                if not self._allows(order, [x.order for x in open_orders], now):
+                    continue
                 w = ClientOrder(next(self._ids), symbol, order, now)
                 self.orders[w.id] = w
                 open_orders.append(w)
@@ -257,3 +339,11 @@ class OrderManager:
         self.open_orders = open_orders
         for req in cancels + requests + news:
             self._send(req)
+
+    def _allows(self, order: Order, others: list[Order], now: datetime) -> bool:
+        """事前檢查；擋下的記進 `blocked`。"""
+        reason = self._risk.check(order, others, self._position())
+        if reason:
+            self.blocked.append(Blocked(now, order, reason))
+            return False
+        return True

@@ -47,6 +47,7 @@ class Subscription(NamedTuple):
 
 OnBar = Callable[[Subscription, Bar], None]
 OnRoll = Callable[[str, str | None, str], None]  # (商品, 舊合約, 新合約)
+OnOpen = Callable[[str, str, datetime], None]  # (商品, 節, 收盤時間)
 
 
 class _Building:
@@ -142,6 +143,9 @@ class _Instrument:
         self.contract: str | None = None
         self.trading_date: date | None = None
         self.section_close: datetime | None = None  # 開著的那一節幾點收；收著是 None
+        self.section: tuple[str, datetime] | None = (
+            None  # 最近開盤的那一節，收盤後還留著
+        )
         self.builders: list[BarBuilder] = []
 
 
@@ -155,12 +159,14 @@ class MarketData:
         subscriptions: list[Subscription],
         on_bar: OnBar,
         on_roll: OnRoll,
+        on_open: OnOpen,
     ) -> None:
-        """`schedules` 是商品的換月排程，訂商品才用得到。`on_bar` 每收完一根叫一次。"""
+        """`schedules` 是商品的換月排程，訂商品才用得到。`on_bar` 每收完一根叫一次，`on_open` 每一節開盤叫一次。"""
         if len(set(subscriptions)) != len(subscriptions):
             raise ValueError("訂閱重複")
         self._schedules = schedules
         self._on_roll = on_roll
+        self._on_open = on_open
         self._instruments: dict[str, _Instrument] = {}
         self._builders: dict[tuple[str, str], BarBuilder] = {}
         for sub in subscriptions:
@@ -187,6 +193,10 @@ class MarketData:
         """這個商品現在的合約；還沒收到行情是 None。"""
         return self._instruments[code].contract
 
+    def section(self, code: str) -> tuple[str, datetime] | None:
+        """最近開盤的那一節（名字, 收盤時間）；收盤之後還是它，直到下一節開盤。"""
+        return self._instruments[code].section
+
     def trading_date(self, code: str) -> date | None:
         """這個商品現在的交易日；還沒收到行情是 None。"""
         return self._instruments[code].trading_date
@@ -209,6 +219,8 @@ class MarketData:
             return
         if s.kind is StatusKind.OPEN:
             inst.section_close = s.closes_at
+            inst.section = (s.section, s.closes_at)
+            self._on_open(code, s.section, s.closes_at)
         elif s.kind is StatusKind.CLOSE:
             inst.section_close = None
             for b in inst.builders:
