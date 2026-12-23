@@ -140,6 +140,7 @@ class _Instrument:
         self.code = code
         self.last_section = last_section
         self.contract: str | None = None
+        self.trading_date: date | None = None
         self.section_close: datetime | None = None  # 開著的那一節幾點收；收著是 None
         self.builders: list[BarBuilder] = []
 
@@ -186,6 +187,10 @@ class MarketData:
         """這個商品現在的合約；還沒收到行情是 None。"""
         return self._instruments[code].contract
 
+    def trading_date(self, code: str) -> date | None:
+        """這個商品現在的交易日；還沒收到行情是 None。"""
+        return self._instruments[code].trading_date
+
     # ---- 行情 ----
 
     def _subscribe(self, bus: Bus, code: str) -> None:
@@ -222,6 +227,7 @@ class MarketData:
         """這則屬不屬於這個商品那一天用的合約；換到新合約時通知換月。"""
         if symbol != self._contract_on(inst.code, day):
             return False
+        inst.trading_date = day
         if symbol != inst.contract:
             old, inst.contract = inst.contract, symbol
             self._on_roll(inst.code, old, symbol)
