@@ -1,0 +1,80 @@
+"""
+歷史 K 棒（market_updater 建的 CSV），拆成近似的 tick：只有 K 棒的時段用它代替 tick。
+
+| 週期 | 檔案 | 交易日 | 拆出的 tick 在 |
+|---|---|---|---|
+| `m1` | `<合約>_m1.csv` | 交易日欄 | 這根收完前 1 秒（08:45 那根在 08:45:59） |
+| `d` | `<代號>_d.csv` | 日期（股票的交易日就是日曆日） | 當天最後一節收盤前 1 秒（股票 13:29:59） |
+
+收完之前看不到，又要在收 K 的計時器（收完那一刻）之前到，所以都放在收完前 1 秒。
+收比開高走 開→低→高→收，否則 開→高→低→收，相鄰同價合併；量前面每筆 1，其餘放最後一筆。
+合回來的開高低收量跟原本一樣。
+"""
+
+import csv
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from engine.messages.market import Trade
+
+_MINUTE = timedelta(minutes=1)
+_BEFORE_END = timedelta(seconds=1)
+
+
+class HistoryBars:
+    def __init__(self, csv_dir: Path, period: str) -> None:
+        """`period` 是 "m1" 或 "d"，一定要寫：檔案缺了不會自己改用另一種。"""
+        if period not in ("m1", "d"):
+            raise ValueError(f"週期要是 m1 或 d：{period!r}")
+        self._csv_dir = csv_dir
+        self._period = period
+        self._rows: dict[str, dict[date, list[dict]]] = {}  # 代號 -> 交易日 -> CSV 的列
+
+    def trades(
+        self, symbol: str, day: date, sections: list[tuple[datetime, datetime]]
+    ) -> list[Trade]:
+        """這一天的 K 棒拆成的 tick；沒有那天的 K 棒就是沒有成交。"""
+        trades = []
+        for row in self._rows_of(symbol).get(day, []):
+            if self._period == "m1":
+                start = datetime.strptime(
+                    f"{row['date']} {row['time']}", "%Y%m%d %H:%M:%S"
+                )
+                end = start + _MINUTE
+            else:
+                end = sections[-1][1]  # 最後一節的收盤
+            trades += _split(symbol, day, end - _BEFORE_END, row)
+        return trades
+
+    def _rows_of(self, symbol: str) -> dict[date, list[dict]]:
+        """一個代號的 CSV 照交易日分好；一個代號讀一次。"""
+        if symbol not in self._rows:
+            path = self._csv_dir / f"{symbol}_{self._period}.csv"
+            if not path.exists():
+                raise FileNotFoundError(f"{path.name} 不存在（先跑 market_updater）")
+            by_day: dict[date, list[dict]] = {}
+            with path.open(encoding="utf-8") as f:
+                for row in csv.DictReader(f):
+                    td = row.get("trading_date") or row["date"]
+                    by_day.setdefault(
+                        datetime.strptime(td, "%Y%m%d").date(), []
+                    ).append(row)
+            self._rows[symbol] = by_day
+        return self._rows[symbol]
+
+
+def _split(symbol: str, day: date, at: datetime, row: dict) -> list[Trade]:
+    o, h, low, c = (float(row[k]) for k in ("open", "high", "low", "close"))
+    volume = float(row["volume"])
+    path = [o, low, h, c] if c > o else [o, h, low, c]
+    prices = [path[0]]
+    for p in path[1:]:
+        if p != prices[-1]:
+            prices.append(p)
+    n = len(prices)
+    if volume < n:
+        raise ValueError(
+            f"{symbol} {row['date']} {row['time']} 的量 {volume} 少於拆出的 {n} 筆"
+        )
+    volumes = [1.0] * (n - 1) + [volume - (n - 1)]
+    return [Trade(at, symbol, day, p, v) for p, v in zip(prices, volumes)]
