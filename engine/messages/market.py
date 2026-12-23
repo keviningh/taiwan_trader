@@ -57,20 +57,28 @@ class StatusKind(Enum):
 
 @dataclass(frozen=True, slots=True)
 class Status:
-    """交易狀態。開盤、收盤帶節的名字（products.json 的 `day`、`night`）；換交易日不屬於哪一節，是 None。"""
+    """
+    交易狀態。開盤、收盤帶節的名字（products.json 的 `day`、`night`）；換交易日不屬於哪一節，是 None。
+    開盤帶這一節的收盤時間（結算日照那一天實際的）：收盤那一刻的成交在收盤狀態之前到，收的人要先知道。
+    """
 
     dt: datetime
     symbol: str
     trading_date: date
     kind: StatusKind
     section: str | None
+    closes_at: datetime | None  # 只有開盤有
+
+    def __post_init__(self) -> None:
+        if (self.kind is StatusKind.OPEN) != (self.closes_at is not None):
+            raise ValueError(f"只有開盤帶收盤時間：{self.kind.name}、{self.closes_at}")
 
 
 @dataclass(frozen=True, slots=True)
 class Bar:
     """
-    一根 K：策略端從成交合出來的，或交易所那一側發的原始 K 棒（只在模擬時，給模擬券商判斷觸價）。
-    `dt` 是起點（標籤），`end_dt` 是收完、看得到它的時刻。
+    一根 K：策略端從成交合出來的，不上匯流排。`dt` 是起點（標籤），`end_dt` 是收完、看得到它的時刻。
+    `symbol` 是這根的成交所屬的合約。
     """
 
     dt: datetime

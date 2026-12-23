@@ -112,7 +112,7 @@
 |---|---|---|
 | `Trade` 成交 | 價格、量、交易日 | 發布到 `md.trade.<商品>` |
 | `Book` 五檔 | 買價×5、買量×5、賣價×5、賣量×5 | 發布到 `md.book.<商品>`，資料有才發 |
-| `Status` 交易狀態 | 交易日、哪一節、狀態（開盤／收盤／換交易日） | 發布到 `md.status.<商品>` |
+| `Status` 交易狀態 | 交易日、哪一節、狀態（開盤／收盤／換交易日）、收盤時間（開盤才有） | 發布到 `md.status.<商品>` |
 | 委託：`NewOrder`、`ReplaceOrder`、`CancelOrder` | 單號、帳戶、單的內容（撤單沒有） | `send` 給 `broker` → `exchange` |
 | 回報：`OrderAccepted`、`OrderFilled`…共 8 種 | 單號、帳戶；拒絕的帶理由，成交的帶買賣方向、價格、口數 | 發布到 `exec.report.<帳戶>` |
 | `AccountQuery` 查詢帳戶 | 帳戶 | `send` 給 `broker`；回覆就是帳戶快照 |
@@ -172,10 +172,10 @@
 
 ## 策略端
 
-只連得到券商。實盤時一行都不用改。
+只連得到券商。實盤時一行都不用改。細節見 [client.md](client.md)。
 
-- **`MarketData`**：把成交合成各週期的 K 線；K 線收盤由計時器觸發，準時收、叫策略。照換月排程把各月份接成連續的 K 線，
-  換月時發換月事件。
+- **`MarketData`**：把成交合成各週期的 K 線；一節中間的 K 由計時器準時收，每一節最後一根等收盤狀態（收盤那一刻的成交
+  要算進來）。照換月排程把各月份接成連續的 K 線，換月時發換月事件。
 - **策略**：`decide` 宣告想要的單。
 - **OMS**：拿宣告跟在外的單比對，算出新單、改單、撤單；連續代號換成合約代號；對齊網格；收到回報更新委託狀態，
   必要時馬上動作（撤單確認了就送出扣著的新單）。
@@ -217,7 +217,7 @@ engine/
 
 | 誰 | 可以 import | 不可以 import |
 |---|---|---|
-| `client/` | `messages`、`clock`、`fees`、券商介面 | `exchange/`、`broker/` 的內部 |
+| `client/` | `messages`、`clock`、`fees`、`common`、券商介面 | `exchange/`、`broker/` 的內部 |
 | `broker/` | `messages`、`clock`、`fees`、`common` | `source/`、`exchange/`、`client/` |
 | `source/` | `messages`、`clock`、`common` | `exchange/`、`broker/`、`client/` |
 | `exchange/` | `messages`、`clock`、`common` | `source/`、`broker/`、`client/` |

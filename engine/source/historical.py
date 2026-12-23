@@ -156,15 +156,20 @@ class HistoricalSource:
                 first_open,
                 _DAY_CHANGE,
                 symbol,
-                Status(first_open, symbol, day, StatusKind.DAY_CHANGE, None),
+                Status(first_open, symbol, day, StatusKind.DAY_CHANGE, None, None),
             )
         ]
         for name, o, c in spans:
             entries.append(
-                (o, _OPEN, symbol, Status(o, symbol, day, StatusKind.OPEN, name))
+                (o, _OPEN, symbol, Status(o, symbol, day, StatusKind.OPEN, name, c))
             )
             entries.append(
-                (c, _CLOSE, symbol, Status(c, symbol, day, StatusKind.CLOSE, name))
+                (
+                    c,
+                    _CLOSE,
+                    symbol,
+                    Status(c, symbol, day, StatusKind.CLOSE, name, None),
+                )
             )
         return entries, [(o, c) for _, o, c in spans]
 
