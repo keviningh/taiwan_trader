@@ -33,11 +33,11 @@
   回測用日曆的 `confirmed_through`：market_updater 只把 1 分 K 建到核對過的那天，所以兩者一樣，不用等讀完 bar 才算。
 - **要不要復權是 `Instrument` 決定的**：換月排程是商品的（TX 只有一份）。`is_continuous` 是照排程逐日換約（HOT、RAW），
   `is_adjusted` 是價格乘係數（只有 HOT）；`TX202611`、RAW 的價格就是真實價格，`factor_for` 直接報錯。
-  `test_factor_table_matches_the_hot_file` 逐根驗 RAW × 係數 = HOT，HOT csv 沒跟著更新時會變紅燈。
+  `test_factor_table_matches_the_hot_file` 逐根驗「每個合約的 1 分 K 照換月排程接起來 × 係數 = HOT」，HOT csv 沒跟著更新時會變紅燈。
 - **座標系在 API 上是明確的**：bar 是 HOT、`ticks_in` 回的是 RAW、`stream()` 交出的 tick 換成了 HOT（#34）。
   資料層只提供係數，價格轉換跟成交、計費綁在一起（成交價留 HOT、費用按真實金額課，見 [accounting.md](accounting.md)）。
 - **RAW：每天用當天的合約、價格不復權，只從 tick 讀。** tick 封存本來就照排程找當天的合約（`TickArchive.path`），
-  RAW 只是不乘係數。RAW 的 bar 檔仍是 market_updater 為了算 HOT 留的中間產物，`MarketHistory(RAW, m1)` 直接報錯。
+  RAW 只是不乘係數。RAW 沒有 bar 檔（market_updater 只存每個合約的 1 分 K 與 HOT），`MarketHistory(RAW, m1)` 直接報錯。
   - 給日內用：每天都空手，部位不跨換月，就不需要復權，成交價、交易明細都是真的。HOT 是乘法復權，點數跟著放大 ——
     2026-07-14 係數 1.017，同一筆交易 HOT 比實際多賠約 1.7%。
   - **每天都要空手**：不復權的部位跨過換月，會拿舊合約的成本去比新合約的價格。引擎建構時檢查收盤前平倉涵蓋每一節，
@@ -221,7 +221,7 @@ archive 只忠實交出原始資料；換座標系是整理，放在 `MarketHist
 - **讀 tick 時**（`TickArchive.day`）：頭尾兩筆用日曆算的交易日要等於檔名，否則報錯。日曆少了休市日只有頭一筆
   （夜盤）會錯；多標休市日整天都錯。驗兩筆是因為某一盤可能缺資料。
 - **測試**（`test_calendar_agrees_with_the_exchanges_trading_dates`）：verify 與 bar base 不讀 tick，所以另外逐根比
-  RAW 快取的 `trading_date` 欄（建 bar 時從 tick 檔名帶過來的）。
+  每個合約 1 分 K 的 `trading_date` 欄（建 bar 時從 tick 檔名帶過來的）。
 - **不檢查**日曆說是交易日、卻沒有 tick 檔：封存本來就有缺天。
 
 ## #36 `Bar` 帶 `end_dt`；彙總器由時鐘收 bar

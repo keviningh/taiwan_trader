@@ -20,7 +20,7 @@
 
 ## 資料
 
-- [ ] market_updater 照月份建 1 分 K
+- [x] market_updater 照月份建 1 分 K
 
 ## 之後
 

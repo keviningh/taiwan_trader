@@ -49,7 +49,7 @@ class MarketHistory:
             and self.period.kind != "tick"
         ):
             raise ValueError(
-                f"{instrument.code} 只從 tick 讀：RAW 的 bar 檔是 market_updater 為了算 HOT 留的中間產物"
+                f"{instrument.code} 只從 tick 讀：RAW 沒有 bar 檔"
             )
         if self.period.kind == "tick":
             if not self._ticks.has_any():

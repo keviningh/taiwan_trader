@@ -207,18 +207,21 @@ def test_calendar_that_ends_too_early_is_rejected(tx):
 @needs_market_data
 def test_calendar_agrees_with_the_exchanges_trading_dates(tx):
     """
-    RAW 快取的 `trading_date` 欄來自 tick 檔名，也就是交易所分的交易日；日曆算的要一模一樣。
+    每個合約 1 分 K 的 `trading_date` 欄來自 tick 檔名，也就是交易所分的交易日；日曆算的要一模一樣。
     對不上多半是 calendar.json 少了臨時休市（颱風）或多標了休市日 —— 更新日曆或資料後跑這條。
     """
     import core.market.bars as mod
 
+    files = sorted(mod.CSV_DIR.glob("TAIFEX.TX.[0-9]*_m1.csv"))
+    assert files, "沒有每個合約的 1 分 K"
     mismatched = set()
-    with (mod.CSV_DIR / "TAIFEX.TX.RAW_m1.csv").open(encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            dt = datetime.strptime(f"{row['date']} {row['time']}", "%Y%m%d %H:%M:%S")
-            exchange = datetime.strptime(row["trading_date"], "%Y%m%d").date()
-            if tx.trading_date(dt) != exchange:
-                mismatched.add(exchange)
+    for path in files:
+        with path.open(encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                dt = datetime.strptime(f"{row['date']} {row['time']}", "%Y%m%d %H:%M:%S")
+                exchange = datetime.strptime(row["trading_date"], "%Y%m%d").date()
+                if tx.trading_date(dt) != exchange:
+                    mismatched.add(exchange)
     assert not mismatched, f"日曆與交易所分的交易日不同：{sorted(mismatched)[:5]}"
 
 

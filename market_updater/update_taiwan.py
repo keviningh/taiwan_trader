@@ -13,8 +13,9 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 from common.products import ProductCatalog
 from market.continuous import ContinuousBars
+from market.contract_bars import ContractBars
 from market.futures import FuturesMarket
-from market.minute_bars import MinuteBars
+from market.stitched_bars import StitchedBars
 from market.stocks import StockMarket
 from reference.calendar import Calendars
 from reference.instruments import Instruments
@@ -69,13 +70,14 @@ if __name__ == "__main__":
         months=TICK_MONTHS
     )
 
-    # 行情建構：1 分 K 從 tick 建；連續合約用 1 分 K 與換月排程，上游有變才重建
-    minute_bars = MinuteBars(storage)
-    minute_changed = minute_bars.update(products, calendar, rollovers, FUTURES)
+    # 行情建構：每個合約的 1 分 K 從 tick 建；連續合約照換月排程把各合約接起來、復權，上游有變才重建
+    contract_bars = ContractBars(storage)
+    contract_changed = contract_bars.update(products, calendar, FUTURES)
+    stitched = StitchedBars(storage, contract_bars, calendar, rollovers)
     ContinuousBars(storage).update(
-        minute_bars,
+        stitched,
         rollovers,
         FUTURES,
         BAR_PERIODS,
-        inputs_changed=minute_changed or rollovers_changed,
+        inputs_changed=contract_changed or rollovers_changed,
     )

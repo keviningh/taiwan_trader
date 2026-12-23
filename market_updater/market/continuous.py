@@ -1,5 +1,5 @@
 """
-期貨連續合約：RAW 1 分 K 照換月排程往回復權，合成各週期，存成 HOT（例如 TAIFEX.TX.HOT_m1；回測端與 WT
+期貨連續合約：不復權的連續序列（StitchedBars）照換月排程往回復權，合成各週期，存成 HOT（例如 TAIFEX.TX.HOT_m1；回測端與 WT
 讀的也是這個名字），透過 Storage。上游（1 分 K、換月排程）有變或 HOT 檔不存在才整份重建。
 係數由換月排程算到 1 分 K 的最後一天（common.rollover 的 RolloverSchedule），交給 bars.back_adjust。
 """
@@ -7,7 +7,7 @@
 import logging
 
 from market.bars import aggregate, back_adjust
-from market.minute_bars import MinuteBars
+from market.stitched_bars import StitchedBars
 from reference.rollover import Rollovers
 from storage.records import Bar
 from storage.store import Storage
@@ -29,7 +29,7 @@ class ContinuousBars:
 
     def update(
         self,
-        minute_bars: MinuteBars,
+        stitched: StitchedBars,
         rollovers: Rollovers,
         futures: list,
         periods: list,
@@ -52,7 +52,7 @@ class ContinuousBars:
                 )
                 continue
 
-            m1 = minute_bars.get(product)
+            m1 = stitched.get(product)
             # 新合約還沒有資料的換月不算：只算到 1 分 K 的最後一天
             schedule = rollovers.get(EXCHANGE, product, through=m1[-1].trading_date)
             for period in periods:

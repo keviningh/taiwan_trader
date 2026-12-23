@@ -23,7 +23,7 @@ The documentation below and in the code is in Traditional Chinese.
 處理台指期（TAIFEX）與台股（TWSE / TPEX）的回測專案，三個部分：
 
 - **`backtest/`：自己寫的回測引擎**。目的不是功能完整，而是把每一個成交假設自己決定一次、寫清楚理由與代價，
-  再跟 WonderTrader 比對，找出套件替我們做了哪些原本不知道的決定。
+  再跟 WonderTrader 比對，找出套件替我們做了哪些原本不知道的決定。不再加功能，作為新引擎 `engine/` 的參考答案。
 - **`market_updater/`：每日資料更新**。從證交所、櫃買中心、期交所抓參考資料與行情，建 1 分 K 與連續合約。
 - **`backtest_wt/`：WonderTrader 那一側**。同樣的策略在 WT 上跑一次，當作對帳的基準。
 
@@ -108,7 +108,7 @@ pip install requests matplotlib numpy pytest hypothesis
 
 | 位置 | 內容 | 不見了怎麼辦 |
 |---|---|---|
-| `storage/csv/` | 股票日線、期貨 1 分 K（RAW / HOT） | 重抓股票、從 tick 重建 |
+| `storage/csv/` | 股票日線、期貨每個合約的 1 分 K、連續合約 HOT | 重抓股票、從 tick 重建 |
 | `storage/bin/ticks/` | 期貨 tick | **只有這份重建不了**：另外備份在私人 repo `taiwan_trader_ticks` |
 | `storage/his/` | WonderTrader 的快取 | 從 csv 重建 |
 

@@ -19,7 +19,7 @@ storage/     行情資料的讀寫：records.py（Bar / Tick）、store.py（Sto
 - **名冊只增不刪**：下市的股票留著，`last_listed` 停在最後一次出現在清單上的那天；同一個交易所最大的
   `last_listed` 就是上次抓清單的日期，等於它的就是還在。期貨由合約規則產生，只有身分。日期一律 `YYYYMMDD`。
 - **執行順序照依賴**：參考資料（日曆 -> 換月排程、名冊，都不依賴行情）-> 行情下載（股票日線的檔名要用名冊的商品）
-  -> 行情建構（1 分 K -> 連續合約，要用換月排程）。
+  -> 行情建構（每個合約的 1 分 K -> 連續合約，要用換月排程）。
 
 ## 手寫的設定：`storage/reference/products.json`、`brokers.json`
 
@@ -55,6 +55,6 @@ storage/     行情資料的讀寫：records.py（Bar / Tick）、store.py（Sto
 - `reference/rollover.py`（`Rollovers`：`load` / `update` / `get` 取出 `RolloverSchedule`，格式與係數規則在 `common/rollover.py`），寫 `storage/reference/rollovers.json`：換月日由到期規則往前推 `_ROLL_DAYS_BEFORE_EXPIRY` 個交易日（HOT 怎麼接只在這裡決定），價格用換月前一天的結算價（到期合約用最後結算價），不再看 tick
 - `market/stocks.py`（`StockMarket.update_daily_bars`；商品查名冊，不在名冊的跳過；每次重抓最後一個月、照日期合併；只抓到日曆核對過的那天；從 2021 年開始）
 - `market/futures.py`（`FuturesMarket.update_ticks`）：最近 30 個交易日 × 規則決定的月份（近月往後數 `TICK_MONTHS` 個），減掉已經有的 (合約, 日期)，缺的才抓；透過 `Storage.write_ticks` 寫，WT 要的當天累計開高低量在 `WtDsb` 算
-- `market/bars.py`（純轉換，任何商品：`ticks_to_bars`、`aggregate`、`back_adjust`）、`market/minute_bars.py`（`MinuteBars`：用哪個合約的 tick 問換月排程 `RolloverSchedule.contract_on`，跟回測同一份答案；`Rollovers` 要先更新；缺一天就報錯）、`market/continuous.py`（`ContinuousBars`：`RolloverSchedule` 的係數算到 1 分 K 的最後一天，`back_adjust(bars, schedule.factor)` 乘上去，上游有變才重建）
+- `market/bars.py`（純轉換，任何商品：`ticks_to_bars`、`aggregate`、`back_adjust`）、`market/contract_bars.py`（`ContractBars`：每個合約的 tick 建那個合約的 1 分 K，例如 `TAIFEX.TX.202608_m1.csv`，多一欄交易日；只建到日曆核對過的那天，建過的不重算）、`market/stitched_bars.py`（`StitchedBars`：每天用哪個合約問換月排程 `RolloverSchedule.contract_on`，跟回測同一份答案，把各合約的 1 分 K 接成不復權的連續序列，只在記憶體裡交給 `ContinuousBars`；`Rollovers` 要先更新；缺一天就報錯）、`market/continuous.py`（`ContinuousBars`：`RolloverSchedule` 的係數算到 1 分 K 的最後一天，`back_adjust(bars, schedule.factor)` 乘上去，上游有變才重建）
 - `storage/`（`records.py`：`Bar` / `Tick`；`store.py`：`Storage`，tick 與 bar 的位置、檔名、格式；`wt_dsb.py`：`WtDsb`）；資料根目錄是 `DATA_ROOT`
 - `update_taiwan.py`（追蹤清單在這裡；log 直接 `basicConfig`）

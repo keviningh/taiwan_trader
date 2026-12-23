@@ -87,11 +87,19 @@ def test_factor_table_matches_the_hot_file(tx):
     """
     這條是**防分岔**的：係數規則只有一份（common.rollover），但算到哪一天不同 —— HOT csv 算到
     1 分 K 的最後一天，`Instrument.rollovers` 算到日曆核對過的那天。兩者靠 market_updater 只把
-    1 分 K 建到核對過的那天才會一樣；HOT csv 沒跟著更新時這條變紅燈：每一根 RAW 乘上當天的係數，
-    都要等於 HOT 那一根。
+    1 分 K 建到核對過的那天才會一樣；HOT csv 沒跟著更新時這條變紅燈：每個合約的 1 分 K 照換月排程
+    接起來，每一根乘上當天的係數，都要等於 HOT 那一根。
     """
     hot = MarketHistory(tx, period="m1")._bars.bars
-    raw = (CSV_DIR / "TAIFEX.TX.RAW_m1.csv").read_text(encoding="utf-8").splitlines()[1:]
+    rows = []  # 每天只取那天用的合約；不看 HOT 有哪些天，HOT 少了天數才抓得到
+    for path in sorted(CSV_DIR.glob("TAIFEX.TX.[0-9]*_m1.csv")):
+        contract = path.name.split("_")[0].rsplit(".", 1)[1]  # "202608"
+        for line in path.read_text(encoding="utf-8").splitlines()[1:]:
+            td = datetime.strptime(line.rsplit(",", 1)[1], "%Y%m%d").date()
+            if tx.contract_on(td) == contract:
+                rows.append((td, line))
+    rows.sort(key=lambda r: r[0])  # 同一天內照時間，sort 是穩定的
+    raw = [line for _, line in rows]
     assert len(raw) == len(hot)
     for line, b in zip(raw, hot):
         _, _, o, h, low, c, *_ = line.split(",")
