@@ -79,7 +79,7 @@ class ClientOrder:
         算最壞部位用的內容。條件單的改單還在路上時，成交的可能是舊的、也可能是新的，每一腳取口數大的；
         原生單改單不改口數，看剩下的就好。
         """
-        new = self._replacement
+        new = self.target
         if not isinstance(new, ConditionalOrder):
             return self.remaining
         legs = tuple(

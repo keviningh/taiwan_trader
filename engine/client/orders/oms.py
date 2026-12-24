@@ -37,8 +37,8 @@ from engine.reference.instrument import Instrument
 
 # 平倉單沒成、撤單被拒，隔多久再試；馬上試會停不下來
 _RETRY_AFTER = timedelta(seconds=1)
-_STUCK_AFTER = 3  # 同一節平倉單連續被拒幾次就通知人
-_STUCK_RETRY_AFTER = timedelta(seconds=10)  # 通知之後改成隔這麼久，一直試到收盤
+_STUCK_AFTER = 3  # 同一節平倉單連續幾張一口都沒成交就通知人
+_STUCK_RETRY_AFTER = timedelta(seconds=10)  # 通知之後還是被拒，改成隔這麼久
 
 
 class Blocked(NamedTuple):
@@ -50,7 +50,7 @@ class Blocked(NamedTuple):
 
 
 class Stuck(NamedTuple):
-    """平倉單連續被拒，要通知人。只通知一次，之後還是會繼續試。"""
+    """平倉單連續沒有成交，要通知人。只通知一次，之後還是會繼續試。"""
 
     dt: datetime
     reason: str
@@ -83,7 +83,7 @@ class OrderManager:
         # 平倉單
         self._flat_id = ""  # 最近一張的單號
         self._flat_retry_at: datetime | None = None
-        self._flat_rejects = 0
+        self._flat_failures = 0  # 連續幾張被拒、或一口都沒成交就被取消
         self._flat_section: datetime | None = None  # 上面兩個是哪一節的（開盤時間）
 
     # ---- 外面呼叫的 ----
@@ -114,7 +114,7 @@ class OrderManager:
             return []
         if s.section.opens_at != self._flat_section:
             self._flat_section = s.section.opens_at
-            self._flat_retry_at, self._flat_rejects = None, 0
+            self._flat_retry_at, self._flat_failures = None, 0
         for order_id, at in list(self._cancel_retries.items()):
             if at <= s.now:
                 del self._cancel_retries[order_id]
@@ -170,18 +170,22 @@ class OrderManager:
             return []
 
         if isinstance(report, OrderFilled):
-            self._flat_rejects = 0
-        elif isinstance(report, OrderCanceled):  # 市價單沒有對手，剩下的被取消
-            self._flat_retry_at = s.now + _RETRY_AFTER
+            self._flat_failures = 0
+            return []
+        if isinstance(report, OrderCanceled):  # 市價單沒有對手，剩下的被取消
+            why = "沒有對手，被取消"
         elif isinstance(report, OrderRejected):
-            self._flat_rejects += 1
-            stuck = self._flat_rejects >= _STUCK_AFTER
-            self._flat_retry_at = s.now + (
-                _STUCK_RETRY_AFTER if stuck else _RETRY_AFTER
-            )
-            if self._flat_rejects == _STUCK_AFTER:
-                reason = f"平倉單連續被拒 {self._flat_rejects} 次：{report.reason}"
-                return [Stuck(s.now, reason)]
+            why = f"被拒：{report.reason}"
+        else:
+            return []
+        if not w.is_partially_filled:
+            self._flat_failures += 1
+        # 被取消的維持原本的間隔，對手隨時會回來；一直被拒的，再試多半還是一樣
+        slow = isinstance(report, OrderRejected) and self._flat_failures >= _STUCK_AFTER
+        self._flat_retry_at = s.now + (_STUCK_RETRY_AFTER if slow else _RETRY_AFTER)
+        if self._flat_failures == _STUCK_AFTER:
+            reason = f"平倉單連續 {self._flat_failures} 張沒有成交，最近一張{why}"
+            return [Stuck(s.now, reason)]
         return []
 
     # ---- 留著的要求 ----
