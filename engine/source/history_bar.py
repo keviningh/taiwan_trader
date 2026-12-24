@@ -15,6 +15,7 @@ import csv
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from common.sessions import DatedSection
 from engine.messages.market import Trade
 
 _BEFORE_END = timedelta(seconds=1)
@@ -30,7 +31,7 @@ class HistoryBars:
         self._rows: dict[str, dict[date, list[dict]]] = {}  # 代號 -> 交易日 -> CSV 的列
 
     def trades(
-        self, symbol: str, day: date, sections: list[tuple[datetime, datetime]]
+        self, symbol: str, day: date, sections: list[DatedSection]
     ) -> list[Trade]:
         """這一天的 K 棒拆成的 tick；沒有那天的 K 棒就是沒有成交。"""
         trades = []
@@ -40,7 +41,7 @@ class HistoryBars:
                     f"{row['date']} {row['time']}", "%Y%m%d %H:%M:%S"
                 )
             else:
-                end = sections[-1][1]  # 最後一節的收盤
+                end = sections[-1].closes_at
             trades += _split(symbol, day, end - _BEFORE_END, row)
         return trades
 

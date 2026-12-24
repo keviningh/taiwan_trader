@@ -6,6 +6,7 @@
 from datetime import date, datetime
 from pathlib import Path
 
+from common.sessions import DatedSection
 from engine.messages.market import Trade
 
 
@@ -14,7 +15,7 @@ class HistoryTicks:
         self._tick_dir = tick_dir
 
     def trades(
-        self, symbol: str, day: date, sections: list[tuple[datetime, datetime]]
+        self, symbol: str, day: date, sections: list[DatedSection]
     ) -> list[Trade]:
         """這個合約這一天的成交，照檔案順序（同一秒的先後就是檔案順序）；沒有檔就是沒有成交。"""
         path = self._tick_dir / symbol / f"{symbol}_tick_{day:%Y%m%d}.dsb"
