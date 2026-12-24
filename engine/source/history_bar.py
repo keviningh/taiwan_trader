@@ -7,7 +7,7 @@
 | `d` | `<代號>_d.csv` | 交易日欄 | 當天最後一節收盤前 1 秒（股票 13:29:59） |
 
 收完之前看不到，又要在收 K 的計時器（收完那一刻）之前到，所以都放在收完前 1 秒。
-收比開高走 開→低→高→收，否則 開→高→低→收，相鄰同價合併；量前面每筆 1，其餘放最後一筆。
+收比開高走 開→低→高→收，否則 開→高→低→收，相鄰同價合併；量平均分，除不盡的零頭從第一筆起各多 1。
 合回來的開高低收量跟原本一樣。
 """
 
@@ -42,7 +42,7 @@ class HistoryBars:
                 )
             else:
                 end = sections[-1].closes_at
-            trades += _split(symbol, day, end - _BEFORE_END, row)
+            trades += self._split(symbol, day, end - _BEFORE_END, row)
         return trades
 
     def _rows_of(self, symbol: str) -> dict[date, list[dict]]:
@@ -61,19 +61,22 @@ class HistoryBars:
             self._rows[symbol] = by_day
         return self._rows[symbol]
 
-
-def _split(symbol: str, day: date, at: datetime, row: dict) -> list[Trade]:
-    o, h, low, c = (float(row[k]) for k in ("open", "high", "low", "close"))
-    volume = float(row["volume"])
-    path = [o, low, h, c] if c > o else [o, h, low, c]
-    prices = [path[0]]
-    for p in path[1:]:
-        if p != prices[-1]:
-            prices.append(p)
-    n = len(prices)
-    if volume < n:
-        raise ValueError(
-            f"{symbol} {row['date']} {row['time']} 的量 {volume} 少於拆出的 {n} 筆"
-        )
-    volumes = [1.0] * (n - 1) + [volume - (n - 1)]
-    return [Trade(at, symbol, day, p, v) for p, v in zip(prices, volumes)]
+    @staticmethod
+    def _split(symbol: str, day: date, at: datetime, row: dict) -> list[Trade]:
+        o, h, low, c = (float(row[k]) for k in ("open", "high", "low", "close"))
+        volume = float(row["volume"])
+        path = [o, low, h, c] if c > o else [o, h, low, c]
+        prices = [path[0]]
+        for p in path[1:]:
+            if p != prices[-1]:
+                prices.append(p)
+        n = len(prices)
+        if volume < n:
+            raise ValueError(
+                f"{symbol} {row['date']} {row['time']} 的量 {volume} 少於拆出的 {n} 筆"
+            )
+        each, extra = divmod(volume, n)
+        return [
+            Trade(at, symbol, day, p, each + 1 if i < extra else each)
+            for i, p in enumerate(prices)
+        ]
