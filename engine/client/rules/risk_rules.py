@@ -6,10 +6,9 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from common.sessions import DatedSection
-from engine.client.order_content import may_send
+from engine.client.order import Order, only_reduces
 from engine.client.rules.rule import BeforeClose, Limit, Restriction, Rule
 from engine.client.situation import Situation
-from engine.messages.order import Order
 
 
 @dataclass(kw_only=True)
@@ -75,6 +74,8 @@ class MarginRule(Rule):
         return None
 
     def refuse(self, order: Order, others: list[Order], s: Situation) -> str:
+        if only_reduces(order, s.position):  # 保證金越不夠，越不能擋停損
+            return ""
         worst = _worst_position(order, others, s.position)
         if worst is None:
             return ""
@@ -123,9 +124,9 @@ def _worst_position(order: Order, others: list[Order], position: int) -> int | N
     最壞是其他在外的單裡同方向的全部成交；二擇一只會成交一腳，每張取同方向最大的那一腳。
     """
     worst = None
-    for o in may_send(order):
+    for o in order.may_send:
         base = position + o.side * sum(
-            max((x.qty for x in may_send(w) if x.side is o.side), default=0)
+            max((x.qty for x in w.may_send if x.side is o.side), default=0)
             for w in others
         )
         after = abs(base + o.signed_qty)

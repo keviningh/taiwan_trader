@@ -7,7 +7,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from engine.messages.order import Order
+from engine.messages.exchange_order import ExchangeOrder
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,14 +24,14 @@ class _Request:
 class NewOrder(_Request):
     """新單。FIX 35=D"""
 
-    order: Order
+    order: ExchangeOrder
 
 
 @dataclass(frozen=True, slots=True)
 class ReplaceOrder(_Request):
     """改單：換成 `order` 的內容。FIX 35=G"""
 
-    order: Order
+    order: ExchangeOrder
 
 
 @dataclass(frozen=True, slots=True)

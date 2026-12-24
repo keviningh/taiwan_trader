@@ -16,8 +16,8 @@ from enum import IntEnum
 from typing import NamedTuple
 
 from common.sessions import DatedSection
+from engine.client.order import Order
 from engine.client.situation import Situation
-from engine.messages.order import Order
 
 
 class Limit(IntEnum):

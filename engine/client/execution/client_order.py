@@ -7,8 +7,7 @@ OMS 手上的一張委託：內容加上單號和狀態。只有 OMS 改它：�
 from dataclasses import replace
 from enum import Enum
 
-from engine.client.order_content import capped
-from engine.messages.order import ConditionalOrder, Order
+from engine.client.order import ConditionalOrder, Order
 from engine.messages.report import (
     OrderAccepted,
     OrderCanceled,
@@ -51,12 +50,12 @@ _ENDED = frozenset(
 
 
 class ClientOrder:
-    def __init__(self, order_id: str, order: Order) -> None:
+    def __init__(self, order_id: str, order: Order, is_exit: bool) -> None:
         self.id = order_id
         self.order = order  # 目前生效的內容，口數是原本的
         self.status = OrderStatus.PENDING_NEW
-        # 出場單：宣告時只會減少部位。部位變了，口數要跟著縮小，不然會變成反向開倉
-        self.is_exit = False
+        # 出場單：宣告時只會減少部位。部位變了，口數要跟著縮小，不然會變成反向開倉。策略重新宣告時 OMS 會重認
+        self.is_exit = is_exit
         self._leaves_qty: int | None = None  # 還沒成交的口數；沒成交過是 None
         self._replacement: Order | None = None  # 在路上的改單要換成的內容
 
@@ -71,13 +70,13 @@ class ClientOrder:
         return self._unfilled(self._replacement or self.order)
 
     def _unfilled(self, order: Order) -> Order:
-        return order if self._leaves_qty is None else capped(order, self._leaves_qty)
+        return order if self._leaves_qty is None else order.capped(self._leaves_qty)
 
     @property
     def worst_case(self) -> Order:
         """
         算最壞部位用的內容。條件單的改單還在路上時，成交的可能是舊的、也可能是新的，每一腳取口數大的；
-        原生單改單不改口數，看剩下的就好。
+        市價、限價改單不改口數，看剩下的就好。
         """
         new = self.target
         if not isinstance(new, ConditionalOrder):

@@ -8,7 +8,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from engine.messages.order import Side
+from engine.messages.exchange_order import Side
 
 
 @dataclass(frozen=True, slots=True)

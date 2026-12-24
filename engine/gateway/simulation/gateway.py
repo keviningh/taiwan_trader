@@ -1,7 +1,7 @@
 """
 模擬 Gateway：收委託、檢查、撮合、發回報，並記一份實際帳戶。回測和沙盤共用，差別只在行情和時鐘。
 
-- 只認得帳戶、單號、合約，不知道策略。只收市價、限價；條件單在策略端就拆成原生單了，送到這裡是程式寫錯。
+- 只認得帳戶、單號、合約，不知道策略。只收市價、限價；條件單扣在策略端，送到這裡是程式寫錯。
 - 行情先進這裡（`on_data`），再給策略端：策略端看到這個價格時，這一筆造成的成交已經發生。
 - 只撮送到之後的成交：T 送到的單，撮得到 T 的下一筆。
 - 開盤（含）到收盤（不含）才收單、才撮合。
@@ -14,7 +14,7 @@ from typing import NamedTuple
 
 from engine.gateway.simulation.account import SimAccount
 from engine.messages.market import Status, StatusKind, Trade
-from engine.messages.order import ExchangeOrder, OrderType, Side, TimeInForce
+from engine.messages.exchange_order import ExchangeOrder, OrderType, Side, TimeInForce
 from engine.messages.report import (
     OrderAccepted,
     OrderCanceled,
