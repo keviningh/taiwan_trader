@@ -3,7 +3,7 @@
 
 | 週期 | 檔案 | 交易日 | 拆出的 tick 在 |
 |---|---|---|---|
-| `m1` | `<合約>_m1.csv` | 交易日欄 | 這根收完前 1 秒（08:45 那根在 08:45:59） |
+| `m1` | `<合約>_m1.csv` | 交易日欄 | 這根收完前 1 秒（08:46 那根在 08:45:59） |
 | `d` | `<代號>_d.csv` | 日期（股票的交易日就是日曆日） | 當天最後一節收盤前 1 秒（股票 13:29:59） |
 
 收完之前看不到，又要在收 K 的計時器（收完那一刻）之前到，所以都放在收完前 1 秒。
@@ -17,7 +17,6 @@ from pathlib import Path
 
 from engine.messages.market import Trade
 
-_MINUTE = timedelta(minutes=1)
 _BEFORE_END = timedelta(seconds=1)
 
 
@@ -37,10 +36,9 @@ class HistoryBars:
         trades = []
         for row in self._rows_of(symbol).get(day, []):
             if self._period == "m1":
-                start = datetime.strptime(
+                end = datetime.strptime(
                     f"{row['date']} {row['time']}", "%Y%m%d %H:%M:%S"
                 )
-                end = start + _MINUTE
             else:
                 end = sections[-1][1]  # 最後一節的收盤
             trades += _split(symbol, day, end - _BEFORE_END, row)

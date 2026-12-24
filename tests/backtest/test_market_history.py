@@ -150,7 +150,7 @@ def test_minute_bars_end_one_length_later(hist):
 
 @needs_market_data
 def test_daily_bars_end_at_the_last_close_of_their_trading_date():
-    """日線的標籤是開盤（09:00），收完是當天最後一節的收盤（13:30）。"""
+    """日線從開盤（09:00）到當天最後一節的收盤（13:30）。"""
     stk = MarketHistory(Instrument("TWSE", "STK", contract="2330"), period="d")
     bars = stk._bars.bars
     assert all(b.end_dt == datetime.combine(b.trading_date, time(13, 30)) for b in bars)
@@ -160,23 +160,23 @@ def test_daily_bars_end_at_the_last_close_of_their_trading_date():
 
 def test_futures_daily_ends_at_the_day_close_not_the_night_close(tx, tmp_path, monkeypatch):
     """
-    台指期有兩個收盤時刻（05:00、13:45），日線收在交易日**最後**那一節。標籤是前一個營業日
-    15:00 的夜盤（決策 #20）—— 07-03 是星期五，所以那根屬於 07-06。
+    台指期有兩個收盤時刻（05:00、13:45），日線收在交易日**最後**那一節，檔案標的就是它。起點是前一個
+    交易日 15:00 的夜盤（決策 #20）—— 07-06 是星期一，所以從 07-03 開始。
     """
     import core.market.bars as mod
 
     csv = tmp_path / "TAIFEX.TX.HOT_d.csv"
     csv.write_text(
         mod.BAR_COLUMNS + "\n"
-        "20260703,15:00:00,100,101,99,100,10,0,0\n"
-        "20260706,15:00:00,100,101,99,100,10,0,0\n",
+        "20260706,13:45:00,100,101,99,100,10,0,0\n"
+        "20260707,13:45:00,100,101,99,100,10,0,0\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(mod, "CSV_DIR", tmp_path)
     bars = MarketHistory(tx, period="d")._bars.bars
-    assert [(b.trading_date, b.end_dt) for b in bars] == [
-        (date(2026, 7, 6), datetime(2026, 7, 6, 13, 45)),
-        (date(2026, 7, 7), datetime(2026, 7, 7, 13, 45)),
+    assert [(b.trading_date, b.dt, b.end_dt) for b in bars] == [
+        (date(2026, 7, 6), datetime(2026, 7, 3, 15, 0), datetime(2026, 7, 6, 13, 45)),
+        (date(2026, 7, 7), datetime(2026, 7, 6, 15, 0), datetime(2026, 7, 7, 13, 45)),
     ]
 
 

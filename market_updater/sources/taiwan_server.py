@@ -146,7 +146,7 @@ class TaiwanServer:
                 bars.append(
                     {
                         "date": bdate,
-                        "time": time(9, 0),
+                        "time": time(13, 30),  # 收完的時刻
                         "open": self._to_float(row[3]),
                         "high": self._to_float(row[4]),
                         "low": self._to_float(row[5]),

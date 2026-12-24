@@ -75,6 +75,8 @@ if __name__ == "__main__":
     contract_changed = contract_bars.update(catalog, calendar, FUTURES)
     stitched = StitchedBars(storage, contract_bars, calendar, rollovers)
     ContinuousBars(storage).update(
+        catalog,
+        calendar,
         stitched,
         rollovers,
         FUTURES,

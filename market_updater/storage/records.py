@@ -8,8 +8,8 @@ from typing import NamedTuple
 
 
 class Bar(NamedTuple):
-    date: date  # 日曆日（夜盤是實際發生的那天）
-    time: time  # 視窗的起點
+    date: date  # 收完那一刻的日曆日（夜盤 23:59 開始的那根是隔天 00:00）
+    time: time  # 收完的時刻，見 market/bars.py
     open: float
     high: float
     low: float

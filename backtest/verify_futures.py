@@ -19,7 +19,7 @@ from pathlib import Path
 # common/ 在專案根目錄；直接執行這個檔時 sys.path 只有 backtest/（放最後，自己的模組先找到）
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-from analysis.compare import compare, load_wt_run, to_comparable
+from analysis.compare import ComparableRun, compare, load_wt_run, to_comparable
 from core.account import Account, Commission
 from core.engine import BacktestEngine
 from core.execution.risk_manager import RiskManager
@@ -47,8 +47,8 @@ K1 = 0.1
 K2 = 0.1
 SLIPPAGE_TICKS = 0  # 跟 bt_futures.py 的 set_cta_strategy(slippage=...) 一致。
 SECTION_BOUND = False  # WT 的委託不會收盤失效
-# 交易日：07-06 開盤（夜盤 07-03 15:00）到 09-30 收盤。WT 那邊是 configBacktest(202607031459, 202609301345)
-# —— WT 的起點是「標籤 > start」，差一分鐘才是從同一根開始決策。07-03 那一天是兩邊共同的暖身
+# 交易日：07-06 開盤（夜盤 07-03 15:00）到 09-30 收盤。WT 那邊是 configBacktest(202607031500, 202609301345)
+# —— WT 的起點是「標籤 > start」，第一根標 15:01，兩邊從同一根開始決策。07-03 那一天是兩邊共同的暖身
 START = date(2026, 7, 6)
 END = date(2026, 9, 30)
 # 費用的量級檢查：WT 用 HOT 價算稅、這裡用真實金額，每筆差的就是那天的復權係數，所以總和的相對差
@@ -60,6 +60,19 @@ FEE_TOLERANCE = (
     )
     + 1e-3
 )
+
+
+def to_bar_labels(run: ComparableRun) -> ComparableRun:
+    """
+    WT 的成交時間是那根 bar 的標籤（收完的時刻，跟 csv 一樣），這裡的成交記在那根的起點（決策 #20）。
+    同一根，比對前換成起點 —— 不換的話每一筆都差一分鐘，階段一整個不一致。
+    """
+    minute = timedelta(minutes=1)
+    trades = [
+        t._replace(entry_dt=t.entry_dt - minute, exit_dt=t.exit_dt - minute)
+        for t in run.trades
+    ]
+    return run._replace(trades=trades)
 
 
 if __name__ == "__main__":
@@ -91,7 +104,9 @@ if __name__ == "__main__":
 
     matched = compare(
         to_comparable(engine.results()),
-        load_wt_run(WT_OUTPUT_DIR, holidays=INSTRUMENT.calendar.closed_days),
+        to_bar_labels(
+            load_wt_run(WT_OUTPUT_DIR, holidays=INSTRUMENT.calendar.closed_days)
+        ),
         wt_fee_has_commission=False,  # 期貨手續費每口固定，WT 的費率裝不下，只剩稅
         fee_tolerance=FEE_TOLERANCE,
     )

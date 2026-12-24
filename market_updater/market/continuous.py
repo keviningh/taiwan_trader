@@ -5,7 +5,11 @@
 """
 
 import logging
+from datetime import date
 
+from common.calendar import TradingCalendar
+from common.products import ProductCatalog
+from common.sessions import DatedSection, ProductSessions
 from common.symbol import Symbol
 from market.bars import aggregate, back_adjust
 from market.stitched_bars import StitchedBars
@@ -26,6 +30,8 @@ class ContinuousBars:
 
     def update(
         self,
+        catalog: ProductCatalog,
+        calendar: TradingCalendar,
         stitched: StitchedBars,
         rollovers: Rollovers,
         futures: list,
@@ -52,8 +58,14 @@ class ContinuousBars:
             m1 = stitched.get(product)
             # 新合約還沒有資料的換月不算：只算到 1 分 K 的最後一天
             schedule = rollovers.get(EXCHANGE, product, through=m1[-1].trading_date)
+            sessions = ProductSessions(catalog.get(EXCHANGE, product), calendar)
+
+            def sections_on(day: date) -> list[DatedSection]:
+                """連續合約那天的節 = 當天用的合約的節（結算日 13:30 收）。"""
+                return sessions.sections_on(schedule.contract_on(day), day)
+
             for period in periods:
-                bars = m1 if period == "m1" else aggregate(m1, period)
+                bars = m1 if period == "m1" else aggregate(m1, period, sections_on)
                 self.storage.write_bars(
                     symbol, period, back_adjust(bars, schedule.factor)
                 )

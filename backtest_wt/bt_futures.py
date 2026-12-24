@@ -42,9 +42,9 @@ if __name__ == "__main__":
         cfgfile=str(cfg_path),
     )
     # 從交易日 07-06 的開盤開始：夜盤開在前一個交易日（週五 07-03）15:00。WT 的起點是「標籤 > start」，
-    # 設在前一分鐘才會從 15:00 那根開始決策 —— 對應 verify_futures.py 的 START = 交易日 07-06。07-03 那一天
+    # 第一根標 15:01（收完的時刻）—— 對應 verify_futures.py 的 START = 交易日 07-06。07-03 那一天
     # 是兩邊共同的暖身（資料從 07-02 15:00 開始）
-    engine.configBacktest(202607031459, 202609301345)
+    engine.configBacktest(202607031500, 202609301345)
     engine.configBTStorage(mode="csv", path=str(storage_dir))
     engine.commitBTConfig()
 

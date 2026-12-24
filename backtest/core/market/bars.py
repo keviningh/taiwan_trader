@@ -6,7 +6,7 @@ tick 是 dsb、要 `wtpy`、一次一天。只讀不彙總 —— 彙總在 `agg
 """
 
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import cached_property
 from pathlib import Path
 
@@ -15,8 +15,10 @@ from model.market import Bar, Period
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 CSV_DIR = PROJECT_ROOT / "storage" / "csv"
+_MINUTE = timedelta(minutes=1)
 
-# csv 的欄位。日線的 time 跟分鐘線一樣是開盤那一分鐘（股票 09:00、台指期前一個營業日 15:00）。
+# csv 的欄位。date / time 是收完的時刻（分鐘線 08:46 是 08:45 開始的那根，日線是當天最後一節的收盤），
+# 讀進來換成 Bar 的起點 dt 與終點 end_dt（決策 #20）。
 BAR_COLUMNS = "date,time,open,high,low,close,volume,turnover,open_interest"
 
 
@@ -64,17 +66,19 @@ class BarArchive:
             if not line:
                 continue
             d, t, o, h, low, c, vol, _turnover, _oi = line.split(",")
-            dt = _parse_bar_dt(d, t)
+            end_dt = datetime.strptime(f"{d} {t}", "%Y%m%d %H:%M:%S")
+            inside = end_dt - _MINUTE  # 標籤是終點，往前一分鐘才落在自己的視窗與交易日裡
             # 分界 00:00 時第二項恆為 True，只看日期
-            key = (dt.date(), dt.time() >= day_boundary)
+            key = (inside.date(), inside.time() >= day_boundary)
             if key != last_key:
-                last_key, last_td = key, self._instrument.trading_date(dt)
+                last_key, last_td = key, self._instrument.trading_date(inside)
+            if not bars:
+                self._check_label(end_dt, inside, last_td)
             if self.period.minutes is None:
-                end_dt = self._instrument.day_end(
-                    last_td
-                )  # 交易日最後一節的收盤（結算日 13:30）
-            else:
-                end_dt = dt + timedelta(minutes=self.period.minutes)
+                dt = self._instrument.day_start(last_td)
+            else:  # 視窗照時鐘對齊；節尾的視窗可能比較短（m60 的 13:45），所以不能用終點減長度
+                past = (inside.hour * 60 + inside.minute) % self.period.minutes
+                dt = inside - timedelta(minutes=past)
             bars.append(
                 Bar(
                     trading_date=last_td,
@@ -91,6 +95,17 @@ class BarArchive:
             raise ValueError(f"{self.path} 沒有資料")
         self._check_period_matches(bars)
         return bars
+
+    def _check_label(self, end_dt: datetime, inside: datetime, td: date) -> None:
+        """第一根的標籤要是收完的時刻。以前的檔案標起點，讀進來每根都會早一分鐘，不會報錯只會算錯。"""
+        if self.period.minutes is None:
+            ok = end_dt == self._instrument.day_end(td)
+        else:
+            ok = self._instrument.section_at(inside) is not None
+        if not ok:
+            raise ValueError(
+                f"{self.path.name} 第一根標 {end_dt}，不是收完的時刻 —— 舊格式的檔案要重建"
+            )
 
     def _check_period_matches(self, bars: list[Bar]) -> None:
         """
@@ -116,9 +131,3 @@ class BarArchive:
                 f"{self.path.name} 標成 {self.period.label}，"
                 f"但相鄰間隔的眾數是 {common:.0f} 分鐘（{n / (len(bars) - 1):.1%}）"
             )
-
-
-def _parse_bar_dt(d: str, time_: str) -> datetime:
-    if ":" not in time_:
-        return datetime.strptime(d, "%Y%m%d")
-    return datetime.strptime(f"{d} {time_}", "%Y%m%d %H:%M:%S")

@@ -1,5 +1,6 @@
 """
 bar 的轉換，任何商品都適用。只做轉換：不讀檔、不決定要建哪些，進出都是 Bar / Tick。
+bar 標收完的時刻，涵蓋 [起點, 標籤)：09:01:00 的成交在 09:02 那根。每一節收盤那一刻的成交併進最後一根（標收盤）。
 - ticks_to_bars：一個交易日的 tick -> 最細的底（例如 60 秒 = 1 分 K）
 - aggregate：細的 bar 照時鐘合成粗的週期（OHLCV 可結合，不失真），跟回測端的 TimeAggregator 同一套規則
 - back_adjust：照「交易日 -> 係數」往回復權。期貨換月（continuous.py）、之後股票的除權息都是這個
@@ -21,24 +22,26 @@ def ticks_to_bars(
     """
     一個交易日的 tick（照時間排）-> 每 `seconds` 秒一根 bar；`seconds` 要能整除 60，視窗才對齊整分鐘。
 
-    `sections`：這個合約那一天的每一節（ProductSessions.sections_on）。剛好在收盤那一刻的成交併進該節最後一根，
-    不另開一根；不在任何一節裡的成交報錯（日曆、交易時段或資料有錯）。
+    `sections`：這個合約那一天的每一節（ProductSessions.sections_on）。剛好在收盤那一刻的成交併進該節最後一根；不在
+    任何一節裡的成交報錯（日曆、交易時段或資料有錯）。
     """
     if seconds <= 0 or 60 % seconds:
         raise ValueError(f"seconds 要能整除 60，收到 {seconds}")
 
-    buckets = {}  # 視窗的起點 -> [open, high, low, close, volume]，照時間順序
+    buckets = {}  # 收完的時刻 -> [open, high, low, close, volume]，照時間順序
     for t in ticks:
         dt = datetime.combine(t.date, t.time)
         section = next((s for s in sections if s.opens_at <= dt <= s.closes_at), None)
         if section is None:
             raise ValueError(f"{dt} 的成交不在交易日 {trading_date} 的任何一節裡")
-        start = dt.replace(second=dt.second // seconds * seconds, microsecond=0)
         if dt == section.closes_at:
-            start -= timedelta(seconds=seconds)
-        b = buckets.get(start)
+            end = dt
+        else:
+            start = dt.replace(second=dt.second // seconds * seconds, microsecond=0)
+            end = start + timedelta(seconds=seconds)
+        b = buckets.get(end)
         if b is None:
-            buckets[start] = [t.price, t.price, t.price, t.price, t.volume]
+            buckets[end] = [t.price, t.price, t.price, t.price, t.volume]
         else:
             b[1] = max(b[1], t.price)
             b[2] = min(b[2], t.price)
@@ -46,16 +49,21 @@ def ticks_to_bars(
             b[4] += t.volume
 
     return [
-        Bar(start.date(), start.time(), *ohlcv, trading_date=trading_date)
-        for start, ohlcv in buckets.items()
+        Bar(end.date(), end.time(), *ohlcv, trading_date=trading_date)
+        for end, ohlcv in buckets.items()
     ]
 
 
-def aggregate(bars: list[Bar], period: str) -> list[Bar]:
+def aggregate(
+    bars: list[Bar],
+    period: str,
+    sections_on: Callable[[date], list[DatedSection]],
+) -> list[Bar]:
     """
-    細的 bar（要有 trading_date）合成 `period`（"mN" 或 "d"），不跨交易日：
-    - "mN"：照時鐘切，視窗是一天中第幾分鐘 // N，時間戳是視窗的起點；中間少了幾根也不會錯位
-    - "d"：一個交易日一根，時間戳是第一根的（TX 是前一個營業日夜盤的 15:00，不是交易日本身）
+    1 分 K（要有 trading_date）合成 `period`（"mN" 或 "d"），不跨交易日。`sections_on`：交易日 -> 那天的每一節。
+    - "mN"：照時鐘切，視窗是一天中第幾分鐘 // N，中間少了幾根也不會錯位；標視窗的終點，最多到那一節收盤
+      （m60 的日盤最後一根標 13:45，結算日標 13:30）
+    - "d"：一個交易日一根，標最後一節的收盤
     """
     if period == "d":
         n = None
@@ -64,29 +72,35 @@ def aggregate(bars: list[Bar], period: str) -> list[Bar]:
     else:
         raise ValueError(f"不支援的週期 {period!r}：只有 mN 與 d")
 
-    groups = {}  # 照時間順序
+    groups = {}  # (交易日, 視窗的起點) -> [Bar]，照時間順序；日線沒有起點
     for b in bars:
-        if n is None:
-            key = (b.trading_date,)
-        else:
-            key = (b.trading_date, b.date, (b.time.hour * 60 + b.time.minute) // n)
-        groups.setdefault(key, []).append(b)
+        start = None
+        if n is not None:
+            # 標籤是終點，往前一分鐘才落在自己的視窗裡
+            inside = datetime.combine(b.date, b.time) - timedelta(minutes=1)
+            minute = inside.hour * 60 + inside.minute
+            start = inside - timedelta(minutes=minute % n)
+        groups.setdefault((b.trading_date, start), []).append(b)
 
     merged = []
-    for key, chunk in groups.items():
-        bar = _merge(chunk)
-        if n is not None:
-            start = key[2] * n
-            bar = bar._replace(date=key[1], time=time(start // 60, start % 60))
-        merged.append(bar)
+    for (trading_date, start), chunk in groups.items():
+        sections = sections_on(trading_date)
+        if start is None:
+            end = sections[-1].closes_at
+        else:
+            last = datetime.combine(chunk[-1].date, chunk[-1].time)
+            section = next(s for s in sections if s.opens_at < last <= s.closes_at)
+            midnight = datetime.combine(start.date() + timedelta(days=1), time(0))
+            end = min(start + timedelta(minutes=n), midnight, section.closes_at)
+        merged.append(_merge(chunk, end))
     return merged
 
 
-def _merge(bars: list[Bar]) -> Bar:
+def _merge(bars: list[Bar], end: datetime) -> Bar:
     first, last = bars[0], bars[-1]
     return Bar(
-        first.date,
-        first.time,
+        end.date(),
+        end.time(),
         first.open,
         max(b.high for b in bars),
         min(b.low for b in bars),

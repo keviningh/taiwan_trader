@@ -245,7 +245,10 @@ class Instrument:
         """
         if not self.calendar.is_trading_day(trading_date):
             raise ValueError(f"{trading_date} 不是交易日，沒有開盤")
-        previous = self.calendar.previous_trading_day(trading_date)
+        previous = trading_date
+        if self.session.day_boundary != time(0):
+            # 開在當天的（股票）不問：日曆的第一天沒有前一個交易日可查
+            previous = self.calendar.previous_trading_day(trading_date)
         return self.session.day_start(trading_date, previous)
 
     def day_end(self, trading_date: date) -> datetime:
