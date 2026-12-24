@@ -170,7 +170,7 @@ class Instrument:
         而且那天用的還是那個月（換月在到期之後才換時）。
         """
         if not self.is_continuous:
-            return frozenset({rules.expiry_date(Symbol.parse(self.code).month)})
+            return frozenset({rules.expiry_date(Symbol.parse(self.code).future_month)})
 
         # 換月排程裡出現過的每個合約（換出去的、換進來的）
         contracts = set()
@@ -178,7 +178,7 @@ class Instrument:
             contracts |= {r.from_symbol, r.to_symbol}
         days = set()
         for contract in contracts:
-            last_day = rules.expiry_date(contract.month)
+            last_day = rules.expiry_date(contract.future_month)
             # 到期之後才換月時，那天用的還是它；提前換月的話那天已經在用下個月，不算
             if self.contract_on(last_day) == contract.code:
                 days.add(last_day)

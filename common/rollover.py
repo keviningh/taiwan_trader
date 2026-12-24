@@ -32,8 +32,8 @@ def parse_rollovers(product_key: str, raw: dict) -> list[Rollover]:
     """rollovers.json 的一個商品（例如 TAIFEX.TX）-> 照換月日排的 Rollover。"""
     exchange, product = product_key.split(".")
 
-    def symbol(futures_code: str) -> Symbol:
-        return Symbol(exchange, product, futures_code.removeprefix(product))
+    def symbol(future_code: str) -> Symbol:
+        return Symbol(exchange, product, future_code.removeprefix(product))
 
     return sorted(
         Rollover(
@@ -52,8 +52,8 @@ def dump_rollovers(rollovers: list[Rollover]) -> dict:
     """parse_rollovers 的反向，照換月日排。"""
     return {
         r.date.strftime("%Y%m%d"): {
-            "from": r.from_symbol.futures_code,
-            "to": r.to_symbol.futures_code,
+            "from": r.from_symbol.future_code,
+            "to": r.to_symbol.future_code,
             "price_date": r.price_date.strftime("%Y%m%d"),
             "old_settle": r.old_settle,
             "new_settle": r.new_settle,

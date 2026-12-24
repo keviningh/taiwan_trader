@@ -137,7 +137,7 @@ class Instruments:
                 front = rules.front_month(day)
                 for i in range(months):
                     month = add_months(front, i)
-                    found[f"{FUTURES_EXCHANGE}.{rules.symbol(month).futures_code}"] = {
+                    found[f"{FUTURES_EXCHANGE}.{rules.symbol(month).future_code}"] = {
                         "name": f"{spec.name} {month:%Y/%m}",
                         "product": product,
                     }

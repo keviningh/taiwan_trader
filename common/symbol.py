@@ -34,13 +34,13 @@ class Symbol(NamedTuple):
         return f"{self.exchange}.{self.product}"
 
     @property
-    def month(self) -> date:
+    def future_month(self) -> date:
         """期貨的契約月份，用該月 1 號表示。不是月份的（HOT、股票）報錯。"""
         if len(self.code) != 6 or not self.code.isdigit():
             raise ValueError(f"{self} 不是某個月份的期貨合約")
         return date(int(self.code[:4]), int(self.code[4:]), 1)
 
     @property
-    def futures_code(self) -> str:
+    def future_code(self) -> str:
         """期交所自己的寫法，例如 TX202608：rollovers.json、instruments.json、WT 的檔案用。"""
-        return f"{self.product}{self.month:%Y%m}"
+        return f"{self.product}{self.future_month:%Y%m}"

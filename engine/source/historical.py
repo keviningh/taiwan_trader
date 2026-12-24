@@ -135,7 +135,7 @@ class HistoricalSource:
         if spec.expiry is None:
             return None
         rules = ContractRules(self._catalog, spec, self._calendar)
-        return rules.expiry_date(s.month)
+        return rules.expiry_date(s.future_month)
 
     def _statuses(
         self, symbol: str, day: date, expiry: date | None

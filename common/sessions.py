@@ -72,7 +72,7 @@ class ContractSessions:
         if spec.expiry is None:
             return None
         rules = ContractRules(self._catalog, spec, self._calendar)
-        return rules.expiry_date(Symbol.parse(symbol).month)
+        return rules.expiry_date(Symbol.parse(symbol).future_month)
 
     def expiry_close(self, symbol: str) -> datetime | None:
         """最後交易日的收盤；不會到期的是 None。"""

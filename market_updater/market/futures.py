@@ -76,7 +76,7 @@ class FuturesMarket:
                     continue
                 self.storage.write_ticks(
                     str(symbol),
-                    symbol.futures_code,
+                    symbol.future_code,
                     day,
                     [
                         Tick(t["date"], t["time"], t["price"], t["volume"])
