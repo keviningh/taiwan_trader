@@ -1,0 +1,72 @@
+"""
+策略宣告要哪些資料：一個名字對一種宣告，之後用名字從 `MarketData.series` 拿。
+
+    inputs = {
+        "m5": TimeBars("m5", count=60),
+        "v500": VolumeBars(size=500, count=20),
+        "kd": Indicator(kd, on="m5", window=39, count=2),
+    }
+
+K 是從外面來的，啟動期可以先補；指標是從 K 算出來的，由 `MarketData` 算。
+"""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from engine.client.market.bar import (
+    Bar,
+    BarBuilder,
+    Period,
+    TimeBarBuilder,
+    VolumeBarBuilder,
+)
+
+
+@dataclass(frozen=True)
+class TimeBars:
+    """時間 K，留最近 `count` 根。"""
+
+    period: str  # mN 或 day
+    count: int
+
+    def __post_init__(self) -> None:
+        Period.parse(self.period)  # 看不懂就報錯
+        if self.count <= 0:
+            raise ValueError(f"count 要為正：{self.count}")
+
+    def builder(self) -> BarBuilder:
+        return TimeBarBuilder(Period.parse(self.period))
+
+
+@dataclass(frozen=True)
+class VolumeBars:
+    """量 K，每累積 `size` 口一根，留最近 `count` 根。要真的 tick 才準；1 分 K 拆出來的一筆量很大，只是近似。"""
+
+    size: float
+    count: int
+
+    def __post_init__(self) -> None:
+        if self.size <= 0 or self.count <= 0:
+            raise ValueError(f"size、count 要為正：{self.size}、{self.count}")
+
+    def builder(self) -> BarBuilder:
+        return VolumeBarBuilder(self.size)
+
+
+@dataclass(frozen=True)
+class Indicator:
+    """`on` 每收一根，就拿它最近 `window` 根算一次，留最近 `count` 個值。"""
+
+    fn: Callable[[Sequence[Bar]], Any]  # 純函式，K 從舊到新
+    on: str  # 吃哪個名字的 K
+    window: int
+    count: int
+
+    def __post_init__(self) -> None:
+        if self.window <= 0 or self.count <= 0:
+            raise ValueError(f"window、count 要為正：{self.window}、{self.count}")
+
+
+Bars = TimeBars | VolumeBars
+Input = Bars | Indicator

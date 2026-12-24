@@ -56,7 +56,7 @@ class HistoricalSource:
         last_day: date,
         calendar: TradingCalendar,
     ) -> None:
-        """`first_day`、`last_day` 是交易日（含），暖身也算在內。"""
+        """`first_day`、`last_day` 是交易日（含）。"""
         if not feeds:
             raise ValueError("沒有要播的東西")
         if first_day > last_day:

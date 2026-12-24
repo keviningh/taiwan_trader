@@ -72,18 +72,3 @@ class Status:
     def __post_init__(self) -> None:
         if (self.kind is StatusKind.OPEN) != (self.closes_at is not None):
             raise ValueError(f"只有開盤帶收盤時間：{self.kind.name}、{self.closes_at}")
-
-
-@dataclass(frozen=True, slots=True)
-class Bar:
-    """一根 K：策略端從成交合出來的，或暖身用的歷史 K。不上匯流排。範圍含起點、不含收完的時刻。"""
-
-    dt: datetime  # 收完的時刻（標籤）
-    start_dt: datetime
-    symbol: str
-    trading_date: date
-    open: float
-    high: float
-    low: float
-    close: float
-    volume: float
