@@ -12,6 +12,8 @@ from datetime import date
 
 from common.calendar import TradingCalendar
 from common.products import ProductCatalog
+from common.sessions import ProductSessions
+from common.symbol import Symbol
 from market.bars import ticks_to_bars
 from storage.records import Bar
 from storage.store import Storage
@@ -40,14 +42,15 @@ class ContractBars:
         logging.info("=============== Contract Bar Update ===============")
         changed = False
         for product in futures:
-            closes = catalog.get(EXCHANGE, product).session.closes
-            changed |= self._update_product(product, calendar, closes)
+            sessions = ProductSessions(catalog.get(EXCHANGE, product), calendar)
+            changed |= self._update_product(
+                product, sessions, calendar.confirmed_through
+            )
         return changed
 
     def _update_product(
-        self, product: str, calendar: TradingCalendar, session_closes: tuple
+        self, product: str, sessions: ProductSessions, confirmed: date | None
     ) -> bool:
-        confirmed = calendar.confirmed_through
         if confirmed is None:
             return False
         days: dict[str, list[date]] = defaultdict(list)  # symbol -> 有 tick 的交易日
@@ -70,8 +73,7 @@ class ContractBars:
             if not new_days:
                 continue
             for day in new_days:
-                ticks = self.storage.read_ticks(symbol, day)
-                bars.extend(ticks_to_bars(ticks, day, _BASE_SECONDS, session_closes))
+                bars.extend(self._build_day(symbol, day, sessions))
             bars.sort(key=lambda b: b.trading_date)  # 同一天內照時間，sort 是穩定的
             self.storage.write_bars(symbol, "m1", bars, with_trading_date=True)
             logging.info(
@@ -83,3 +85,13 @@ class ContractBars:
                 f"[{product}] contract m1: No update needed (no new tick data)"
             )
         return changed
+
+    def _build_day(
+        self, symbol: str, day: date, sessions: ProductSessions
+    ) -> list[Bar]:
+        sections = sessions.sections_on(Symbol.parse(symbol), day)
+        ticks = self.storage.read_ticks(symbol, day)
+        try:
+            return ticks_to_bars(ticks, day, _BASE_SECONDS, sections)
+        except ValueError as e:
+            raise ValueError(f"[{symbol}] {e}") from e

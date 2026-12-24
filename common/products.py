@@ -82,14 +82,6 @@ class Session(NamedTuple):
         cls._check_order(name, sections)
         return cls(name, sections, day_boundary=cls._find_day_boundary(sections))
 
-    @property
-    def closes(self) -> tuple[time, ...]:
-        """
-        各段真的收盤的時刻，照段的順序：收盤那一刻的成交併進該段最後一分鐘（決策 #20）。一整天的一段
-        （open == close，7×24）沒有收盤，那一刻是下一個交易日的開盤，不列。
-        """
-        return tuple(s.close for s in self.sections if s.close != s.open)
-
     @staticmethod
     def _check_order(name: str, sections: tuple[Section, ...]) -> None:
         """

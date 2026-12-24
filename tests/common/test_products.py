@@ -215,7 +215,6 @@ def test_night_session_boundary_is_the_first_open():
         Section("night", time(15, 0), time(5, 0), opening_auction=(time(14, 50), time(15, 0))),
         Section("day", time(8, 45), time(13, 45)),
     )
-    assert s.closes == (time(5, 0), time(13, 45))  # 照段的順序
 
 
 def test_same_day_session_changes_day_at_midnight():
@@ -274,11 +273,6 @@ def test_day_boundary_is_derived_from_the_section_order(sections, boundary):
 def test_sections_must_follow_the_trading_day(sections, match):
     with pytest.raises(ValueError, match=match):
         stock_session(sections)
-
-
-def test_full_day_section_has_no_closing_instant():
-    """一整天的一節的收盤只是交易日的分界（下一個交易日的開盤），不併進前一分鐘。"""
-    assert stock_session([sec("all_day", "00:00", "00:00")]).closes == ()
 
 
 # ---------------------------------------------------------------- 到期規則
