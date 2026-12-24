@@ -14,7 +14,7 @@ import json
 from datetime import time
 from pathlib import Path
 
-from common.calendar import TradingCalendar, parse_calendar, read_calendars
+from common.calendar import TradingCalendar, read_calendars
 from common.products import ProductCatalog
 
 
@@ -203,7 +203,7 @@ def write_wt_basefiles(reference_dir: Path, dest_dir: Path) -> list[Path]:
         "contracts.json": to_wt_contracts(read("instruments.json")),
         "sessions.json": to_wt_sessions(catalog),
         "holidays.json": to_wt_holidays(
-            [TradingCalendar(m, parse_calendar(raw)) for m, raw in read_calendars(reference_dir).items()]
+            [TradingCalendar.load(reference_dir, name) for name in read_calendars(reference_dir)]
         ),
     }
     dest_dir.mkdir(parents=True, exist_ok=True)

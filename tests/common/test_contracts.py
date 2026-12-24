@@ -16,12 +16,12 @@ CAL = TradingCalendar(
         {
             "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday"],
             "start": "20260101",
-            "confirmed_through": "20261231",
             "scheduled_through": "20261231",
             "holidays": {"20260916": "假的休市日"},  # 9 月的第三個星期三
             "closures": {},
         }
     ),
+    confirmed_through=date(2026, 12, 31),
 )
 CATALOG = ProductCatalog(
     {
@@ -96,7 +96,7 @@ def test_symbol_and_month_arithmetic():
 
 def test_rules_check_they_belong_to_the_product():
     with pytest.raises(ValueError, match="CRYPTO"):
-        ContractRules(TX, TradingCalendar("CRYPTO", parse_calendar(dict(_raw()))))
+        ContractRules(TX, TradingCalendar("CRYPTO", parse_calendar(dict(_raw())), confirmed_through=None))
     with pytest.raises(ValueError, match="沒有到期規則"):
         ContractRules(CATALOG.get("TAIFEX", "SPOT"), CAL)
 
@@ -105,7 +105,6 @@ def _raw():
     return {
         "weekdays": ["monday"],
         "start": "20260101",
-        "confirmed_through": "",
         "scheduled_through": "20261231",
         "holidays": {},
         "closures": {},

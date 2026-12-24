@@ -11,12 +11,11 @@ from common.calendar import TradingCalendar, dump_calendar, parse_calendar
 RAW = {
     "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday"],
     "start": "20260701",
-    "confirmed_through": "20261009",
     "scheduled_through": "20261231",
     "holidays": {"20261009": "國慶日"},  # 週五
     "closures": {"20260710": "臨時停市"},  # 週五，颱風
 }
-CAL = TradingCalendar("TAIWAN", parse_calendar(RAW))
+CAL = TradingCalendar("TAIWAN", parse_calendar(RAW), confirmed_through=date(2026, 10, 9))
 
 FUTURES_DAY_BOUNDARY = time(15, 0)  # 期貨：夜盤開盤之後算隔天
 STOCK_DAY_BOUNDARY = time(0)  # 股票：交易日就是日曆日
@@ -104,13 +103,14 @@ def test_weekdays_are_names():
 def test_seven_day_calendar_trades_on_weekends():
     """7×24 的市場：七天都寫上，週末就是交易日。"""
     every_day = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-    cal = TradingCalendar("CRYPTO", parse_calendar({**RAW, "weekdays": every_day}))
+    cal = TradingCalendar("CRYPTO", parse_calendar({**RAW, "weekdays": every_day}), confirmed_through=None)
     assert cal.is_trading_day(date(2026, 7, 11))  # 週六
     assert cal.next_trading_day(date(2026, 7, 10)) == date(2026, 7, 11)
 
 
 def test_load_picks_the_market(tmp_path):
     (tmp_path / "calendar.json").write_text(json.dumps({"TAIWAN": RAW}), encoding="utf-8")
+    (tmp_path / "calendar_confirmed.json").write_text('{"TAIWAN": "20261009"}', encoding="utf-8")
     cal = TradingCalendar.load(tmp_path, "TAIWAN")
     assert (cal.name, cal.confirmed_through) == ("TAIWAN", date(2026, 10, 9))
     with pytest.raises(KeyError, match="calendar.json 沒有 CRYPTO"):

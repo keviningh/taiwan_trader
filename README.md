@@ -87,7 +87,7 @@ pip install requests matplotlib numpy pytest hypothesis
 - **測試**：`python -m pytest`。剛 clone 下來沒有行情資料時，需要資料的測試會略過（skipped），不算失敗。
 - **抓資料**：`python market_updater/update_taiwan.py`，會建出 `storage/csv/`、`storage/bin/`。⚠️ 期交所只保留最近
   約 30 個交易日的 tick，所以新抓只拿得到最近這一段。
-- **回測**：`python backtest/run_futures.py`（期貨）、`backtest/run_stock.py`（股票）。商品、週期、交易日區間、
+- **回測**：先跑過抓資料（沒跑過會報錯），再跑 `python backtest/run_futures.py`（期貨）、`backtest/run_stock.py`（股票）。商品、週期、交易日區間、
   執行假設、風控規則與策略都在檔案開頭設定；結果畫成一張摘要圖，交易明細寫成 csv。
 - **對帳**：先跑 WT 那側 `python backtest_wt/bt_futures.py`，再跑 `python backtest/verify_futures.py`（股票是
   `bt_stock.py` / `verify_stock.py`）。重建 csv 之後，要先清掉 WT 的快取 `storage/his/` 再跑 WT。
@@ -104,13 +104,14 @@ pip install requests matplotlib numpy pytest hypothesis
 
 ## 資料
 
-`storage/reference/`（商品規格、交易時段、日曆、換月排程、標的名冊）進 git；行情資料不進：
+`storage/reference/`（商品規格、交易時段、日曆、換月排程、標的名冊）進 git；行情資料與日曆核對到哪天不進：
 
 | 位置 | 內容 | 不見了怎麼辦 |
 |---|---|---|
 | `storage/csv/` | 股票日線、期貨每個合約的 1 分 K、連續合約 HOT | 重抓股票、從 tick 重建 |
 | `storage/bin/ticks/` | 期貨 tick | **只有這份重建不了**：另外備份在私人 repo `taiwan_trader_ticks` |
 | `storage/his/` | WonderTrader 的快取 | 從 csv 重建 |
+| `storage/reference/calendar_confirmed.json` | 日曆核對到哪天 | 跑抓資料會從 2021 年重新核對 |
 
 資料管線的設計（參考資料不從行情反推、tick 缺的才抓、1 分 K 只建到日曆核對過的那天）見
 [market_updater/README.md](market_updater/README.md)。

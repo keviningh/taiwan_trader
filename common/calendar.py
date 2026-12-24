@@ -4,8 +4,10 @@
 - start：日曆從哪天開始，更早的日子不知道有沒有開市
 - holidays：事先公布的休市日（證交所休市日表），只留落在 weekdays 的
 - closures：事先沒公布、實際卻沒開市的日子（颱風停市），比對證交所每月的實際交易日找出來
-- confirmed_through：實際交易日核對到哪一天，在這之前的 closures 是確定的
 - scheduled_through：休市日表涵蓋到哪一天，之後的日子不知道有沒有開市
+
+實際交易日核對到哪一天（confirmed_through，在這之前的 closures 是確定的）另外放 calendar_confirmed.json：{"TAIWAN": "20261224"}。
+它講的是這台電腦的資料更新到哪，每次更新都會變，所以不進 git；跑過 market_updater 才有。
 
 日期一律 "YYYYMMDD"。這裡只有格式、讀取與規則；寫檔、什麼時候更新、怎麼找出 closures 在 market_updater（一份檔案一個寫入者）。
 """
@@ -16,6 +18,7 @@ from pathlib import Path
 
 
 CALENDAR_FILE = "calendar.json"
+CONFIRMED_FILE = "calendar_confirmed.json"
 
 # 星期的名稱，位置就是 date.weekday()。不用 calendar.day_name / strptime("%A")：它們跟著系統語系變
 WEEKDAYS = (
@@ -50,12 +53,25 @@ def read_calendars(reference_path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
+def read_confirmed(reference_path: Path) -> dict[str, date]:
+    """calendar_confirmed.json：每份日曆核對到哪天；還沒有檔案回 {}。"""
+    path = reference_path / CONFIRMED_FILE
+    if not path.exists():
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return {name: _to_date(d) for name, d in raw.items()}
+
+
+def dump_confirmed(confirmed: dict[str, date]) -> dict:
+    """read_confirmed 的反向。"""
+    return {name: _to_str(d) for name, d in confirmed.items()}
+
+
 def parse_calendar(raw: dict) -> dict:
     """calendar.json 的一份日曆 -> 日期都換成 date（還沒有的日期是 None）。"""
     return {
         "weekdays": [parse_weekday(name) for name in raw["weekdays"]],
         "start": _to_date(raw["start"]),
-        "confirmed_through": _to_date(raw["confirmed_through"]),
         "scheduled_through": _to_date(raw["scheduled_through"]),
         "holidays": {_to_date(d): n for d, n in raw["holidays"].items()},
         "closures": {_to_date(d): n for d, n in raw["closures"].items()},
@@ -67,7 +83,6 @@ def dump_calendar(entry: dict) -> dict:
     return {
         "weekdays": [WEEKDAYS[i] for i in sorted(entry["weekdays"])],
         "start": _to_str(entry["start"]),
-        "confirmed_through": _to_str(entry["confirmed_through"]),
         "scheduled_through": _to_str(entry["scheduled_through"]),
         "holidays": {_to_str(d): n for d, n in sorted(entry["holidays"].items())},
         "closures": {_to_str(d): n for d, n in sorted(entry["closures"].items())},
@@ -77,14 +92,14 @@ def dump_calendar(entry: dict) -> dict:
 class TradingCalendar:
     """calendar.json 的一份日曆，回答交易日的問題；進出都是 date。"""
 
-    def __init__(self, name: str, entry: dict) -> None:
+    def __init__(self, name: str, entry: dict, confirmed_through: date | None) -> None:
         """`entry` 是 parse_calendar 的結果；從檔案讀用 load。"""
         self.name = name
         self.weekdays = frozenset(entry["weekdays"])
         self.start = entry["start"]
         self.scheduled_through = entry["scheduled_through"]
         # 實際交易日核對到哪天（在這之前的臨時停市都已經知道）；還沒核對過是 None
-        self.confirmed_through = entry["confirmed_through"]
+        self.confirmed_through = confirmed_through
         # 平日卻不開市的日子：休市日表加上臨時停市。週末不在這裡，看 weekdays
         self.closed_days = frozenset(entry["holidays"]) | frozenset(entry["closures"])
 
@@ -93,7 +108,8 @@ class TradingCalendar:
         data = read_calendars(reference_path)
         if name not in data:
             raise KeyError(f"{CALENDAR_FILE} 沒有 {name}")
-        return cls(name, parse_calendar(data[name]))
+        confirmed = read_confirmed(reference_path).get(name)
+        return cls(name, parse_calendar(data[name]), confirmed)
 
     def is_trading_day(self, d: date) -> bool:
         if not self.start <= d <= self.scheduled_through:

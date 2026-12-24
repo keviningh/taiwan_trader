@@ -146,6 +146,10 @@ class Instrument:
             sections=tuple((s.name, s.open, s.close) for s in common_session.sections),
         )
         self.calendar = TradingCalendar.load(REFERENCE_DIR, self.spec.calendar_name)
+        if self.calendar.confirmed_through is None:
+            raise FileNotFoundError(
+                f"不知道 {self.calendar.name} 日曆核對到哪天：先跑 market_updater/update_taiwan.py 更新資料"
+            )
         # 係數只算到日曆核對過的那天：1 分 K 也只建到那天，跟 HOT csv 最後一根一致
         self.rollovers = RolloverSchedule.load(
             REFERENCE_DIR, exchg, product, through=self.calendar.confirmed_through

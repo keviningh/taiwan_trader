@@ -23,7 +23,7 @@ storage/     行情資料的讀寫：records.py（Bar / Tick）、store.py（Sto
 
 ## 手寫的設定：`storage/reference/products.json`、`brokers.json`
 
-在 `storage/reference/`，進 git（`storage/reference/` 整個資料夾都進 git，見 `.gitignore`）。
+在 `storage/reference/`，進 git（`storage/reference/` 除了 `calendar_confirmed.json` 都進 git，見 `.gitignore`）。
 費用分兩份：稅是商品的屬性（法律規定，每個人一樣），放 `products.json`；手續費是跟券商的條件，放 `brokers.json`。
 
 - `tick_sizes`（跳動級距）、`sessions`（交易時段）、`tax_rates`（交易稅率）、`expiry_rules`（期貨怎麼到期）是有名字的表，`exchanges -> products` 的商品用名字引用；
@@ -50,7 +50,10 @@ storage/     行情資料的讀寫：records.py（Bar / Tick）、store.py（Sto
 
 - `sources/http.py`（共用連線）+ `sources/twse.py`、`tpex.py`、`taifex.py`（一個網站一個，節流各算各的）
 - `sources/taiwan_server.py`（`TaiwanServer`，建構時傳入三個網站的 client）
-- `reference/calendar.py`（`Calendars`：`load` / `update` / `get` 取出某個市場的 `TradingCalendar`，格式與 `TradingCalendar` 在 `common/calendar.py`）；`closures` 由程式比對實際交易日找出來，從 2021 年開始
+- `reference/calendar.py`（`Calendars`：`load` / `update` / `get` 用名字取出 `TradingCalendar`，格式與 `TradingCalendar` 在 `common/calendar.py`）；`closures` 由程式比對實際交易日找出來，從 2021 年開始
+  - 核對到哪天（`confirmed_through`）另外放 `calendar_confirmed.json`，不進 git：它是這台電腦的資料狀態，每次更新都會變，放在日曆裡會讓
+    每次更新都有改動。沒有這個檔就從 `start` 重新核對。代價：`calendar.json` 退回舊版時它不會跟著退，中間的臨時停市不會補回來，
+    要刪掉它重跑
 - `reference/instruments.py`（`Instruments`：`load` / `update_stocks` / `update_futures` / `get`），寫 `storage/reference/instruments.json`：股票只收 STK、ETF（不含外幣），跨月或追蹤清單有新股票才抓；期貨由合約規則產生，跟 tick 同一批合約
 - `reference/rollover.py`（`Rollovers`：`load` / `update` / `get` 取出 `RolloverSchedule`，格式與係數規則在 `common/rollover.py`），寫 `storage/reference/rollovers.json`：換月日由到期規則往前推 `_ROLL_DAYS_BEFORE_EXPIRY` 個交易日（HOT 怎麼接只在這裡決定），價格用換月前一天的結算價（到期合約用最後結算價），不再看 tick
 - `market/stocks.py`（`StockMarket.update_daily_bars`；商品查名冊，不在名冊的跳過；每次重抓最後一個月、照日期合併；只抓到日曆核對過的那天；從 2021 年開始）

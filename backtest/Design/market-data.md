@@ -204,9 +204,10 @@ archive 只忠實交出原始資料；換座標系是整理，放在 `MarketHist
     storage/reference/calendar.json  ──wt_config.to_wt_holidays()──>  backtest_wt/common/holidays.json
       （market_updater 寫）               （bt_*.py 啟動時跑）           （configbt.yaml 讀這個）
 
-格式與 `TradingCalendar` 在 `common/calendar.py`（market_updater、backtest、`wt_config` 共用）：一個市場一筆（`TAIWAN`），有 `weekdays`、`holidays`（證交所休市日表）、
+格式與 `TradingCalendar` 在 `common/calendar.py`（market_updater、backtest、`wt_config` 共用）：一份日曆一筆（`TAIWAN`），有 `weekdays`、`holidays`（證交所休市日表）、
 `closures`（臨時停市，比對證交所的實際交易日找出來）、`scheduled_through`（休市日表涵蓋到哪天）。商品用哪份日曆看
-`products.json` 的 `calendar`。
+`products.json` 的 `calendar`。實際交易日核對到哪天（`confirmed_through`）在 `calendar_confirmed.json`，不進 git；沒有它 `Instrument` 直接報錯，
+要先跑 market_updater。
 
 - `Instrument.calendar` 是那份 `TradingCalendar`；休市日（`closed_days`，平日卻不開市的日子）是 `holidays` 與 `closures` 的聯集，`weekdays` 決定哪幾天固定開市。
 - **超出涵蓋範圍就報錯**：日期在 `start` 之前或 `scheduled_through` 之後時 `is_trading_day` 直接報錯，所以 `trading_date`
