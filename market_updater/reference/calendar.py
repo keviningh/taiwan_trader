@@ -11,10 +11,11 @@ from pathlib import Path
 from common.calendar import (
     CALENDAR_FILE,
     TradingCalendar,
-    dump_entry,
-    parse_entry,
+    dump_calendar,
+    parse_calendar,
     read_calendars,
 )
+from common.contracts import add_months
 from sources.taiwan_server import TaiwanServer
 
 # 新市場的初始值（檔案裡的字串格式）
@@ -28,10 +29,6 @@ _EMPTY_ENTRY = {
 }
 # 實際交易日只看得出沒開市，看不出原因
 _UNSCHEDULED_NAME = "臨時停市"
-
-
-def _next_month(d: date) -> date:
-    return (d.replace(day=1) + timedelta(days=32)).replace(day=1)
 
 
 class Calendars:
@@ -51,17 +48,17 @@ class Calendars:
     def get(self, market: str) -> TradingCalendar:
         if market not in self._data:
             raise KeyError(f"{CALENDAR_FILE} 沒有 {market}")
-        return TradingCalendar(market, parse_entry(self._data[market]))
+        return TradingCalendar(market, parse_calendar(self._data[market]))
 
     def update(self, market: str, server: TaiwanServer) -> bool:
         """抓最新的休市日表與實際交易日，有變就寫回檔案；回傳有沒有變。"""
         logging.info("=============== Calendar Update ===============")
         raw = self._data.get(market)
-        entry = parse_entry({**_EMPTY_ENTRY, **(raw or {})})
+        entry = parse_calendar({**_EMPTY_ENTRY, **(raw or {})})
         today = date.today()
         self._update_holidays(server, entry, today)
         self._update_closures(server, entry, today)
-        dumped = dump_entry(entry)
+        dumped = dump_calendar(entry)
         if dumped == raw:
             logging.info("[Calendar] No update needed (unchanged)")
             return False
@@ -129,7 +126,7 @@ class Calendars:
                 logging.error(f"[Calendar] Trading days {month:%Y-%m} failed: {e}")
                 return
 
-            next_month = _next_month(month)
+            next_month = add_months(month, 1)
             if next_month <= today:
                 if not traded:
                     logging.error(

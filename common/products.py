@@ -7,7 +7,7 @@
 跨過午夜的那一節（或跨午夜之前的）屬於前一天開盤。
 
 ProductCatalog 讀檔時就把每張表解析成有型別的物件、全部檢查完；Product 是檔案裡那一筆商品（引用的表是名字），
-要那個商品的時段、稅、跳動、到期規則，用 session_of / tax_of / ticks_of / expiry_of 問 catalog。
+要那個商品的時段、稅、跳動、到期規則，用 session_of / tax_of / ticks_of / expiry_of 問 catalog。每張表怎麼解析、檢查，在各自的型別裡。
 """
 
 import bisect
@@ -39,6 +39,8 @@ _REQUIRED = {
     "etf": (),
     "future": ("expiry", "initial_margin"),
 }
+
+_DAY_MINUTES = 24 * 60
 
 
 class Product(NamedTuple):
@@ -72,13 +74,37 @@ class Section(NamedTuple):
     opening_auction: tuple[time, time] | None = None
     closing_auction: tuple[time, time] | None = None
 
+    @classmethod
+    def parse(cls, raw: dict) -> "Section":
+        def span(value: list | None) -> tuple[time, time] | None:
+            if not value:
+                return None
+            return time.fromisoformat(value[0]), time.fromisoformat(value[1])
+
+        return cls(
+            name=raw["name"],
+            open=time.fromisoformat(raw["open"]),
+            close=time.fromisoformat(raw["close"]),
+            opening_auction=span(raw.get("opening_auction")),
+            closing_auction=span(raw.get("closing_auction")),
+        )
+
 
 class Session(NamedTuple):
     name: str  # `sessions` 的表名，例如 TW_FUTURES
     sections: tuple[Section, ...]
     # 交易日在幾點換到下一天：這個時刻（含）之後屬於下一個交易日。第一節在前一天開盤（期交所夜盤）時是
-    # 第一節的開盤 15:00；00:00 就是日曆日（股票）。從 sections 推（_day_boundary），見 TradingCalendar.trading_date
+    # 第一節的開盤 15:00；00:00 就是日曆日（股票）。從 sections 推（_find_day_boundary），見 TradingCalendar.trading_date
     day_boundary: time
+
+    @classmethod
+    def parse(cls, name: str, raw: dict) -> "Session":
+        sections = tuple(Section.parse(s) for s in raw["sections"])
+        names = [s.name for s in sections]
+        if len(set(names)) != len(names):
+            raise ValueError(f"{name} 的節名字重複：{names}")
+        cls._check_order(name, sections)
+        return cls(name, sections, day_boundary=cls._find_day_boundary(sections))
 
     @property
     def closes(self) -> tuple[time, ...]:
@@ -87,6 +113,54 @@ class Session(NamedTuple):
         （open == close，7×24）沒有收盤，那一刻是下一個交易日的開盤，不列。
         """
         return tuple(s.close for s in self.sections if s.close != s.open)
+
+    @staticmethod
+    def _check_order(name: str, sections: tuple[Section, ...]) -> None:
+        """
+        sections 要照交易日裡的順序排：沿著時間軸走，下一節在上一節收盤之後才開（不重疊、不相連 —— 相連的話
+        收盤那一刻屬於兩節），整天最多跨午夜一次、不超過 24 小時；最後一節不能跨午夜（交易日在最後一節收盤，
+        夜盤排到日盤後面就是排反了）。
+        """
+
+        def minutes(t: time) -> int:
+            return t.hour * 60 + t.minute
+
+        day = 0  # 走到這裡跨過幾次午夜
+        start = end = None  # 時間軸上的分鐘數
+        for s in sections:
+            opens = minutes(s.open) + day * _DAY_MINUTES
+            if end is not None:
+                if opens == end:
+                    raise ValueError(f"{name} 的 {s.name} 跟上一節相連：中間要有空檔")
+                if opens < end:  # 兩節中間跨過午夜
+                    day += 1
+                    opens += _DAY_MINUTES
+            closes = minutes(s.close) + day * _DAY_MINUTES
+            if closes < opens:  # 這一節跨過午夜
+                day += 1
+                closes += _DAY_MINUTES
+            start = opens if start is None else start
+            end = closes
+        if day > 1 or end - start > _DAY_MINUTES:
+            raise ValueError(
+                f"{name} 的節重疊或超過一天：sections 要照交易日裡的順序排"
+            )
+        if sections[-1].close < sections[-1].open:
+            raise ValueError(
+                f"{name} 的最後一節跨過午夜：sections 要照交易日裡的順序排，交易日在最後一節收盤"
+            )
+
+    @staticmethod
+    def _find_day_boundary(sections: tuple[Section, ...]) -> time:
+        """
+        交易日在幾點換到下一天。有跨過午夜 —— 某一節 close < open、一整天的一節（open == close）不是從 00:00
+        開始、或下一節比上一節收盤還早開 —— 第一節就是在前一天開盤，分界是它的開盤；沒有就是 00:00（日曆日）。
+        """
+        crosses = any(
+            s.close < s.open or (s.close == s.open and s.open != time(0))
+            for s in sections
+        ) or any(b.open < a.close for a, b in zip(sections, sections[1:]))
+        return sections[0].open if crosses else time(0)
 
 
 class Expiry(NamedTuple):
@@ -102,6 +176,23 @@ class Expiry(NamedTuple):
         str, dict[str, time]
     ]  # 節的名字 -> {"open" / "close": 時間}
 
+    @classmethod
+    def parse(cls, name: str, raw: dict) -> "Expiry":
+        overrides = {}
+        for section, fields in raw.get("last_trading_day_sections", {}).items():
+            unknown = set(fields) - {"open", "close"}
+            if unknown:
+                raise ValueError(
+                    f"{name} 的 {section} 只能換 open / close，收到 {sorted(unknown)}"
+                )
+            overrides[section] = {k: time.fromisoformat(v) for k, v in fields.items()}
+        return cls(
+            name=name,
+            weekday=parse_weekday(raw["weekday"]),
+            nth_in_month=raw["nth_in_month"],
+            last_trading_day_sections=overrides,
+        )
+
 
 class Tax(NamedTuple):
     """稅率，一律是成交金額（價格 × 乘數 × 口數）的比率。"""
@@ -109,6 +200,14 @@ class Tax(NamedTuple):
     buy: float
     sell: float
     sell_daytrade: float  # 沒有當沖減稅的就等於 sell
+
+    @classmethod
+    def parse(cls, raw: dict) -> "Tax":
+        return cls(
+            buy=raw["buy"],
+            sell=raw["sell"],
+            sell_daytrade=raw.get("sell_daytrade", raw["sell"]),
+        )
 
 
 class TickLevel(NamedTuple):
@@ -132,6 +231,10 @@ class TickTable:
         self.levels = levels
         self._starts = [lv.price_from for lv in levels]
 
+    @classmethod
+    def parse(cls, raw: list[dict]) -> "TickTable":
+        return cls(tuple(TickLevel(lv["price_from"], lv["tick"]) for lv in raw))
+
     def level_at(self, price: float) -> TickLevel:
         """`price` 落在哪一級（price_from 含在那一級）。"""
         return self.levels[bisect.bisect_right(self._starts, price) - 1]
@@ -147,7 +250,7 @@ class TickTable:
             n = round(n)
         else:
             n = math.ceil(n) if up else math.floor(n)
-        return _on_tick(lv.price_from + n * lv.tick, lv.tick)
+        return self._on_tick(lv.price_from + n * lv.tick, lv.tick)
 
     def step(self, price: float, n: int) -> float:
         """
@@ -155,7 +258,7 @@ class TickTable:
         （999 往上兩跳是 999 -> 1000 -> 1005，不是 1001）。
         """
         lv = self.level_at(price)
-        p = _on_tick(
+        p = self._on_tick(
             lv.price_from + round((price - lv.price_from) / lv.tick) * lv.tick, lv.tick
         )
         for _ in range(abs(n)):
@@ -169,13 +272,13 @@ class TickTable:
                     if i > 0 and p == self._starts[i]
                     else self.levels[i].tick
                 )
-            p = _on_tick(p + tick if n > 0 else p - tick, tick)
+            p = self._on_tick(p + tick if n > 0 else p - tick, tick)
         return p
 
-
-def _on_tick(price: float, tick: float) -> float:
-    """取到跳動的小數位數，去掉浮點誤差（0.05 跳動取到兩位）。"""
-    return float(round(price, max(0, -Decimal(str(tick)).as_tuple().exponent)))
+    @staticmethod
+    def _on_tick(price: float, tick: float) -> float:
+        """取到跳動的小數位數，去掉浮點誤差（0.05 跳動取到兩位）。"""
+        return float(round(price, max(0, -Decimal(str(tick)).as_tuple().exponent)))
 
 
 class ProductCatalog:
@@ -186,17 +289,14 @@ class ProductCatalog:
 
     def __init__(self, data: dict) -> None:
         self._tick_tables = {
-            name: TickTable(
-                tuple(TickLevel(t["price_from"], t["tick"]) for t in levels)
-            )
-            for name, levels in data["ticks"].items()
+            name: TickTable.parse(levels) for name, levels in data["ticks"].items()
         }
         self._sessions = {
-            name: _parse_session(name, raw) for name, raw in data["sessions"].items()
+            name: Session.parse(name, raw) for name, raw in data["sessions"].items()
         }
-        self._taxes = {name: _parse_tax(raw) for name, raw in data["taxes"].items()}
+        self._taxes = {name: Tax.parse(raw) for name, raw in data["taxes"].items()}
         self._expiries = {
-            name: _parse_expiry(name, raw)
+            name: Expiry.parse(name, raw)
             for name, raw in data.get("expiries", {}).items()
         }
         self._products: dict[str, Product] = {}
@@ -205,45 +305,8 @@ class ProductCatalog:
                 k: v for k, v in exchange.items() if k not in ("name", "products")
             }
             for product, own in exchange["products"].items():
-                key = f"{exchg}.{product}"
-                spec = {**inherited, **own}
-                _check(key, spec)
-                if not isinstance(spec["tick"], str):
-                    raise ValueError(
-                        f"{PRODUCTS_FILE}：{key} 的 tick 要寫 ticks 的表名，"
-                        f"固定跳動也是一張只有一級的表（不是 {spec['tick']!r}）"
-                    )
-                for table, names, name in (
-                    ("ticks", self._tick_tables, spec["tick"]),
-                    ("sessions", self._sessions, spec["session"]),
-                    ("taxes", self._taxes, spec["tax"]),
-                ):
-                    if name not in names:
-                        raise KeyError(
-                            f"{PRODUCTS_FILE} 的 {table} 沒有 {name}（{key}）"
-                        )
-                if "expiry" in spec:
-                    _check_expiry(
-                        key,
-                        spec["expiry"],
-                        self._expiries,
-                        self._sessions[spec["session"]],
-                    )
-                self._products[key] = Product(
-                    exchg=exchg,
-                    product=product,
-                    name=spec["name"],
-                    security_type=spec["security_type"],
-                    timezone=spec["timezone"],
-                    currency=spec["currency"],
-                    calendar=spec["calendar"],
-                    multiplier=spec["multiplier"],
-                    tick=spec["tick"],
-                    session=spec["session"],
-                    tax=spec["tax"],
-                    expiry=spec.get("expiry"),
-                    initial_margin=spec.get("initial_margin"),
-                )
+                spec = self._build_product(exchg, product, {**inherited, **own})
+                self._products[spec.key] = spec
 
     @classmethod
     def load(cls, reference_path: Path) -> "ProductCatalog":
@@ -274,122 +337,57 @@ class ProductCatalog:
             raise ValueError(f"{product.key} 沒有到期規則（不是期貨）")
         return self._expiries[product.expiry]
 
+    # ---- 建構時的解析與檢查 ----
 
-def _parse_session(name: str, raw: dict) -> Session:
-    sections = tuple(
-        Section(
-            name=s["name"],
-            open=time.fromisoformat(s["open"]),
-            close=time.fromisoformat(s["close"]),
-            opening_auction=_span(s.get("opening_auction")),
-            closing_auction=_span(s.get("closing_auction")),
-        )
-        for s in raw["sections"]
-    )
-    names = [s.name for s in sections]
-    if len(set(names)) != len(names):
-        raise ValueError(f"{name} 的節名字重複：{names}")
-    _check_order(name, sections)
-    return Session(name=name, sections=sections, day_boundary=_day_boundary(sections))
-
-
-def _check_order(name: str, sections: tuple[Section, ...]) -> None:
-    """
-    sections 要照交易日裡的順序排：沿著時間軸走，下一節在上一節收盤之後才開（不重疊、不相連 —— 相連的話
-    收盤那一刻屬於兩節），整天最多跨午夜一次、不超過 24 小時；最後一節不能跨午夜（交易日在最後一節收盤，
-    夜盤排到日盤後面就是排反了）。
-    """
-    day = 0  # 走到這裡跨過幾次午夜
-    start = end = None  # 時間軸上的分鐘數
-    for s in sections:
-        opens = _minutes(s.open) + day * _DAY_MINUTES
-        if end is not None:
-            if opens == end:
-                raise ValueError(f"{name} 的 {s.name} 跟上一節相連：中間要有空檔")
-            if opens < end:  # 兩節中間跨過午夜
-                day += 1
-                opens += _DAY_MINUTES
-        closes = _minutes(s.close) + day * _DAY_MINUTES
-        if closes < opens:  # 這一節跨過午夜
-            day += 1
-            closes += _DAY_MINUTES
-        start = opens if start is None else start
-        end = closes
-    if day > 1 or end - start > _DAY_MINUTES:
-        raise ValueError(f"{name} 的節重疊或超過一天：sections 要照交易日裡的順序排")
-    if sections[-1].close < sections[-1].open:
-        raise ValueError(
-            f"{name} 的最後一節跨過午夜：sections 要照交易日裡的順序排，交易日在最後一節收盤"
-        )
-
-
-_DAY_MINUTES = 24 * 60
-
-
-def _minutes(t: time) -> int:
-    return t.hour * 60 + t.minute
-
-
-def _day_boundary(sections: tuple[Section, ...]) -> time:
-    """
-    交易日在幾點換到下一天。有跨過午夜 —— 某一節 close < open、一整天的一節（open == close）不是從 00:00
-    開始、或下一節比上一節收盤還早開 —— 第一節就是在前一天開盤，分界是它的開盤；沒有就是 00:00（日曆日）。
-    """
-    crosses = any(
-        s.close < s.open or (s.close == s.open and s.open != time(0)) for s in sections
-    ) or any(b.open < a.close for a, b in zip(sections, sections[1:]))
-    return sections[0].open if crosses else time(0)
-
-
-def _parse_expiry(name: str, raw: dict) -> Expiry:
-    overrides = {}
-    for section, fields in raw.get("last_trading_day_sections", {}).items():
-        unknown = set(fields) - {"open", "close"}
-        if unknown:
+    def _build_product(self, exchg: str, product: str, raw: dict) -> Product:
+        key = f"{exchg}.{product}"
+        self._check_required(key, raw)
+        if not isinstance(raw["tick"], str):
             raise ValueError(
-                f"{name} 的 {section} 只能換 open / close，收到 {sorted(unknown)}"
+                f"{PRODUCTS_FILE}：{key} 的 tick 要寫 ticks 的表名，"
+                f"固定跳動也是一張只有一級的表（不是 {raw['tick']!r}）"
             )
-        overrides[section] = {k: time.fromisoformat(v) for k, v in fields.items()}
-    return Expiry(
-        name=name,
-        weekday=parse_weekday(raw["weekday"]),
-        nth_in_month=raw["nth_in_month"],
-        last_trading_day_sections=overrides,
-    )
-
-
-def _check_expiry(key: str, name: str, expiries: dict, session: Session) -> None:
-    """到期規則要存在，最後交易日換掉的節要在這個商品的交易時段裡。"""
-    if name not in expiries:
-        raise KeyError(f"{PRODUCTS_FILE} 的 expiries 沒有 {name}（{key}）")
-    sections = {s.name for s in session.sections}
-    for section in expiries[name].last_trading_day_sections:
-        if section not in sections:
-            raise ValueError(
-                f"{key}：{name} 的 {section} 不在交易時段 {session.name} 裡"
-            )
-
-
-def _parse_tax(raw: dict) -> Tax:
-    return Tax(
-        buy=raw["buy"],
-        sell=raw["sell"],
-        sell_daytrade=raw.get("sell_daytrade", raw["sell"]),
-    )
-
-
-def _span(value: list | None) -> tuple[time, time] | None:
-    return (
-        (time.fromisoformat(value[0]), time.fromisoformat(value[1])) if value else None
-    )
-
-
-def _check(key: str, spec: dict) -> None:
-    security_type = spec.get("security_type")
-    if security_type not in _REQUIRED:
-        raise ValueError(
-            f"{PRODUCTS_FILE}：{key} 的 security_type {security_type!r} 不認得"
+        for table, names, name in (
+            ("ticks", self._tick_tables, raw["tick"]),
+            ("sessions", self._sessions, raw["session"]),
+            ("taxes", self._taxes, raw["tax"]),
+        ):
+            if name not in names:
+                raise KeyError(f"{PRODUCTS_FILE} 的 {table} 沒有 {name}（{key}）")
+        if "expiry" in raw:
+            self._check_expiry(key, raw["expiry"], self._sessions[raw["session"]])
+        return Product(
+            exchg=exchg,
+            product=product,
+            name=raw["name"],
+            security_type=raw["security_type"],
+            timezone=raw["timezone"],
+            currency=raw["currency"],
+            calendar=raw["calendar"],
+            multiplier=raw["multiplier"],
+            tick=raw["tick"],
+            session=raw["session"],
+            tax=raw["tax"],
+            expiry=raw.get("expiry"),
+            initial_margin=raw.get("initial_margin"),
         )
-    missing = [f for f in (*_REQUIRED_ALL, *_REQUIRED[security_type]) if f not in spec]
-    if missing:
-        raise ValueError(f"{PRODUCTS_FILE}：{key} 少了 {', '.join(missing)}")
+
+    @staticmethod
+    def _check_required(key: str, raw: dict) -> None:
+        kind = raw.get("security_type")
+        if kind not in _REQUIRED:
+            raise ValueError(f"{PRODUCTS_FILE}：{key} 的 security_type {kind!r} 不認得")
+        missing = [f for f in (*_REQUIRED_ALL, *_REQUIRED[kind]) if f not in raw]
+        if missing:
+            raise ValueError(f"{PRODUCTS_FILE}：{key} 少了 {', '.join(missing)}")
+
+    def _check_expiry(self, key: str, name: str, session: Session) -> None:
+        """到期規則要存在，最後交易日換掉的節要在這個商品的交易時段裡。"""
+        if name not in self._expiries:
+            raise KeyError(f"{PRODUCTS_FILE} 的 expiries 沒有 {name}（{key}）")
+        sections = {s.name for s in session.sections}
+        for section in self._expiries[name].last_trading_day_sections:
+            if section not in sections:
+                raise ValueError(
+                    f"{key}：{name} 的 {section} 不在交易時段 {session.name} 裡"
+                )

@@ -43,26 +43,26 @@ class StitchedBars:
             return []
         schedule = self.rollovers.get(EXCHANGE, product, confirmed)
 
-        by_code: dict[str, dict] = {}  # code -> {交易日: [Bar]}
+        by_symbol: dict[str, dict] = {}  # symbol -> {交易日: [Bar]}
         bars, missing = [], []
         for day in self.calendar.trading_days(
             min(on_disk), min(max(on_disk), confirmed)
         ):
-            symbol = schedule.contract_on(day)  # 例如 TX202608
-            if symbol is None:
+            contract = schedule.contract_on(day)
+            if contract is None:
                 raise ValueError(
                     f"[{product}] rollovers.json 還沒有換月排程，不知道 {day} 用哪個合約"
                 )
-            code = f"{EXCHANGE}.{product}.{symbol.removeprefix(product)}"
-            if code not in by_code:
-                grouped = by_code[code] = {}
-                for b in self.contract_bars.get(code):
+            symbol = str(contract)
+            if symbol not in by_symbol:
+                grouped = by_symbol[symbol] = {}
+                for b in self.contract_bars.get(symbol):
                     grouped.setdefault(b.trading_date, []).append(b)
-            day_bars = by_code[code].get(day)
+            day_bars = by_symbol[symbol].get(day)
             if day_bars:
                 bars.extend(day_bars)
             else:
-                missing.append(f"{code} {day}")
+                missing.append(f"{symbol} {day}")
         if missing:
             raise FileNotFoundError(
                 f"[{product}] 連續合約缺 {len(missing)} 天的 1 分 K：{', '.join(missing)}"

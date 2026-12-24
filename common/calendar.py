@@ -50,7 +50,7 @@ def read_calendars(reference_path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
-def parse_entry(raw: dict) -> dict:
+def parse_calendar(raw: dict) -> dict:
     """calendar.json 的一個市場 -> 日期都換成 date（還沒有的日期是 None）。"""
     return {
         "weekdays": [parse_weekday(name) for name in raw["weekdays"]],
@@ -62,8 +62,8 @@ def parse_entry(raw: dict) -> dict:
     }
 
 
-def dump_entry(entry: dict) -> dict:
-    """parse_entry 的反向，日期照順序排。"""
+def dump_calendar(entry: dict) -> dict:
+    """parse_calendar 的反向，日期照順序排。"""
     return {
         "weekdays": [WEEKDAYS[i] for i in sorted(entry["weekdays"])],
         "start": _to_str(entry["start"]),
@@ -78,7 +78,7 @@ class TradingCalendar:
     """calendar.json 的一個市場，回答交易日的問題；進出都是 date。"""
 
     def __init__(self, market: str, entry: dict) -> None:
-        """`entry` 是 parse_entry 的結果；從檔案讀用 load。"""
+        """`entry` 是 parse_calendar 的結果；從檔案讀用 load。"""
         self.market = market
         self.weekdays = frozenset(entry["weekdays"])
         self.start = entry["start"]
@@ -93,7 +93,7 @@ class TradingCalendar:
         data = read_calendars(reference_path)
         if market not in data:
             raise KeyError(f"{CALENDAR_FILE} 沒有 {market}")
-        return cls(market, parse_entry(data[market]))
+        return cls(market, parse_calendar(data[market]))
 
     def is_trading_day(self, d: date) -> bool:
         if not self.start <= d <= self.scheduled_through:

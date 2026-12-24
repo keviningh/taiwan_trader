@@ -5,13 +5,14 @@
 from datetime import date
 
 import pytest
-from common.calendar import TradingCalendar, parse_entry
+from common.calendar import TradingCalendar, parse_calendar
 from common.contracts import ContractRules, add_months
-from common.products import Expiry, Product
+from common.products import ProductCatalog
+from common.symbol import Symbol
 
 CAL = TradingCalendar(
     "TAIWAN",
-    parse_entry(
+    parse_calendar(
         {
             "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday"],
             "start": "20260101",
@@ -22,22 +23,43 @@ CAL = TradingCalendar(
         }
     ),
 )
-TX = Product(
-    exchg="TAIFEX",
-    product="TX",
-    name="臺股期貨",
-    security_type="future",
-    timezone="Asia/Taipei",
-    currency="TWD",
-    calendar="TAIWAN",
-    multiplier=200,
-    tick="TW_FUTURES",
-    session="TW_FUTURES",
-    tax="TW_FUTURES",
-    expiry="TW_INDEX_MONTHLY",
+CATALOG = ProductCatalog(
+    {
+        "ticks": {"T": [{"price_from": 0, "tick": 1}]},
+        "sessions": {"S": {"sections": [{"name": "day", "open": "08:45", "close": "13:45"}]}},
+        "taxes": {"X": {"buy": 0, "sell": 0}},
+        "expiries": {"MONTHLY": {"weekday": "wednesday", "nth_in_month": 3}},
+        "exchanges": {
+            "TAIFEX": {
+                "timezone": "Asia/Taipei",
+                "currency": "TWD",
+                "calendar": "TAIWAN",
+                "products": {
+                    "TX": {
+                        "name": "臺股期貨",
+                        "security_type": "future",
+                        "multiplier": 200,
+                        "tick": "T",
+                        "session": "S",
+                        "tax": "X",
+                        "expiry": "MONTHLY",
+                        "initial_margin": 1,
+                    },
+                    "SPOT": {
+                        "name": "不會到期的",
+                        "security_type": "stock",
+                        "multiplier": 1,
+                        "tick": "T",
+                        "session": "S",
+                        "tax": "X",
+                    },
+                },
+            }
+        },
+    }
 )
-THIRD_WEDNESDAY = Expiry(name="TW_INDEX_MONTHLY", weekday=2, nth_in_month=3, last_trading_day_sections={})
-RULES = ContractRules(TX, THIRD_WEDNESDAY, CAL)
+TX = CATALOG.get("TAIFEX", "TX")
+RULES = ContractRules(CATALOG, TX, CAL)
 
 
 @pytest.mark.parametrize(
@@ -67,16 +89,16 @@ def test_front_month_is_the_earliest_not_yet_expired(day, front):
 
 
 def test_symbol_and_month_arithmetic():
-    assert RULES.symbol(date(2026, 11, 1)) == "TX202611"
+    assert RULES.symbol(date(2026, 11, 1)) == Symbol("TAIFEX", "TX", "202611")
     assert add_months(date(2026, 12, 1), 1) == date(2027, 1, 1)
     assert add_months(date(2026, 1, 1), -1) == date(2025, 12, 1)
 
 
 def test_rules_check_they_belong_to_the_product():
     with pytest.raises(ValueError, match="CRYPTO"):
-        ContractRules(TX, THIRD_WEDNESDAY, TradingCalendar("CRYPTO", parse_entry(dict(_raw()))))
-    with pytest.raises(ValueError, match="OTHER"):
-        ContractRules(TX, THIRD_WEDNESDAY._replace(name="OTHER"), CAL)
+        ContractRules(CATALOG, TX, TradingCalendar("CRYPTO", parse_calendar(dict(_raw()))))
+    with pytest.raises(ValueError, match="沒有到期規則"):
+        ContractRules(CATALOG, CATALOG.get("TAIFEX", "SPOT"), CAL)
 
 
 def _raw():

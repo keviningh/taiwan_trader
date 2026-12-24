@@ -24,6 +24,7 @@ from common.calendar import TradingCalendar
 from common.contracts import ContractRules
 from common.products import ProductCatalog
 from common.rollover import RolloverSchedule
+from common.symbol import Symbol
 
 # 自己管自己要的路徑 —— 路徑屬於「誰要讀它」，不屬於一個全域設定檔。
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -160,7 +161,7 @@ class Instrument:
             expiry = catalog.expiry_of(self.spec)
             self._last_day_changes = expiry.last_trading_day_sections
             self._last_trading_days = self._find_last_trading_days(
-                ContractRules(self.spec, expiry, self.calendar)
+                ContractRules(catalog, self.spec, self.calendar)
             )
 
     def _find_last_trading_days(self, rules: ContractRules) -> frozenset[date]:
@@ -169,19 +170,17 @@ class Instrument:
         而且那天用的還是那個月（換月在到期之後才換時）。
         """
         if not self.is_continuous:
-            return frozenset({rules.expiry_date(_month_of(self.contract))})
+            return frozenset({rules.expiry_date(Symbol.parse(self.code).month)})
 
-        # 換月排程裡出現過的每個合約月份（換出去的、換進來的），例如 TX202608 -> "202608"
-        product = self.spec.product
+        # 換月排程裡出現過的每個合約（換出去的、換進來的）
         contracts = set()
         for r in self.rollovers.rollovers:
-            contracts.add(r.from_symbol.removeprefix(product))  # 換出去的舊合約
-            contracts.add(r.to_symbol.removeprefix(product))  # 換進來的新合約
+            contracts |= {r.from_symbol, r.to_symbol}
         days = set()
         for contract in contracts:
-            last_day = rules.expiry_date(_month_of(contract))
+            last_day = rules.expiry_date(contract.month)
             # 到期之後才換月時，那天用的還是它；提前換月的話那天已經在用下個月，不算
-            if self.contract_on(last_day) == contract:
+            if self.contract_on(last_day) == contract.code:
                 days.add(last_day)
         return frozenset(days)
 
@@ -294,11 +293,4 @@ class Instrument:
         if not self.is_continuous:
             return self.contract
         symbol = self.rollovers.contract_on(trading_date)
-        return (
-            symbol.removeprefix(self.spec.product) if symbol else None
-        )  # "TX202608" -> "202608"
-
-
-def _month_of(contract: str) -> date:
-    """合約月份 -> 該月 1 號，例如 "202608" -> 2026-08-01。"""
-    return date(int(contract[:4]), int(contract[4:6]), 1)
+        return symbol.code if symbol else None

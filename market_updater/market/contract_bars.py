@@ -23,15 +23,15 @@ _BASE_SECONDS = 60  # 1 分 K
 class ContractBars:
     def __init__(self, storage: Storage) -> None:
         self.storage = storage
-        self._bars = {}  # code -> list[Bar]，讀過或建過就留著
+        self._bars = {}  # symbol -> list[Bar]，讀過或建過就留著
 
-    def get(self, code: str) -> list[Bar]:
+    def get(self, symbol: str) -> list[Bar]:
         """一個合約的 1 分 K（照時間排，有 trading_date），例如 TAIFEX.TX.202608；還沒有回 []。"""
-        if code not in self._bars:
-            self._bars[code] = self.storage.read_bars(
-                code, "m1", with_trading_date=True
+        if symbol not in self._bars:
+            self._bars[symbol] = self.storage.read_bars(
+                symbol, "m1", with_trading_date=True
             )
-        return self._bars[code]
+        return self._bars[symbol]
 
     def update(
         self, products: ProductCatalog, calendar: TradingCalendar, futures: list
@@ -51,11 +51,11 @@ class ContractBars:
         confirmed = calendar.confirmed_through
         if confirmed is None:
             return False
-        days: dict[str, list[date]] = defaultdict(list)  # code -> 有 tick 的交易日
+        days: dict[str, list[date]] = defaultdict(list)  # symbol -> 有 tick 的交易日
         waiting = False
         for t in self.storage.scan_ticks(f"{EXCHANGE}.{product}"):
             if t.day <= confirmed:
-                days[t.code].append(t.day)
+                days[t.symbol].append(t.day)
             else:
                 waiting = True
         if waiting:
@@ -64,18 +64,20 @@ class ContractBars:
             )
 
         changed = False
-        for code in sorted(days):
-            bars = self.get(code)
+        for symbol in sorted(days):
+            bars = self.get(symbol)
             built = {b.trading_date for b in bars}
-            new_days = sorted(d for d in days[code] if d not in built)
+            new_days = sorted(d for d in days[symbol] if d not in built)
             if not new_days:
                 continue
             for day in new_days:
-                ticks = self.storage.read_ticks(code, day)
+                ticks = self.storage.read_ticks(symbol, day)
                 bars.extend(ticks_to_bars(ticks, day, _BASE_SECONDS, session_closes))
             bars.sort(key=lambda b: b.trading_date)  # 同一天內照時間，sort 是穩定的
-            self.storage.write_bars(code, "m1", bars, with_trading_date=True)
-            logging.info(f"[{code}] m1: +{len(new_days)} days (through {new_days[-1]})")
+            self.storage.write_bars(symbol, "m1", bars, with_trading_date=True)
+            logging.info(
+                f"[{symbol}] m1: +{len(new_days)} days (through {new_days[-1]})"
+            )
             changed = True
         if not changed:
             logging.info(

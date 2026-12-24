@@ -4,7 +4,8 @@
 - price_date 是換月日的前一個交易日（舊合約最後一天），兩個價格都是這天的結算價（到期合約用最後結算價）
 - 換月日之前的 bar 乘 new_settle / old_settle 接上新合約（往回累乘）
 
-日期一律 "YYYYMMDD"。這裡只有格式、讀取與規則；寫檔、怎麼抓結算價在 market_updater（一份檔案一個寫入者）。
+檔案裡的合約寫期交所的代號（TX202608），日期寫 "YYYYMMDD"；讀進來是 Symbol 與 date。
+這裡只有格式、讀取與規則；寫檔、怎麼抓結算價在 market_updater（一份檔案一個寫入者）。
 WT 不需要 hots.json：csv 模式直接讀已經復權好的 HOT csv（storage/csv/）。
 """
 
@@ -13,25 +14,32 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
+from common.symbol import Symbol
+
 ROLLOVERS_FILE = "rollovers.json"
 
 
 class Rollover(NamedTuple):
     date: date  # 換月日：新合約使用的第一天
-    from_symbol: str  # 例如 TX202610
-    to_symbol: str
+    from_symbol: Symbol
+    to_symbol: Symbol
     price_date: date
     old_settle: float
     new_settle: float
 
 
-def parse_rollovers(raw: dict) -> list[Rollover]:
-    """rollovers.json 的一個商品 -> 照換月日排的 Rollover。"""
+def parse_rollovers(product_key: str, raw: dict) -> list[Rollover]:
+    """rollovers.json 的一個商品（例如 TAIFEX.TX）-> 照換月日排的 Rollover。"""
+    exchange, product = product_key.split(".")
+
+    def symbol(futures_code: str) -> Symbol:
+        return Symbol(exchange, product, futures_code.removeprefix(product))
+
     return sorted(
         Rollover(
             date=date.fromisoformat(d),
-            from_symbol=e["from"],
-            to_symbol=e["to"],
+            from_symbol=symbol(e["from"]),
+            to_symbol=symbol(e["to"]),
             price_date=date.fromisoformat(e["price_date"]),
             old_settle=e["old_settle"],
             new_settle=e["new_settle"],
@@ -44,8 +52,8 @@ def dump_rollovers(rollovers: list[Rollover]) -> dict:
     """parse_rollovers 的反向，照換月日排。"""
     return {
         r.date.strftime("%Y%m%d"): {
-            "from": r.from_symbol,
-            "to": r.to_symbol,
+            "from": r.from_symbol.futures_code,
+            "to": r.to_symbol.futures_code,
             "price_date": r.price_date.strftime("%Y%m%d"),
             "old_settle": r.old_settle,
             "new_settle": r.new_settle,
@@ -84,16 +92,17 @@ class RolloverSchedule:
     def load(
         cls, reference_path: Path, exchg: str, product: str, through: date
     ) -> "RolloverSchedule":
-        raw = read_rollovers(reference_path).get(f"{exchg}.{product}", {})
-        return cls(parse_rollovers(raw), through)
+        key = f"{exchg}.{product}"
+        raw = read_rollovers(reference_path).get(key, {})
+        return cls(parse_rollovers(key, raw), through)
 
     def factor(self, day: date) -> float:
         """`day` 那個交易日的係數：第一個換月日 > day 的那一段；最後一次換月之後是 1.0。"""
         return next((f for switch, f in self.factors if day < switch), 1.0)
 
-    def contract_on(self, day: date) -> str | None:
+    def contract_on(self, day: date) -> Symbol | None:
         """
-        `day` 那個交易日連續合約用的合約，例如 TX202608：最後一次換月日 <= day 的那個新合約，第一次換月之前是
+        `day` 那個交易日連續合約用的合約，例如 TAIFEX.TX.202608：最後一次換月日 <= day 的那個新合約，第一次換月之前是
         它換出去的合約（更早的日子沒有資料）。還沒有任何換月回 None。
         """
         if not self.rollovers:

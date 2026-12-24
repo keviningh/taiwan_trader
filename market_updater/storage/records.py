@@ -28,6 +28,6 @@ class Tick(NamedTuple):
 
 
 class TickFile(NamedTuple):
-    code: str  # 例如 TAIFEX.TX.202611
+    symbol: str  # 例如 TAIFEX.TX.202611
     day: date  # 交易日
     path: Path

@@ -10,7 +10,8 @@
 from datetime import date, timedelta
 
 from common.calendar import TradingCalendar
-from common.products import Expiry, Product
+from common.products import Product, ProductCatalog
+from common.symbol import Symbol
 
 
 def add_months(month: date, n: int) -> date:
@@ -21,28 +22,23 @@ def add_months(month: date, n: int) -> date:
 
 class ContractRules:
     """
-    一個期貨商品的合約到期規則。`spec` 是 ProductCatalog.get 的結果、`expiry` 是 ProductCatalog.expiry_of 的結果，
-    `calendar` 要是商品設定的那份日曆。
+    一個期貨商品的合約到期規則。`spec` 是 ProductCatalog.get 的結果，`calendar` 要是商品設定的那份日曆；不是期貨會報錯。
     """
 
     def __init__(
-        self, spec: Product, expiry: Expiry, calendar: TradingCalendar
+        self, catalog: ProductCatalog, spec: Product, calendar: TradingCalendar
     ) -> None:
         if calendar.market != spec.calendar:
             raise ValueError(
                 f"{spec.key} 用的是 {spec.calendar} 日曆，傳進來的是 {calendar.market}"
             )
-        if expiry.name != spec.expiry:
-            raise ValueError(
-                f"{spec.key} 的到期規則是 {spec.expiry}，傳進來的是 {expiry.name}"
-            )
-        self.product = spec.product
-        self.expiry = expiry
+        self.spec = spec
+        self.expiry = catalog.expiry_of(spec)
         self.calendar = calendar
 
-    def symbol(self, month: date) -> str:
-        """合約代號，例如 TX202611。"""
-        return f"{self.product}{month:%Y%m}"
+    def symbol(self, month: date) -> Symbol:
+        """`month` 的合約代號，例如 TAIFEX.TX.202611。"""
+        return Symbol(self.spec.exchg, self.spec.product, f"{month:%Y%m}")
 
     def expiry_date(self, month: date) -> date:
         """`month` 合約的到期日，指最後交易日（台指期的最後交易日也就是最後結算日）。"""

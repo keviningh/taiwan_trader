@@ -45,7 +45,7 @@ class FuturesMarket:
         changed = False
         for product in self.futures:
             spec = self.products.get(EXCHANGE, product)
-            rules = ContractRules(spec, self.products.expiry_of(spec), self.calendar)
+            rules = ContractRules(self.products, spec, self.calendar)
             changed |= self._update_ticks(product, rules, months)
         return changed
 
@@ -58,25 +58,25 @@ class FuturesMarket:
         changed = False
 
         for day, wanted in missing.items():
-            by_symbol = self.server.fetch_futures_ticks(day, product)
-            if not by_symbol:
+            by_month = self.server.fetch_futures_ticks(day, product)
+            if not by_month:
                 logging.info(f"[{product}] No tick data available for {day}")
                 continue
 
-            front = f"{product}{rules.front_month(day):%Y%m}"
-            if not self._day_session_included(by_symbol.get(front, []), day):
+            front = by_month.get(rules.front_month(day), [])
+            if not self._day_session_included(front, day):
                 logging.info(f"[{product}] {day}'s archive doesn't complete yet")
                 continue
 
             for month in wanted:
-                symbol = f"{product}{month:%Y%m}"
-                ticks = by_symbol.get(symbol)
+                symbol = rules.symbol(month)
+                ticks = by_month.get(month)
                 if not ticks:
                     logging.warning(f"[{product}] {symbol} has no trades on {day}")
                     continue
                 self.storage.write_ticks(
-                    f"{EXCHANGE}.{product}.{month:%Y%m}",
-                    symbol,
+                    str(symbol),
+                    symbol.futures_code,
                     day,
                     [
                         Tick(t["date"], t["time"], t["price"], t["volume"])
@@ -92,7 +92,7 @@ class FuturesMarket:
         today = date.today()
         window = self.calendar.trading_days(today - timedelta(days=60), today)
         on_disk = {
-            (t.code, t.day) for t in self.storage.scan_ticks(f"{EXCHANGE}.{product}")
+            (t.symbol, t.day) for t in self.storage.scan_ticks(f"{EXCHANGE}.{product}")
         }
 
         missing = {}
@@ -101,7 +101,7 @@ class FuturesMarket:
             want = [
                 m
                 for m in (add_months(front, i) for i in range(months))
-                if (f"{EXCHANGE}.{product}.{m:%Y%m}", day) not in on_disk
+                if (str(rules.symbol(m)), day) not in on_disk
             ]
             if want:
                 missing[day] = want

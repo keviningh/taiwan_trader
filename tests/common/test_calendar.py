@@ -6,7 +6,7 @@ import json
 from datetime import date, datetime, time
 
 import pytest
-from common.calendar import TradingCalendar, dump_entry, parse_entry
+from common.calendar import TradingCalendar, dump_calendar, parse_calendar
 
 RAW = {
     "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday"],
@@ -16,7 +16,7 @@ RAW = {
     "holidays": {"20261009": "國慶日"},  # 週五
     "closures": {"20260710": "臨時停市"},  # 週五，颱風
 }
-CAL = TradingCalendar("TAIWAN", parse_entry(RAW))
+CAL = TradingCalendar("TAIWAN", parse_calendar(RAW))
 
 FUTURES_DAY_BOUNDARY = time(15, 0)  # 期貨：夜盤開盤之後算隔天
 STOCK_DAY_BOUNDARY = time(0)  # 股票：交易日就是日曆日
@@ -91,20 +91,20 @@ def test_trading_date_outside_the_calendar_raises():
 
 
 def test_parse_and_dump_round_trip():
-    assert dump_entry(parse_entry(RAW)) == RAW
+    assert dump_calendar(parse_calendar(RAW)) == RAW
 
 
 def test_weekdays_are_names():
     """讀進來是 date.weekday()（週一 = 0），寫回去是名稱；不認得的名稱讀檔就擋。"""
     assert CAL.weekdays == frozenset({0, 1, 2, 3, 4})
     with pytest.raises(ValueError, match="不認得的星期 1"):
-        parse_entry({**RAW, "weekdays": [1, 2, 3, 4, 5]})
+        parse_calendar({**RAW, "weekdays": [1, 2, 3, 4, 5]})
 
 
 def test_seven_day_calendar_trades_on_weekends():
     """7×24 的市場：七天都寫上，週末就是交易日。"""
     every_day = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-    cal = TradingCalendar("CRYPTO", parse_entry({**RAW, "weekdays": every_day}))
+    cal = TradingCalendar("CRYPTO", parse_calendar({**RAW, "weekdays": every_day}))
     assert cal.is_trading_day(date(2026, 7, 11))  # 週六
     assert cal.next_trading_day(date(2026, 7, 10)) == date(2026, 7, 11)
 

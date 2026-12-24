@@ -22,6 +22,7 @@ from common.calendar import TradingCalendar
 from common.contracts import ContractRules
 from common.products import ProductCatalog, Section, Session
 from common.rollover import RolloverSchedule
+from common.symbol import Symbol
 from engine.clock import Clock
 from engine.messages.market import Status, StatusKind, Trade
 
@@ -123,19 +124,18 @@ class HistoricalSource:
         schedule = self._schedules.get(code)
         if schedule is None:
             raise ValueError(f"{code} 是商品，但沒有給它的換月排程")
-        symbol = schedule.contract_on(day)  # 例如 TX202608
+        symbol = schedule.contract_on(day)
         if symbol is None:
             raise ValueError(f"{code} 的換月排程不知道 {day} 用哪個合約")
-        exchg, product = code.split(".")
-        return f"{code}.{symbol.removeprefix(product)}"
+        return str(symbol)
 
     def _expiry_of(self, symbol: str) -> date | None:
-        exchg, product, month = symbol.split(".")
-        spec = self._catalog.get(exchg, product)
+        s = Symbol.parse(symbol)
+        spec = self._catalog.get(s.exchange, s.product)
         if spec.expiry is None:
             return None
-        rules = ContractRules(spec, self._catalog.expiry_of(spec), self._calendar)
-        return rules.expiry_date(date(int(month[:4]), int(month[4:]), 1))
+        rules = ContractRules(self._catalog, spec, self._calendar)
+        return rules.expiry_date(s.month)
 
     def _statuses(
         self, symbol: str, day: date, expiry: date | None

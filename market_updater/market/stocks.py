@@ -11,6 +11,7 @@ import logging
 from datetime import date
 
 from common.calendar import TradingCalendar
+from common.symbol import Symbol
 from reference.instruments import Instruments
 from sources.taiwan_server import TaiwanServer
 from storage.records import Bar
@@ -45,13 +46,13 @@ class StockMarket:
                 logging.error(f"[{inst_id}] Not in the instrument registry; skipped")
                 continue
 
-            exchg, symbol = inst_id.split(".")
-            code = f"{exchg}.{info['product']}.{symbol}"
-            changed |= self._update_daily_bars(inst_id, code)
+            exchange, code = inst_id.split(".")
+            symbol = str(Symbol(exchange, info["product"], code))
+            changed |= self._update_daily_bars(inst_id, symbol)
         return changed
 
-    def _update_daily_bars(self, inst_id: str, code: str) -> bool:
-        rows = self.storage.read_bars(code, "d")
+    def _update_daily_bars(self, inst_id: str, symbol: str) -> bool:
+        rows = self.storage.read_bars(symbol, "d")
         start_date = rows[-1].date.replace(day=1) if rows else _DEFAULT_START
         end_date = self.calendar.confirmed_through
 
@@ -89,5 +90,5 @@ class StockMarket:
             logging.info(f"[{inst_id}]   revised {bar_date}: " + ", ".join(changes))
         if not (added or revised):
             return False
-        self.storage.write_bars(code, "d", [by_date[d] for d in sorted(by_date)])
+        self.storage.write_bars(symbol, "d", [by_date[d] for d in sorted(by_date)])
         return True

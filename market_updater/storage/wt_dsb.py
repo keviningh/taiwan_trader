@@ -15,10 +15,15 @@ class WtDsb:
         self._helper = WtDataHelper()
 
     def write_ticks(
-        self, path: Path, exchg: str, symbol: str, trading_date: date, ticks: list
+        self,
+        path: Path,
+        exchange: str,
+        exchange_code: str,
+        trading_date: date,
+        ticks: list,
     ) -> None:
         """
-        `ticks`（list[Tick]，照時間排）寫成一個 dsb 檔；`symbol` 是交易所的代號（例如 TX202611）。
+        `ticks`（list[Tick]，照時間排）寫成一個 dsb 檔；`exchange_code` 是交易所自己的寫法（例如 TX202611）。
         WT 每一筆還要當天累計的開、高、低、總成交量，這裡從第一筆開始累算。寫失敗丟 OSError。
         """
         arr = (WTSTickStruct * len(ticks))()
@@ -31,8 +36,8 @@ class WtDsb:
             day_low = min(day_low, t.price)
             total_volume += t.volume
 
-            item.exchg = exchg.encode()
-            item.code = symbol.encode()
+            item.exchg = exchange.encode()
+            item.code = exchange_code.encode()
             item.price = t.price
             item.volume = t.volume
             item.open = day_open

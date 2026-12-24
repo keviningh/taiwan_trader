@@ -6,6 +6,7 @@
 
 import logging
 
+from common.symbol import Symbol
 from market.bars import aggregate, back_adjust
 from market.stitched_bars import StitchedBars
 from reference.rollover import Rollovers
@@ -15,17 +16,13 @@ from storage.store import Storage
 EXCHANGE = "TAIFEX"
 
 
-def _continuous_code(product: str) -> str:
-    return f"{EXCHANGE}.{product}.HOT"
-
-
 class ContinuousBars:
     def __init__(self, storage: Storage) -> None:
         self.storage = storage
 
     def get(self, product: str, period: str) -> list[Bar]:
         """連續合約的 bar（沒有 trading_date）；還沒有回 []。"""
-        return self.storage.read_bars(_continuous_code(product), period)
+        return self.storage.read_bars(self._symbol(product), period)
 
     def update(
         self,
@@ -42,9 +39,9 @@ class ContinuousBars:
         logging.info("=============== Continuous Bar Update ===============")
         rebuilt = False
         for product in futures:
-            code = _continuous_code(product)
+            symbol = self._symbol(product)
             missing = [
-                p for p in periods if not self.storage.bar_file(code, p).exists()
+                p for p in periods if not self.storage.bar_file(symbol, p).exists()
             ]
             if not inputs_changed and not missing:
                 logging.info(
@@ -58,10 +55,14 @@ class ContinuousBars:
             for period in periods:
                 bars = m1 if period == "m1" else aggregate(m1, period)
                 self.storage.write_bars(
-                    code, period, back_adjust(bars, schedule.factor)
+                    symbol, period, back_adjust(bars, schedule.factor)
                 )
                 logging.info(
                     f"[{product}] HOT {period}: rebuilt (through {m1[-1].trading_date})"
                 )
             rebuilt = True
         return rebuilt
+
+    @staticmethod
+    def _symbol(product: str) -> str:
+        return str(Symbol(EXCHANGE, product, "HOT"))

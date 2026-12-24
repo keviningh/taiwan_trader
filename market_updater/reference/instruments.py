@@ -29,17 +29,6 @@ _FOREIGN_ETF_MARKS = {"TWSE": "KMSC", "TPEX": "KC"}
 _MIN_COUNT_RATIO = 0.9
 
 
-def classify_stock(exchg: str, symbol: str) -> str | None:
-    """只收 ETF（00 開頭，外幣的不收）與 STK（4 碼數字）；REIT、ETN、特別股、DR、權證回 None。"""
-    if symbol.startswith("00"):
-        if len(symbol) >= 6 and symbol[5] in _FOREIGN_ETF_MARKS[exchg]:
-            return None
-        return "ETF"
-    if len(symbol) == 4 and symbol.isdigit():
-        return "STK"
-    return None
-
-
 class Instruments:
     def __init__(self, path: Path, data: dict) -> None:
         self.path = path
@@ -74,10 +63,10 @@ class Instruments:
         changed = False
         for exchg in STOCK_EXCHANGES:
             found = {}
-            for symbol, name in listed[exchg].items():
-                product = classify_stock(exchg, symbol)
+            for code, name in listed[exchg].items():
+                product = self._classify_stock(exchg, code)
                 if product:
-                    found[f"{exchg}.{symbol}"] = {
+                    found[f"{exchg}.{code}"] = {
                         "name": name,
                         "product": product,
                         "last_listed": today,
@@ -114,6 +103,17 @@ class Instruments:
             if k.startswith(prefix) and v["last_listed"] == last
         )
 
+    @staticmethod
+    def _classify_stock(exchange: str, code: str) -> str | None:
+        """只收 ETF（00 開頭，外幣的不收）與 STK（4 碼數字）；REIT、ETN、特別股、DR、權證回 None。"""
+        if code.startswith("00"):
+            if len(code) >= 6 and code[5] in _FOREIGN_ETF_MARKS[exchange]:
+                return None
+            return "ETF"
+        if len(code) == 4 and code.isdigit():
+            return "STK"
+        return None
+
     # ---- 期貨 ----
 
     def update_futures(
@@ -132,12 +132,12 @@ class Instruments:
         found = {}
         for product in futures:
             spec = products.get(FUTURES_EXCHANGE, product)
-            rules = ContractRules(spec, products.expiry_of(spec), calendar)
+            rules = ContractRules(products, spec, calendar)
             for day in calendar.trading_days(start, date.today()):
                 front = rules.front_month(day)
                 for i in range(months):
                     month = add_months(front, i)
-                    found[f"{FUTURES_EXCHANGE}.{rules.symbol(month)}"] = {
+                    found[f"{FUTURES_EXCHANGE}.{rules.symbol(month).futures_code}"] = {
                         "name": f"{spec.name} {month:%Y/%m}",
                         "product": product,
                     }

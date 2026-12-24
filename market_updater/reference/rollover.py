@@ -1,7 +1,7 @@
 """
 更新換月排程 storage/reference/rollovers.json（格式、RolloverSchedule 與係數規則在 common/rollover.py；這裡是唯一的寫入者）。
 - 換月日是新合約使用的第一天，由到期規則（common.contracts）往前推 _ROLL_DAYS_BEFORE_EXPIRY 個交易日算出，不看 tick 檔。
-  HOT 怎麼接只有這裡決定：1 分 K（market/minute_bars.py）與回測都讀 rollovers.json
+  HOT 怎麼接只有這裡決定：連續合約（market/stitched_bars.py）與回測都讀 rollovers.json
 - 兩個價格都是換月日前一個交易日的結算價：先用每日結算價；到期合約在到期日當天沒有（是 0），改用最後結算價，
   而且這天必須就是它的到期日
 
@@ -48,8 +48,8 @@ class Rollovers:
 
     def get(self, exchg: str, product: str, through: date) -> RolloverSchedule:
         """更新後的排程，係數算到 `through`，直接交給下游（不用重讀檔）；還沒有換月就是空的。"""
-        raw = self._data.get(f"{exchg}.{product}", {})
-        return RolloverSchedule(parse_rollovers(raw), through)
+        key = f"{exchg}.{product}"
+        return RolloverSchedule(parse_rollovers(key, self._data.get(key, {})), through)
 
     def update(
         self,
@@ -65,8 +65,8 @@ class Rollovers:
         for product in futures:
             key = f"{EXCHANGE}.{product}"
             spec = products.get(EXCHANGE, product)
-            rules = ContractRules(spec, products.expiry_of(spec), calendar)
-            rollovers = parse_rollovers(self._data.get(key, {}))
+            rules = ContractRules(products, spec, calendar)
+            rollovers = parse_rollovers(key, self._data.get(key, {}))
             added = self._update_product(server, rules, product, rollovers, start)
             if added:
                 self._data[key] = dump_rollovers(rollovers)
@@ -97,7 +97,7 @@ class Rollovers:
         added = 0
         month = rules.front_month(start)
         while True:
-            roll_date = _roll_date(rules, month)
+            roll_date = self._roll_date(rules, month)
             if roll_date > today:
                 return added
             if roll_date not in known:
@@ -181,13 +181,13 @@ class Rollovers:
             return None
         return price
 
-
-def _roll_date(rules: ContractRules, month: date) -> date:
-    """
-    `month` 換成下個月合約的那天，回傳的是新合約使用的第一天：到期日往前推 _ROLL_DAYS_BEFORE_EXPIRY 個交易日，
-    再往後一個交易日（0 就是到期後的第一個交易日）。
-    """
-    last_day = rules.expiry_date(month)
-    for _ in range(_ROLL_DAYS_BEFORE_EXPIRY):
-        last_day = rules.calendar.previous_trading_day(last_day)
-    return rules.calendar.next_trading_day(last_day)
+    @staticmethod
+    def _roll_date(rules: ContractRules, month: date) -> date:
+        """
+        `month` 換成下個月合約的那天，回傳的是新合約使用的第一天：到期日往前推 _ROLL_DAYS_BEFORE_EXPIRY 個交易日，
+        再往後一個交易日（0 就是到期後的第一個交易日）。
+        """
+        last_day = rules.expiry_date(month)
+        for _ in range(_ROLL_DAYS_BEFORE_EXPIRY):
+            last_day = rules.calendar.previous_trading_day(last_day)
+        return rules.calendar.next_trading_day(last_day)

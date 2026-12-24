@@ -9,7 +9,7 @@
 sources/     外部來源：連線、節流、解析成通用的格式。依來源分（證交所、櫃買中心、期交所）
 reference/   參考資料 -> storage/reference/  日曆、標的名冊、換月排程；商品設定讀 `common/products.py`、期貨的到期規則讀 `common/contracts.py`
 market/      行情資料 -> storage/csv/、bin/ticks/  照市場抓：StockMarket（股票日線，之後的法人、融資融券）、FuturesMarket（tick，之後的未平倉）；
-                                      從抓到的資料建：MinuteBars、ContinuousBars
+                                      從抓到的資料建：ContractBars（各合約的 1 分 K）、StitchedBars（照換月接起來）、ContinuousBars（復權後的 HOT）
 storage/     行情資料的讀寫：records.py（Bar / Tick）、store.py（Storage：位置、檔名、格式）、
              wt_dsb.py（WT 的 dsb，整個 market_updater 只有這裡 import wtpy）
 ```

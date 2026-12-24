@@ -7,9 +7,13 @@ from datetime import date
 
 import pytest
 from common.rollover import Rollover, RolloverSchedule, dump_rollovers, parse_rollovers
+from common.symbol import Symbol
 
-JUL = Rollover(date(2026, 7, 16), "TX202607", "TX202608", date(2026, 7, 15), 100.0, 110.0)  # × 1.1
-AUG = Rollover(date(2026, 8, 20), "TX202608", "TX202609", date(2026, 8, 19), 200.0, 180.0)  # × 0.9
+TX = "TAIFEX.TX"
+TX07, TX08, TX09 = (Symbol("TAIFEX", "TX", m) for m in ("202607", "202608", "202609"))
+
+JUL = Rollover(date(2026, 7, 16), TX07, TX08, date(2026, 7, 15), 100.0, 110.0)  # × 1.1
+AUG = Rollover(date(2026, 8, 20), TX08, TX09, date(2026, 8, 19), 200.0, 180.0)  # × 0.9
 ROLLOVERS = [AUG, JUL]  # 給的順序不重要
 SCHEDULE = RolloverSchedule(ROLLOVERS, through=date(2026, 9, 30))  # 兩次換月都有資料
 
@@ -58,10 +62,10 @@ def test_empty_schedule_factor_is_one():
 @pytest.mark.parametrize(
     "day, expected",
     [
-        (date(2026, 7, 1), "TX202607"),  # 第一次換月之前：換出去的那個合約
-        (date(2026, 7, 16), "TX202608"),  # 換月日當天已經是新合約
-        (date(2026, 8, 19), "TX202608"),
-        (date(2026, 8, 20), "TX202609"),
+        (date(2026, 7, 1), TX07),  # 第一次換月之前：換出去的那個合約
+        (date(2026, 7, 16), TX08),  # 換月日當天已經是新合約
+        (date(2026, 8, 19), TX08),
+        (date(2026, 8, 20), TX09),
     ],
 )
 def test_contract_on(day, expected):
@@ -85,7 +89,7 @@ def test_parse_and_dump_round_trip():
         "old_settle": 100.0,
         "new_settle": 110.0,
     }
-    assert parse_rollovers(raw) == [JUL, AUG]
+    assert parse_rollovers(TX, raw) == [JUL, AUG]
 
 
 def test_load_missing_product_is_an_empty_schedule(tmp_path):

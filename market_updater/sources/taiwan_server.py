@@ -6,28 +6,10 @@
 import logging
 from datetime import date, time
 
+from common.contracts import add_months
 from sources.taifex import TaifexClient
 from sources.tpex import TpexClient
 from sources.twse import TwseClient
-
-
-def _to_float(v, default: float = 0.0) -> float:
-    if v is None:
-        return default
-    v = str(v).replace(",", "").strip()
-    if v in ("", "--", "X"):
-        return default
-    try:
-        return float(v)
-    except ValueError:
-        return default
-
-
-def _roc_to_ad(roc_date: str) -> str:
-    """民國日期 "114/01/05" -> "2025-01-05"。"""
-    parts = roc_date.strip().split("/")
-    year = int(parts[0]) + 1911
-    return "%04d-%02d-%02d" % (year, int(parts[1]), int(parts[2]))
 
 
 # 休市日表裡標示「連假前最後交易 / 連假後開始交易」的列，那天其實有開市。但 2021、2022 年把連假前
@@ -35,20 +17,6 @@ def _roc_to_ad(roc_date: str) -> str:
 _NON_HOLIDAY_MARKERS = ("開始交易", "最後交易")
 _NO_TRADING_MARK = "無交易"
 _NO_TRADING_NAME = "市場無交易，僅辦理結算交割作業"
-
-
-def _month_starts(start_date: date, end_date: date) -> list:
-    """[start_date, end_date] 每個月的 1 號（股票日線一次查一個月）。"""
-    cur = start_date.replace(day=1)
-    last = end_date.replace(day=1)
-    months = []
-    while cur <= last:
-        months.append(cur)
-        if cur.month == 12:
-            cur = cur.replace(year=cur.year + 1, month=1)
-        else:
-            cur = cur.replace(month=cur.month + 1)
-    return months
 
 
 class TaiwanServer:
@@ -67,7 +35,7 @@ class TaiwanServer:
         self.taifex = taifex
 
     def parse_inst_id(self, inst_id: str) -> tuple:
-        """代號 -> (exchg, symbol, month)；只有指定月份的期貨才有 month。"""
+        """代號 -> (exchg, code, month)；只有指定月份的期貨才有 month。"""
         items = inst_id.split(".")
         exchg = items[0].upper()
         if exchg in ("TWSE", "TPEX"):
@@ -108,7 +76,9 @@ class TaiwanServer:
         resp = self.twse.fetch_market_monthly(month)
         if resp.get("stat") != "OK":
             return []
-        return sorted(date.fromisoformat(_roc_to_ad(row[0])) for row in resp["data"])
+        return sorted(
+            date.fromisoformat(self._roc_to_ad(row[0])) for row in resp["data"]
+        )
 
     def fetch_stock_list(self) -> dict:
         """
@@ -118,69 +88,69 @@ class TaiwanServer:
         logging.info("Fetching TWSE listed stock list...")
         twse = {}
         for row in self.twse.fetch_stock_day_all():
-            symbol = row.get("Code") or row.get("證券代號")
+            code = row.get("Code") or row.get("證券代號")
             name = row.get("Name") or row.get("證券名稱")
-            if symbol and name:
-                twse[symbol] = name
+            if code and name:
+                twse[code] = name
 
         logging.info("Fetching TPEX OTC stock list...")
         tpex = {}
         for row in self.tpex.fetch_stock_day_all():
-            symbol = row.get("SecuritiesCompanyCode")
+            code = row.get("SecuritiesCompanyCode")
             name = row.get("CompanyName")
-            if symbol and name:
-                tpex[symbol] = name
+            if code and name:
+                tpex[code] = name
 
         return {"TWSE": twse, "TPEX": tpex}
 
     def fetch_stock_bars(self, inst_id: str, start_date: date, end_date: date) -> list:
         """上市或上櫃股票（"TWSE.2330"）的日線；兩邊的網址、日期格式、欄位單位都不同。"""
-        exchg, symbol, _month = self.parse_inst_id(inst_id)
+        exchg, code, _month = self.parse_inst_id(inst_id)
 
         bars = []
-        months = _month_starts(start_date, end_date)
+        months = self._month_starts(start_date, end_date)
         for i, m in enumerate(months):
             try:
                 if exchg == "TWSE":
-                    resp = self.twse.fetch_stock_day(symbol, m)
+                    resp = self.twse.fetch_stock_day(code, m)
                     rows = (
                         resp.get("data", [])
                         if resp and resp.get("stat") == "OK"
                         else []
                     )
                 else:
-                    resp = self.tpex.fetch_stock_day(symbol, m)
+                    resp = self.tpex.fetch_stock_day(code, m)
                     tables = resp.get("tables") if resp else None
                     rows = tables[0].get("data", []) if tables else []
             except Exception as e:
                 logging.error(
-                    "Error occured fetching %s %s %s: %s" % (exchg, symbol, m, e)
+                    "Error occured fetching %s %s %s: %s" % (exchg, code, m, e)
                 )
                 return []
 
             for row in rows:
                 # TWSE：[日期, 成交股數, 成交金額(元), 開, 高, 低, 收, 漲跌, 筆數]
                 # TPEX：[日期, 成交張數, 成交金額(仟元), 開, 高, 低, 收, 漲跌, 筆數]
-                ad_date = _roc_to_ad(row[0])
+                ad_date = self._roc_to_ad(row[0])
                 bdate = date.fromisoformat(ad_date)
                 if bdate < start_date or bdate > end_date:
                     continue
 
                 if exchg == "TWSE":
-                    volume = _to_float(row[1])
-                    turnover = _to_float(row[2])
+                    volume = self._to_float(row[1])
+                    turnover = self._to_float(row[2])
                 else:
-                    volume = _to_float(row[1]) * 1000  # 張 -> 股
-                    turnover = _to_float(row[2]) * 1000  # 仟元 -> 元
+                    volume = self._to_float(row[1]) * 1000  # 張 -> 股
+                    turnover = self._to_float(row[2]) * 1000  # 仟元 -> 元
 
                 bars.append(
                     {
                         "date": bdate,
                         "time": time(9, 0),
-                        "open": _to_float(row[3]),
-                        "high": _to_float(row[4]),
-                        "low": _to_float(row[5]),
-                        "close": _to_float(row[6]),
+                        "open": self._to_float(row[3]),
+                        "high": self._to_float(row[4]),
+                        "low": self._to_float(row[5]),
+                        "close": self._to_float(row[6]),
                         "volume": volume,
                         "turnover": turnover,
                         "open_interest": 0.0,
@@ -190,10 +160,12 @@ class TaiwanServer:
         bars.sort(key=lambda b: b["date"])
         return bars
 
-    def fetch_futures_ticks(self, trading_date: date, product: str) -> dict:
+    def fetch_futures_ticks(
+        self, trading_date: date, product: str
+    ) -> dict[date, list[dict]]:
         """
         一個交易日裡 `product`（例如 "TX"）所有月契約的逐筆成交，依月份分組；要存哪幾個月份由呼叫端決定。
-        回傳 {合約代號: [{"date": date, "time": time, "price", "volume"}, ...]}，照時間排；
+        回傳 {月份: [{"date": date, "time": time, "price", "volume"}, ...]}，照時間排；
         抓不到回 {}，不丟例外，一天失敗不會中斷整個更新。
         """
         try:
@@ -206,7 +178,7 @@ class TaiwanServer:
         if not rows:
             return {}
 
-        by_symbol = {}
+        by_month = {}
         for row in rows:
             if row.get("商品代號") != product:
                 continue
@@ -216,17 +188,17 @@ class TaiwanServer:
                 continue
 
             hhmmss = row["成交時間"].zfill(6)
-            by_symbol.setdefault(f"{product}{month}", []).append(
+            by_month.setdefault(date(int(month[:4]), int(month[4:]), 1), []).append(
                 {
                     "date": date.fromisoformat(row["成交日期"]),
                     "time": time(int(hhmmss[:2]), int(hhmmss[2:4]), int(hhmmss[4:])),
-                    "price": _to_float(row.get("成交價格")),
+                    "price": self._to_float(row.get("成交價格")),
                     # 買賣兩邊加總，除 2 才是口數
-                    "volume": _to_float(row.get("成交數量(B+S)")) / 2,
+                    "volume": self._to_float(row.get("成交數量(B+S)")) / 2,
                 }
             )
 
-        return by_symbol
+        return by_month
 
     def fetch_futures_settlements(self, product: str, d: date) -> dict[date, float]:
         """
@@ -241,7 +213,7 @@ class TaiwanServer:
                 month.isdigit() and len(month) == 6
             ):
                 continue
-            settlements[date(int(month[:4]), int(month[4:]), 1)] = _to_float(
+            settlements[date(int(month[:4]), int(month[4:]), 1)] = self._to_float(
                 r["結算價"]
             )
         return settlements
@@ -259,6 +231,35 @@ class TaiwanServer:
             settle_day = date.fromisoformat(row["最後結算日"].replace("/", "-"))
             result[date(int(month[:4]), int(month[4:]), 1)] = (
                 settle_day,
-                _to_float(row["最後結算價"]),
+                self._to_float(row["最後結算價"]),
             )
         return result
+
+    # ---- 網站格式的轉換 ----
+
+    @staticmethod
+    def _to_float(v, default: float = 0.0) -> float:
+        if v is None:
+            return default
+        v = str(v).replace(",", "").strip()
+        if v in ("", "--", "X"):
+            return default
+        try:
+            return float(v)
+        except ValueError:
+            return default
+
+    @staticmethod
+    def _roc_to_ad(roc_date: str) -> str:
+        """民國日期 "114/01/05" -> "2025-01-05"。"""
+        parts = roc_date.strip().split("/")
+        year = int(parts[0]) + 1911
+        return "%04d-%02d-%02d" % (year, int(parts[1]), int(parts[2]))
+
+    @staticmethod
+    def _month_starts(start_date: date, end_date: date) -> list[date]:
+        """[start_date, end_date] 每個月的 1 號（股票日線一次查一個月）。"""
+        months = [start_date.replace(day=1)]
+        while (month := add_months(months[-1], 1)) <= end_date:
+            months.append(month)
+        return months
