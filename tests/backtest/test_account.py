@@ -26,7 +26,7 @@ P3 是攤分那行（`lot.fee * ratio`）的守門員。把 ratio 拿掉的話**
 from datetime import datetime, timedelta
 
 import pytest
-from common.products import Tax
+from common.products import TaxRates
 from core.account import Account, Commission
 from hypothesis import given
 from hypothesis import strategies as st
@@ -34,18 +34,18 @@ from hypothesis import strategies as st
 # 用 TX 的真實規格，數字看起來才有感覺。價格都取整十，損益一眼算得出來：
 #   1 口 從 100 到 110 -> (110-100) x 1 x 200 = 2000
 TX_MULTIPLIER = 200.0
-NO_TAX = Tax(buy=0.0, sell=0.0, sell_daytrade=0.0)
+NO_TAX = TaxRates(buy=0.0, sell=0.0, sell_daytrade=0.0)
 TX_COMMISSION = Commission(amount=40.0, by_volume=True)
 
 # 含稅。稅按**成交金額**計（price × multiplier × |qty|），所以不同價位的成本不同 ——
 # 這正是為什麼 P3 的守恆式不能再寫成 `open_fee × |position|` 那種封閉形式。
 # 稅率刻意取 0.001（不是真實的 0.00002），讓手算的期望值是整數好驗。
-TAXED = Tax(buy=0.001, sell=0.001, sell_daytrade=0.001)
+TAXED = TaxRates(buy=0.001, sell=0.001, sell_daytrade=0.001)
 
 # 股票：手續費是**成交金額的比率**、證交稅只在賣出課、當沖減半。
 # multiplier=1、數字取得整齊，好手算：成交金額 = price × qty。
 STOCK_MULTIPLIER = 1.0
-STOCK_TAX = Tax(buy=0.0, sell=0.003, sell_daytrade=0.0015)
+STOCK_TAX = TaxRates(buy=0.0, sell=0.003, sell_daytrade=0.0015)
 STOCK_COMMISSION = Commission(amount=0.001, by_volume=False)  # 0.1%（真實是 0.1425%，取整好驗）
 INITIAL = 500_000.0
 
@@ -208,7 +208,7 @@ def test_tax_uses_the_rate_of_the_fill_direction():
     台股證交稅只在賣出課 —— 稅率要用**那一筆成交的方向**查，而平倉方向跟持倉相反
     （平多是賣、平空是買）。
     """
-    sell_only = Tax(buy=0.0, sell=0.001, sell_daytrade=0.001)
+    sell_only = TaxRates(buy=0.0, sell=0.001, sell_daytrade=0.001)
 
     long_trip = Account(INITIAL, multiplier=TX_MULTIPLIER, tax=sell_only, commission=TX_COMMISSION)
     long_trip.apply_fill(at(0), 100.0, 1)   # 買進開倉 -> 不課
@@ -399,7 +399,7 @@ fills = st.lists(
 )
 
 
-def replay(seq, tax: Tax = NO_TAX) -> Account:
+def replay(seq, tax: TaxRates = NO_TAX) -> Account:
     acc = Account(INITIAL, multiplier=TX_MULTIPLIER, tax=tax, commission=TX_COMMISSION)
     for i, (qty, price) in enumerate(seq):
         acc.apply_fill(at(i), price, qty)

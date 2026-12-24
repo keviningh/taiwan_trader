@@ -90,9 +90,9 @@ class RolloverSchedule:
 
     @classmethod
     def load(
-        cls, reference_path: Path, exchg: str, product: str, through: date
+        cls, reference_path: Path, exchange: str, product: str, through: date
     ) -> "RolloverSchedule":
-        key = f"{exchg}.{product}"
+        key = f"{exchange}.{product}"
         raw = read_rollovers(reference_path).get(key, {})
         return cls(parse_rollovers(key, raw), through)
 

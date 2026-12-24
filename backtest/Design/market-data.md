@@ -48,7 +48,7 @@
   月（換月成本沒算，見 [execution.md](execution.md) 的「本引擎不模擬的事」）。
 - **到期合約的最後交易日，日盤 13:30 收**：換月在到期之後的第一個交易日，所以到期日當天 HOT 還是那個月，資料只到 13:29。
   `Instrument` 建構時算出哪幾個交易日交易的是到期合約的最後一天（HOT 是排程裡每個月的到期日、而且那天還在用那個月；
-  特定月份就是它的到期日），`section_at` / `day_end` 那幾天套用 `products.json` `expiries` 的 `last_trading_day_sections`。
+  特定月份就是它的到期日），`section_at` / `day_end` 那幾天套用 `products.json` `expiry_rules` 的 `last_trading_day_sections`。
   到期規則（第 n 個星期幾、遇休市順延）在 `common/contracts.py`。
 
 ## #19、#33 資料層分兩層：參考資料與歷史資料

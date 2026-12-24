@@ -46,15 +46,15 @@ class Rollovers:
     def load(cls, reference_path: Path) -> "Rollovers":
         return cls(reference_path / ROLLOVERS_FILE, read_rollovers(reference_path))
 
-    def get(self, exchg: str, product: str, through: date) -> RolloverSchedule:
+    def get(self, exchange: str, product: str, through: date) -> RolloverSchedule:
         """更新後的排程，係數算到 `through`，直接交給下游（不用重讀檔）；還沒有換月就是空的。"""
-        key = f"{exchg}.{product}"
+        key = f"{exchange}.{product}"
         return RolloverSchedule(parse_rollovers(key, self._data.get(key, {})), through)
 
     def update(
         self,
         server: TaiwanServer,
-        products: ProductCatalog,
+        catalog: ProductCatalog,
         calendar: TradingCalendar,
         futures: list,
         start: date,
@@ -64,8 +64,8 @@ class Rollovers:
         changed = False
         for product in futures:
             key = f"{EXCHANGE}.{product}"
-            spec = products.get(EXCHANGE, product)
-            rules = ContractRules(products, spec, calendar)
+            spec = catalog.get(EXCHANGE, product)
+            rules = ContractRules(spec, calendar)
             rollovers = parse_rollovers(key, self._data.get(key, {}))
             added = self._update_product(server, rules, product, rollovers, start)
             if added:

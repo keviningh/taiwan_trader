@@ -1,5 +1,5 @@
 """
-期貨合約怎麼到期，純計算、不連網。規則在 products.json 的 `expiries` 表（商品用 `expiry` 引用）：
+期貨合約怎麼到期，純計算、不連網。規則是商品的 `expiry_rule`（products.json 的 `expiry_rules` 表）：
 每個月第 nth_in_month 個 weekday，遇到非交易日順延到下一個交易日。
 
 怎麼把各月合約接成連續合約（HOT）不在這裡 —— 那是 market_updater 建 rollovers.json 的做法，見 reference/rollover.py。
@@ -10,7 +10,7 @@
 from datetime import date, timedelta
 
 from common.calendar import TradingCalendar
-from common.products import Product, ProductCatalog
+from common.products import ProductSpec
 from common.symbol import Symbol
 
 
@@ -22,23 +22,23 @@ def add_months(month: date, n: int) -> date:
 
 class ContractRules:
     """
-    一個期貨商品的合約到期規則。`spec` 是 ProductCatalog.get 的結果，`calendar` 要是商品設定的那份日曆；不是期貨會報錯。
+    一個期貨商品的合約：代號、到期日、近月。`calendar` 要是商品設定的那份日曆；不是期貨會報錯。
     """
 
-    def __init__(
-        self, catalog: ProductCatalog, spec: Product, calendar: TradingCalendar
-    ) -> None:
-        if calendar.market != spec.calendar:
+    def __init__(self, spec: ProductSpec, calendar: TradingCalendar) -> None:
+        if calendar.name != spec.calendar_name:
             raise ValueError(
-                f"{spec.key} 用的是 {spec.calendar} 日曆，傳進來的是 {calendar.market}"
+                f"{spec.key} 用的是 {spec.calendar_name} 日曆，傳進來的是 {calendar.name}"
             )
+        if spec.expiry_rule is None:
+            raise ValueError(f"{spec.key} 沒有到期規則（不是期貨）")
         self.spec = spec
-        self.expiry = catalog.expiry_of(spec)
+        self.expiry_rule = spec.expiry_rule
         self.calendar = calendar
 
     def symbol(self, month: date) -> Symbol:
         """`month` 的合約代號，例如 TAIFEX.TX.202611。"""
-        return Symbol(self.spec.exchg, self.spec.product, f"{month:%Y%m}")
+        return Symbol(self.spec.exchange, self.spec.product, f"{month:%Y%m}")
 
     def expiry_date(self, month: date) -> date:
         """`month` 合約的到期日，指最後交易日（台指期的最後交易日也就是最後結算日）。"""
@@ -61,6 +61,6 @@ class ContractRules:
         # Python 的 % 在除數為正時結果一定是 0 ~ 6（-2 % 7 = 5），剛好是「往後幾天到那個星期」；
         # C / C++ 的 -2 % 7 是 -2，照搬會錯
         first_match = first + timedelta(
-            days=(self.expiry.weekday - first.weekday()) % 7
+            days=(self.expiry_rule.weekday - first.weekday()) % 7
         )
-        return first_match + timedelta(weeks=self.expiry.nth_in_month - 1)
+        return first_match + timedelta(weeks=self.expiry_rule.nth_in_month - 1)

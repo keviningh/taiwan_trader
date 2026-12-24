@@ -18,7 +18,7 @@ from common.calendar import (
 from common.contracts import add_months
 from sources.taiwan_server import TaiwanServer
 
-# 新市場的初始值（檔案裡的字串格式）
+# 新日曆的初始值（檔案裡的字串格式）
 _EMPTY_ENTRY = {
     "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday"],
     "start": "20210101",
@@ -33,7 +33,7 @@ _UNSCHEDULED_NAME = "臨時停市"
 
 class Calendars:
     """
-    calendar.json，一個市場一筆：load 讀檔，update 更新一個市場並寫回，get 取出某個市場的 TradingCalendar。
+    calendar.json，一份日曆一筆：load 讀檔，update 更新一份並寫回，get 用名字取出 TradingCalendar。
     只讀不更新（例如回測）就不用呼叫 update，也就不需要 server。
     """
 
@@ -45,15 +45,15 @@ class Calendars:
     def load(cls, reference_path: Path) -> "Calendars":
         return cls(reference_path / CALENDAR_FILE, read_calendars(reference_path))
 
-    def get(self, market: str) -> TradingCalendar:
-        if market not in self._data:
-            raise KeyError(f"{CALENDAR_FILE} 沒有 {market}")
-        return TradingCalendar(market, parse_calendar(self._data[market]))
+    def get(self, name: str) -> TradingCalendar:
+        if name not in self._data:
+            raise KeyError(f"{CALENDAR_FILE} 沒有 {name}")
+        return TradingCalendar(name, parse_calendar(self._data[name]))
 
-    def update(self, market: str, server: TaiwanServer) -> bool:
+    def update(self, name: str, server: TaiwanServer) -> bool:
         """抓最新的休市日表與實際交易日，有變就寫回檔案；回傳有沒有變。"""
         logging.info("=============== Calendar Update ===============")
-        raw = self._data.get(market)
+        raw = self._data.get(name)
         entry = parse_calendar({**_EMPTY_ENTRY, **(raw or {})})
         today = date.today()
         self._update_holidays(server, entry, today)
@@ -63,7 +63,7 @@ class Calendars:
             logging.info("[Calendar] No update needed (unchanged)")
             return False
 
-        self._data[market] = dumped
+        self._data[name] = dumped
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(
             json.dumps(self._data, indent=4, ensure_ascii=False) + "\n",

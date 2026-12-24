@@ -34,14 +34,13 @@ class ContractBars:
         return self._bars[symbol]
 
     def update(
-        self, products: ProductCatalog, calendar: TradingCalendar, futures: list
+        self, catalog: ProductCatalog, calendar: TradingCalendar, futures: list
     ) -> bool:
         """補上新的交易日並寫回；回傳有沒有變。`futures` 例如 ["TX"]。"""
         logging.info("=============== Contract Bar Update ===============")
         changed = False
         for product in futures:
-            spec = products.get(EXCHANGE, product)
-            closes = products.session_of(spec).closes
+            closes = catalog.get(EXCHANGE, product).session.closes
             changed |= self._update_product(product, calendar, closes)
         return changed
 

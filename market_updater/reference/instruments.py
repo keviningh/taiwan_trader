@@ -61,42 +61,42 @@ class Instruments:
         today = date.today().strftime("%Y%m%d")
         listed = server.fetch_stock_list()
         changed = False
-        for exchg in STOCK_EXCHANGES:
+        for exchange in STOCK_EXCHANGES:
             found = {}
-            for code, name in listed[exchg].items():
-                product = self._classify_stock(exchg, code)
+            for code, name in listed[exchange].items():
+                product = self._classify_stock(exchange, code)
                 if product:
-                    found[f"{exchg}.{code}"] = {
+                    found[f"{exchange}.{code}"] = {
                         "name": name,
                         "product": product,
                         "last_listed": today,
                     }
 
-            alive = self._alive_count(exchg)
+            alive = self._alive_count(exchange)
             if len(found) < alive * _MIN_COUNT_RATIO:
                 logging.error(
-                    f"[{exchg}] Got {len(found)} symbols, last time {alive}; not written"
+                    f"[{exchange}] Got {len(found)} symbols, last time {alive}; not written"
                 )
                 continue
             self._data.update(found)
             changed = True
-            logging.info(f"[{exchg}] Updated ({len(found)} symbols)")
+            logging.info(f"[{exchange}] Updated ({len(found)} symbols)")
 
         if changed:
             self._save()
         return changed
 
-    def _last_listed(self, exchg: str) -> str:
+    def _last_listed(self, exchange: str) -> str:
         """這個交易所上次抓清單的日期 = 最大的 last_listed；還沒有回 ""。"""
-        prefix = exchg + "."
+        prefix = exchange + "."
         return max(
             (v["last_listed"] for k, v in self._data.items() if k.startswith(prefix)),
             default="",
         )
 
-    def _alive_count(self, exchg: str) -> int:
-        last = self._last_listed(exchg)
-        prefix = exchg + "."
+    def _alive_count(self, exchange: str) -> int:
+        last = self._last_listed(exchange)
+        prefix = exchange + "."
         return sum(
             1
             for k, v in self._data.items()
@@ -118,7 +118,7 @@ class Instruments:
 
     def update_futures(
         self,
-        products: ProductCatalog,
+        catalog: ProductCatalog,
         calendar: TradingCalendar,
         futures: list,
         start: date,
@@ -131,8 +131,8 @@ class Instruments:
         logging.info("=============== Instrument Update (futures) ===============")
         found = {}
         for product in futures:
-            spec = products.get(FUTURES_EXCHANGE, product)
-            rules = ContractRules(products, spec, calendar)
+            spec = catalog.get(FUTURES_EXCHANGE, product)
+            rules = ContractRules(spec, calendar)
             for day in calendar.trading_days(start, date.today()):
                 front = rules.front_month(day)
                 for i in range(months):

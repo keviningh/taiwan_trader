@@ -29,13 +29,13 @@ class FuturesMarket:
         self,
         server: TaiwanServer,
         storage: Storage,
-        products: ProductCatalog,
+        catalog: ProductCatalog,
         calendar: TradingCalendar,
         futures: list,
     ) -> None:
         self.server = server
         self.storage = storage
-        self.products = products
+        self.catalog = catalog
         self.calendar = calendar
         self.futures = futures  # 追蹤清單，例如 ["TX"]
 
@@ -44,8 +44,8 @@ class FuturesMarket:
         logging.info("=============== Futures Ticks ===============")
         changed = False
         for product in self.futures:
-            spec = self.products.get(EXCHANGE, product)
-            rules = ContractRules(self.products, spec, self.calendar)
+            spec = self.catalog.get(EXCHANGE, product)
+            rules = ContractRules(spec, self.calendar)
             changed |= self._update_ticks(product, rules, months)
         return changed
 

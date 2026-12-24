@@ -25,10 +25,10 @@ CAL = TradingCalendar(
 )
 CATALOG = ProductCatalog(
     {
-        "ticks": {"T": [{"price_from": 0, "tick": 1}]},
+        "tick_sizes": {"T": [{"price_from": 0, "tick": 1}]},
         "sessions": {"S": {"sections": [{"name": "day", "open": "08:45", "close": "13:45"}]}},
-        "taxes": {"X": {"buy": 0, "sell": 0}},
-        "expiries": {"MONTHLY": {"weekday": "wednesday", "nth_in_month": 3}},
+        "tax_rates": {"X": {"buy": 0, "sell": 0}},
+        "expiry_rules": {"MONTHLY": {"weekday": "wednesday", "nth_in_month": 3}},
         "exchanges": {
             "TAIFEX": {
                 "timezone": "Asia/Taipei",
@@ -39,19 +39,19 @@ CATALOG = ProductCatalog(
                         "name": "臺股期貨",
                         "security_type": "future",
                         "multiplier": 200,
-                        "tick": "T",
+                        "tick_sizes": "T",
                         "session": "S",
-                        "tax": "X",
-                        "expiry": "MONTHLY",
+                        "tax_rates": "X",
+                        "expiry_rule": "MONTHLY",
                         "initial_margin": 1,
                     },
                     "SPOT": {
                         "name": "不會到期的",
                         "security_type": "stock",
                         "multiplier": 1,
-                        "tick": "T",
+                        "tick_sizes": "T",
                         "session": "S",
-                        "tax": "X",
+                        "tax_rates": "X",
                     },
                 },
             }
@@ -59,7 +59,7 @@ CATALOG = ProductCatalog(
     }
 )
 TX = CATALOG.get("TAIFEX", "TX")
-RULES = ContractRules(CATALOG, TX, CAL)
+RULES = ContractRules(TX, CAL)
 
 
 @pytest.mark.parametrize(
@@ -96,9 +96,9 @@ def test_symbol_and_month_arithmetic():
 
 def test_rules_check_they_belong_to_the_product():
     with pytest.raises(ValueError, match="CRYPTO"):
-        ContractRules(CATALOG, TX, TradingCalendar("CRYPTO", parse_calendar(dict(_raw()))))
+        ContractRules(TX, TradingCalendar("CRYPTO", parse_calendar(dict(_raw()))))
     with pytest.raises(ValueError, match="沒有到期規則"):
-        ContractRules(CATALOG, CATALOG.get("TAIFEX", "SPOT"), CAL)
+        ContractRules(CATALOG.get("TAIFEX", "SPOT"), CAL)
 
 
 def _raw():

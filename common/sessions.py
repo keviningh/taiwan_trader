@@ -1,5 +1,5 @@
 """
-一個合約在某個交易日，每一節實際幾點開、幾點收（有日期）。期貨、股票都適用。
+某一檔在某個交易日，每一節實際幾點開、幾點收（有日期）。期貨、股票都適用。
 
 products.json 的 Session 是固定的時刻表，沒有日期、不分合約；這裡加上日曆（夜盤開在前一個交易日）與到期規則
 （台指期最後交易日的日盤 13:30 收，同一天其他月份照常 13:45）。
@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 from common.calendar import TradingCalendar
 from common.contracts import ContractRules
-from common.products import Product, ProductCatalog
+from common.products import ProductSpec
 from common.symbol import Symbol
 
 
@@ -22,14 +22,22 @@ class DatedSection(NamedTuple):
     closes_at: datetime
 
 
-class ContractSessions:
-    """`symbol` 都是具體的合約：TAIFEX.TX.202607、TWSE.STK.2330；連續合約（HOT）要先查出當天是哪個月份。"""
+class ProductSessions:
+    """
+    一個商品的每一檔，某個交易日有哪幾節。`symbol` 是具體的那一檔：TAIFEX.TX.202607、TWSE.STK.2330；
+    連續合約（HOT）要先查出當天是哪個月份。
+    """
 
-    def __init__(self, catalog: ProductCatalog, calendar: TradingCalendar) -> None:
-        self._catalog = catalog
+    def __init__(self, spec: ProductSpec, calendar: TradingCalendar) -> None:
+        if calendar.name != spec.calendar_name:
+            raise ValueError(
+                f"{spec.key} 用的是 {spec.calendar_name} 日曆，傳進來的是 {calendar.name}"
+            )
+        self._spec = spec
         self._calendar = calendar
+        self._contracts = ContractRules(spec, calendar) if spec.expiry_rule else None
 
-    def sections_on(self, symbol: str, day: date) -> list[DatedSection]:
+    def sections_on(self, symbol: Symbol, day: date) -> list[DatedSection]:
         """交易日 `day` 的每一節，照時間排。不是交易日、合約已經到期都報錯。"""
         if not self._calendar.is_trading_day(day):
             raise ValueError(f"{day} 不是交易日，{symbol} 沒有開盤")
@@ -37,11 +45,10 @@ class ContractSessions:
         if expiry is not None and day > expiry:
             raise ValueError(f"{symbol} 在 {expiry} 到期，{day} 已經沒有交易")
 
-        spec = self._spec(symbol)
-        session = self._catalog.session_of(spec)
+        session = self._spec.session
         changes = {}  # 節的名字 -> 最後交易日換掉的時間
         if day == expiry:
-            changes = self._catalog.expiry_of(spec).last_trading_day_sections
+            changes = self._spec.expiry_rule.last_trading_day_sections
 
         dated = []
         for s in session.sections:
@@ -66,24 +73,15 @@ class ContractSessions:
             )
         return dated
 
-    def expiry_date(self, symbol: str) -> date | None:
+    def expiry_date(self, symbol: Symbol) -> date | None:
         """最後交易日；不會到期的（股票）是 None。"""
-        spec = self._spec(symbol)
-        if spec.expiry is None:
+        if symbol.product_key != self._spec.key:
+            raise ValueError(f"{symbol} 不是 {self._spec.key} 的")
+        if self._contracts is None:
             return None
-        rules = ContractRules(self._catalog, spec, self._calendar)
-        return rules.expiry_date(Symbol.parse(symbol).future_month)
+        return self._contracts.expiry_date(symbol.future_month)
 
-    def expiry_close(self, symbol: str) -> datetime | None:
+    def expiry_close(self, symbol: Symbol) -> datetime | None:
         """最後交易日的收盤；不會到期的是 None。"""
         day = self.expiry_date(symbol)
         return None if day is None else self.sections_on(symbol, day)[-1].closes_at
-
-    def _spec(self, symbol: str) -> Product:
-        s = Symbol.parse(symbol)
-        spec = self._catalog.get(s.exchange, s.product)
-        if spec.calendar != self._calendar.market:
-            raise ValueError(
-                f"{symbol} 用的是 {spec.calendar} 日曆，傳進來的是 {self._calendar.market}"
-            )
-        return spec

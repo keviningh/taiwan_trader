@@ -35,14 +35,14 @@ class TaiwanServer:
         self.taifex = taifex
 
     def parse_inst_id(self, inst_id: str) -> tuple:
-        """代號 -> (exchg, code, month)；只有指定月份的期貨才有 month。"""
+        """代號 -> (exchange, code, month)；只有指定月份的期貨才有 month。"""
         items = inst_id.split(".")
-        exchg = items[0].upper()
-        if exchg in ("TWSE", "TPEX"):
-            return exchg, items[1], None
-        elif exchg == "TAIFEX":
+        exchange = items[0].upper()
+        if exchange in ("TWSE", "TPEX"):
+            return exchange, items[1], None
+        elif exchange == "TAIFEX":
             month = items[2].strip() if len(items) > 2 and items[2].strip() else None
-            return exchg, items[1].upper(), month
+            return exchange, items[1].upper(), month
         else:
             raise Exception(
                 "Unsupported exchange in %s, only TWSE/TPEX/TAIFEX are supported"
@@ -105,13 +105,13 @@ class TaiwanServer:
 
     def fetch_stock_bars(self, inst_id: str, start_date: date, end_date: date) -> list:
         """上市或上櫃股票（"TWSE.2330"）的日線；兩邊的網址、日期格式、欄位單位都不同。"""
-        exchg, code, _month = self.parse_inst_id(inst_id)
+        exchange, code, _month = self.parse_inst_id(inst_id)
 
         bars = []
         months = self._month_starts(start_date, end_date)
         for i, m in enumerate(months):
             try:
-                if exchg == "TWSE":
+                if exchange == "TWSE":
                     resp = self.twse.fetch_stock_day(code, m)
                     rows = (
                         resp.get("data", [])
@@ -124,7 +124,7 @@ class TaiwanServer:
                     rows = tables[0].get("data", []) if tables else []
             except Exception as e:
                 logging.error(
-                    "Error occured fetching %s %s %s: %s" % (exchg, code, m, e)
+                    "Error occured fetching %s %s %s: %s" % (exchange, code, m, e)
                 )
                 return []
 
@@ -136,7 +136,7 @@ class TaiwanServer:
                 if bdate < start_date or bdate > end_date:
                     continue
 
-                if exchg == "TWSE":
+                if exchange == "TWSE":
                     volume = self._to_float(row[1])
                     turnover = self._to_float(row[2])
                 else:

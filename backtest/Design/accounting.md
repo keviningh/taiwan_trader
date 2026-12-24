@@ -33,13 +33,13 @@ equity   = cash + unrealized(現價)
 ## #16 手續費與交易稅分開記
 
 兩者性質不同：手續費是券商收的、可能按口也可能按金額；稅是政府收的、一定按金額、而且**買賣不對稱**。混成一個
-`fee` 就再也拆不開，所以從 `Tax` / `Commission` 一路到 `Lot` / `Trade` 全程分開記。
+`fee` 就再也拆不開，所以從 `TaxRates` / `Commission` 一路到 `Lot` / `Trade` 全程分開記。
 
 | 欄位 | 意義 |
 |---|---|
 | `multiplier` | 每點價值（TX = 200） |
-| `Tax.buy` / `Tax.sell` | 稅率，按成交金額 `price × multiplier × |qty|` |
-| `Tax.sell_daytrade` | 當沖賣出稅率；沒有當沖優惠的，讀檔時補成等於 `sell` |
+| `TaxRates.buy` / `TaxRates.sell` | 稅率，按成交金額 `price × multiplier × |qty|` |
+| `TaxRates.sell_daytrade` | 當沖賣出稅率；沒有當沖優惠的，讀檔時補成等於 `sell` |
 | `Commission.amount` | 手續費，**買賣同價** |
 | `Commission.by_volume` | `True` = 每口固定額；`False` = 按成交金額的比率 |
 

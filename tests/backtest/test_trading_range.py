@@ -9,7 +9,7 @@ from datetime import date, datetime, time
 
 import pytest
 
-from common.products import Tax
+from common.products import TaxRates
 from core.account import Account, Commission
 from core.engine import BacktestEngine, _section_minutes, _warmup_days
 from core.execution.risk_manager import RiskManager
@@ -58,7 +58,7 @@ class SpyHistory(FakeHistory):
 
 def engine_for(bars, strategy, first=None, last=None):
     history = SpyHistory(TX, bars)
-    engine = BacktestEngine(history, Account(0.0, multiplier=1.0, tax=Tax(buy=0.0, sell=0.0, sell_daytrade=0.0),
+    engine = BacktestEngine(history, Account(0.0, multiplier=1.0, tax=TaxRates(buy=0.0, sell=0.0, sell_daytrade=0.0),
                             commission=Commission(amount=0.0, by_volume=True)),
                             broker=SimBroker(SimExchange(TX)), risk=RiskManager())
     if first:
@@ -73,7 +73,7 @@ def run_range(first, last):
     account = Account(
         0.0,
         multiplier=1.0,
-        tax=Tax(buy=0.0, sell=0.0, sell_daytrade=0.0),
+        tax=TaxRates(buy=0.0, sell=0.0, sell_daytrade=0.0),
         commission=Commission(amount=0.0, by_volume=True),
     )
     fills = []

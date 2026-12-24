@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from common.products import Tax
+from common.products import TaxRates
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BROKERS_PATH = PROJECT_ROOT / "storage" / "reference" / "brokers.json"
@@ -83,7 +83,7 @@ class Trade(NamedTuple):
 
     @property
     def fee(self) -> float:
-        """總費用 = 手續費 + 交易稅。分開記：稅照商品（`Tax`），手續費照帳戶的券商（`Commission`）。"""
+        """總費用 = 手續費 + 交易稅。分開記：稅照商品（`TaxRates`），手續費照帳戶的券商（`Commission`）。"""
         return self.commission + self.tax
 
 
@@ -93,7 +93,7 @@ class Account:
         initial_capital: float,
         *,
         multiplier: float,
-        tax: Tax,
+        tax: TaxRates,
         commission: Commission,
     ) -> None:
         """`multiplier` 是契約乘數（TX = 200、股票 = 1）；稅率是商品的（法律規定），手續費是帳戶的（券商）。"""

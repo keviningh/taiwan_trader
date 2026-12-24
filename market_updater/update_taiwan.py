@@ -48,7 +48,7 @@ if __name__ == "__main__":
         tpex=TpexClient(request_interval=0.5),
         taifex=TaifexClient(request_interval=0.5),
     )
-    products = ProductCatalog.load(reference_path)  # 手寫的設定，程式不會改，一開始就讀
+    catalog = ProductCatalog.load(reference_path)  # 手寫的設定，程式不會改，一開始就讀
 
     # 參考資料：不依賴行情。更新完的結果直接交給下游，不用再讀檔
     calendars = Calendars.load(reference_path)
@@ -56,23 +56,23 @@ if __name__ == "__main__":
     calendar = calendars.get(CALENDAR)
     rollovers = Rollovers.load(reference_path)
     rollovers_changed = rollovers.update(
-        server, products, calendar, FUTURES, start=FUTURES_START
+        server, catalog, calendar, FUTURES, start=FUTURES_START
     )
     instruments = Instruments.load(reference_path)
     instruments.update_stocks(server, STOCKS)
     instruments.update_futures(
-        products, calendar, FUTURES, start=FUTURES_START, months=TICK_MONTHS
+        catalog, calendar, FUTURES, start=FUTURES_START, months=TICK_MONTHS
     )
 
     # 行情下載：股票日線的檔名要用名冊的商品
     StockMarket(server, storage, instruments, calendar, STOCKS).update_daily_bars()
-    FuturesMarket(server, storage, products, calendar, FUTURES).update_ticks(
+    FuturesMarket(server, storage, catalog, calendar, FUTURES).update_ticks(
         months=TICK_MONTHS
     )
 
     # 行情建構：每個合約的 1 分 K 從 tick 建；連續合約照換月排程把各合約接起來、復權，上游有變才重建
     contract_bars = ContractBars(storage)
-    contract_changed = contract_bars.update(products, calendar, FUTURES)
+    contract_changed = contract_bars.update(catalog, calendar, FUTURES)
     stitched = StitchedBars(storage, contract_bars, calendar, rollovers)
     ContinuousBars(storage).update(
         stitched,

@@ -112,6 +112,6 @@ def test_seven_day_calendar_trades_on_weekends():
 def test_load_picks_the_market(tmp_path):
     (tmp_path / "calendar.json").write_text(json.dumps({"TAIWAN": RAW}), encoding="utf-8")
     cal = TradingCalendar.load(tmp_path, "TAIWAN")
-    assert (cal.market, cal.confirmed_through) == ("TAIWAN", date(2026, 10, 9))
+    assert (cal.name, cal.confirmed_through) == ("TAIWAN", date(2026, 10, 9))
     with pytest.raises(KeyError, match="calendar.json 沒有 CRYPTO"):
         TradingCalendar.load(tmp_path, "CRYPTO")

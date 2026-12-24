@@ -1,5 +1,5 @@
 """
-交易日曆 storage/reference/calendar.json，一個市場一筆：
+交易日曆 storage/reference/calendar.json，一份日曆一筆，鍵是它的名字（例如 TAIWAN）：
 - weekdays：每週固定開市的星期，寫名稱（"monday" … "sunday"）；讀進來是 date.weekday()（週一 = 0）
 - start：日曆從哪天開始，更早的日子不知道有沒有開市
 - holidays：事先公布的休市日（證交所休市日表），只留落在 weekdays 的
@@ -51,7 +51,7 @@ def read_calendars(reference_path: Path) -> dict:
 
 
 def parse_calendar(raw: dict) -> dict:
-    """calendar.json 的一個市場 -> 日期都換成 date（還沒有的日期是 None）。"""
+    """calendar.json 的一份日曆 -> 日期都換成 date（還沒有的日期是 None）。"""
     return {
         "weekdays": [parse_weekday(name) for name in raw["weekdays"]],
         "start": _to_date(raw["start"]),
@@ -75,11 +75,11 @@ def dump_calendar(entry: dict) -> dict:
 
 
 class TradingCalendar:
-    """calendar.json 的一個市場，回答交易日的問題；進出都是 date。"""
+    """calendar.json 的一份日曆，回答交易日的問題；進出都是 date。"""
 
-    def __init__(self, market: str, entry: dict) -> None:
+    def __init__(self, name: str, entry: dict) -> None:
         """`entry` 是 parse_calendar 的結果；從檔案讀用 load。"""
-        self.market = market
+        self.name = name
         self.weekdays = frozenset(entry["weekdays"])
         self.start = entry["start"]
         self.scheduled_through = entry["scheduled_through"]
@@ -89,11 +89,11 @@ class TradingCalendar:
         self.closed_days = frozenset(entry["holidays"]) | frozenset(entry["closures"])
 
     @classmethod
-    def load(cls, reference_path: Path, market: str) -> "TradingCalendar":
+    def load(cls, reference_path: Path, name: str) -> "TradingCalendar":
         data = read_calendars(reference_path)
-        if market not in data:
-            raise KeyError(f"{CALENDAR_FILE} 沒有 {market}")
-        return cls(market, parse_calendar(data[market]))
+        if name not in data:
+            raise KeyError(f"{CALENDAR_FILE} 沒有 {name}")
+        return cls(name, parse_calendar(data[name]))
 
     def is_trading_day(self, d: date) -> bool:
         if not self.start <= d <= self.scheduled_through:

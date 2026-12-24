@@ -1,5 +1,5 @@
 {
-    "ticks": {
+    "tick_sizes": {
         "TW_STOCK": [
             {
                 "price_from": 0,
@@ -84,7 +84,7 @@
             ]
         }
     },
-    "expiries": {
+    "expiry_rules": {
         "TW_INDEX_MONTHLY": {
             "weekday": "wednesday",
             "nth_in_month": 3,
@@ -95,7 +95,7 @@
             }
         }
     },
-    "taxes": {
+    "tax_rates": {
         "TW_STOCK": {
             "buy": 0.0,
             "sell": 0.003,
@@ -121,17 +121,17 @@
                     "name": "台股上市股票",
                     "security_type": "stock",
                     "multiplier": 1,
-                    "tick": "TW_STOCK",
+                    "tick_sizes": "TW_STOCK",
                     "session": "TW_STOCK",
-                    "tax": "TW_STOCK"
+                    "tax_rates": "TW_STOCK"
                 },
                 "ETF": {
                     "name": "台股上市ETF",
                     "security_type": "etf",
                     "multiplier": 1,
-                    "tick": "TW_ETF",
+                    "tick_sizes": "TW_ETF",
                     "session": "TW_STOCK",
-                    "tax": "TW_ETF"
+                    "tax_rates": "TW_ETF"
                 }
             }
         },
@@ -145,17 +145,17 @@
                     "name": "台股上櫃股票",
                     "security_type": "stock",
                     "multiplier": 1,
-                    "tick": "TW_STOCK",
+                    "tick_sizes": "TW_STOCK",
                     "session": "TW_STOCK",
-                    "tax": "TW_STOCK"
+                    "tax_rates": "TW_STOCK"
                 },
                 "ETF": {
                     "name": "台股上櫃ETF",
                     "security_type": "etf",
                     "multiplier": 1,
-                    "tick": "TW_ETF",
+                    "tick_sizes": "TW_ETF",
                     "session": "TW_STOCK",
-                    "tax": "TW_ETF"
+                    "tax_rates": "TW_ETF"
                 }
             }
         },
@@ -169,30 +169,30 @@
                     "name": "臺股期貨",
                     "security_type": "future",
                     "multiplier": 200,
-                    "tick": "TW_FUTURES",
+                    "tick_sizes": "TW_FUTURES",
                     "session": "TW_FUTURES",
-                    "tax": "TW_FUTURES",
-                    "expiry": "TW_INDEX_MONTHLY",
+                    "tax_rates": "TW_FUTURES",
+                    "expiry_rule": "TW_INDEX_MONTHLY",
                     "initial_margin": 701000
                 },
                 "MTX": {
                     "name": "小型臺指期貨",
                     "security_type": "future",
                     "multiplier": 50,
-                    "tick": "TW_FUTURES",
+                    "tick_sizes": "TW_FUTURES",
                     "session": "TW_FUTURES",
-                    "tax": "TW_FUTURES",
-                    "expiry": "TW_INDEX_MONTHLY",
+                    "tax_rates": "TW_FUTURES",
+                    "expiry_rule": "TW_INDEX_MONTHLY",
                     "initial_margin": 175250
                 },
                 "TMF": {
                     "name": "微型臺指期貨",
                     "security_type": "future",
                     "multiplier": 10,
-                    "tick": "TW_FUTURES",
+                    "tick_sizes": "TW_FUTURES",
                     "session": "TW_FUTURES",
-                    "tax": "TW_FUTURES",
-                    "expiry": "TW_INDEX_MONTHLY",
+                    "tax_rates": "TW_FUTURES",
+                    "expiry_rule": "TW_INDEX_MONTHLY",
                     "initial_margin": 35050
                 }
             }

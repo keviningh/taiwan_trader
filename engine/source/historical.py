@@ -132,23 +132,21 @@ class HistoricalSource:
     def _expiry_of(self, symbol: str) -> date | None:
         s = Symbol.parse(symbol)
         spec = self._catalog.get(s.exchange, s.product)
-        if spec.expiry is None:
+        if spec.expiry_rule is None:
             return None
-        rules = ContractRules(self._catalog, spec, self._calendar)
+        rules = ContractRules(spec, self._calendar)
         return rules.expiry_date(s.future_month)
 
     def _statuses(
         self, symbol: str, day: date, expiry: date | None
     ) -> tuple[list[_Entry], list[tuple[datetime, datetime]]]:
         """這個合約這一天的交易狀態，與各節的（開盤, 收盤）。"""
-        exchg, product, _ = symbol.split(".")
-        spec = self._catalog.get(exchg, product)
+        exchange, product, _ = symbol.split(".")
+        spec = self._catalog.get(exchange, product)
         changes = {}
         if day == expiry:
-            changes = self._catalog.expiry_of(spec).last_trading_day_sections
-        spans = _section_spans(
-            self._catalog.session_of(spec), day, self._calendar, changes
-        )
+            changes = spec.expiry_rule.last_trading_day_sections
+        spans = _section_spans(spec.session, day, self._calendar, changes)
 
         first_open = spans[0][1]
         entries = [

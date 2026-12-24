@@ -1,13 +1,13 @@
 """
 商品設定 storage/reference/products.json（手寫）：交易所 -> 商品，商品沒寫的欄位沿用交易所（例如 calendar、timezone）。
-`ticks`（跳動級距）、`sessions`（交易時段）、`taxes`（交易稅）、`expiries`（期貨怎麼到期）是有名字的表，
+`tick_sizes`（跳動級距）、`sessions`（交易時段）、`tax_rates`（交易稅率）、`expiry_rules`（期貨怎麼到期）是有名字的表，
 商品用名字引用。欄位只寫在有意義的商品上，不放空值；每種商品必填哪些看 _REQUIRED。
 
 交易時段的 `sections` 照交易日裡的順序排：時間一路往後、不重疊也不相連，最多跨午夜一次，最後一節不能跨午夜；
 跨過午夜的那一節（或跨午夜之前的）屬於前一天開盤。
 
-ProductCatalog 讀檔時就把每張表解析成有型別的物件、全部檢查完；Product 是檔案裡那一筆商品（引用的表是名字），
-要那個商品的時段、稅、跳動、到期規則，用 session_of / tax_of / ticks_of / expiry_of 問 catalog。每張表怎麼解析、檢查，在各自的型別裡。
+ProductCatalog 讀檔時就把每張表解析成有型別的物件、全部檢查完，並接到 ProductSpec 上：拿到之後直接用 spec.session、
+spec.tick_sizes，不用再查表。每張表怎麼解析、檢查，在各自的型別裡。
 """
 
 import bisect
@@ -30,45 +30,21 @@ _REQUIRED_ALL = (
     "name",
     "security_type",
     "multiplier",
-    "tick",
+    "tick_sizes",
     "session",
-    "tax",
+    "tax_rates",
 )
 _REQUIRED = {
     "stock": (),
     "etf": (),
-    "future": ("expiry", "initial_margin"),
+    "future": ("expiry_rule", "initial_margin"),
 }
-
-_DAY_MINUTES = 24 * 60
-
-
-class Product(NamedTuple):
-    exchg: str
-    product: str
-    name: str
-    security_type: str  # stock / etf / future
-    timezone: str
-    currency: str
-    calendar: str  # calendar.json 的市場，例如 TAIWAN
-    multiplier: float
-    # 以下是有名字的表的名字（跟檔案一樣），內容用 ProductCatalog.ticks_of / session_of / tax_of / expiry_of 拿
-    tick: str  # `ticks` 的表名；固定跳動（期貨）也是一張只有一級的表
-    session: str  # `sessions` 的表名
-    tax: str  # `taxes` 的表名
-    expiry: str | None = None  # `expiries` 的表名，期貨才有
-    initial_margin: float | None = None  # 每口原始保證金（元），期貨才有
-
-    @property
-    def key(self) -> str:
-        """例如 TAIFEX.TX，rollovers.json / brokers.json / storage 共用的鍵。"""
-        return f"{self.exchg}.{self.product}"
 
 
 class Section(NamedTuple):
     """一段連續交易，收盤那一刻算在這一段。跨夜的那段 close < open（15:00 -> 隔天 05:00）。"""
 
-    name: str  # 例如 day、night；`expiries` 用它指定是哪一節
+    name: str  # 例如 day、night；`expiry_rules` 用它指定是哪一節
     open: time
     close: time
     opening_auction: tuple[time, time] | None = None
@@ -125,23 +101,24 @@ class Session(NamedTuple):
         def minutes(t: time) -> int:
             return t.hour * 60 + t.minute
 
+        minutes_per_day = 24 * 60
         day = 0  # 走到這裡跨過幾次午夜
         start = end = None  # 時間軸上的分鐘數
         for s in sections:
-            opens = minutes(s.open) + day * _DAY_MINUTES
+            opens = minutes(s.open) + day * minutes_per_day
             if end is not None:
                 if opens == end:
                     raise ValueError(f"{name} 的 {s.name} 跟上一節相連：中間要有空檔")
                 if opens < end:  # 兩節中間跨過午夜
                     day += 1
-                    opens += _DAY_MINUTES
-            closes = minutes(s.close) + day * _DAY_MINUTES
+                    opens += minutes_per_day
+            closes = minutes(s.close) + day * minutes_per_day
             if closes < opens:  # 這一節跨過午夜
                 day += 1
-                closes += _DAY_MINUTES
+                closes += minutes_per_day
             start = opens if start is None else start
             end = closes
-        if day > 1 or end - start > _DAY_MINUTES:
+        if day > 1 or end - start > minutes_per_day:
             raise ValueError(
                 f"{name} 的節重疊或超過一天：sections 要照交易日裡的順序排"
             )
@@ -163,13 +140,13 @@ class Session(NamedTuple):
         return sections[0].open if crosses else time(0)
 
 
-class Expiry(NamedTuple):
+class ExpiryRule(NamedTuple):
     """
     期貨怎麼到期：每個月第 `nth_in_month` 個 `weekday`（遇到非交易日順延到下一個交易日，見 common.contracts）。
     最後交易日那天，`last_trading_day_sections` 裡的節換掉指定的時間（台指期的日盤 13:30 收）。
     """
 
-    name: str  # `expiries` 的表名
+    name: str  # `expiry_rules` 的表名
     weekday: int  # date.weekday()：週一 = 0
     nth_in_month: int  # 這個月裡的第幾個（第 3 個星期三不一定在第 3 週）
     last_trading_day_sections: dict[
@@ -177,7 +154,7 @@ class Expiry(NamedTuple):
     ]  # 節的名字 -> {"open" / "close": 時間}
 
     @classmethod
-    def parse(cls, name: str, raw: dict) -> "Expiry":
+    def parse(cls, name: str, raw: dict) -> "ExpiryRule":
         overrides = {}
         for section, fields in raw.get("last_trading_day_sections", {}).items():
             unknown = set(fields) - {"open", "close"}
@@ -194,7 +171,7 @@ class Expiry(NamedTuple):
         )
 
 
-class Tax(NamedTuple):
+class TaxRates(NamedTuple):
     """稅率，一律是成交金額（價格 × 乘數 × 口數）的比率。"""
 
     buy: float
@@ -202,7 +179,7 @@ class Tax(NamedTuple):
     sell_daytrade: float  # 沒有當沖減稅的就等於 sell
 
     @classmethod
-    def parse(cls, raw: dict) -> "Tax":
+    def parse(cls, raw: dict) -> "TaxRates":
         return cls(
             buy=raw["buy"],
             sell=raw["sell"],
@@ -219,7 +196,7 @@ class TickLevel(NamedTuple):
 _ON_GRID = 1e-8
 
 
-class TickTable:
+class TickSizes:
     """
     跳動級距：價格由低到高的 TickLevel，每一級從自己的 price_from 開始算格子。固定跳動（期貨）是只有一級的表。
     台股每一級的起點都在兩邊的網格上（1000 是 1 和 5 的倍數），所以對齊後一定是合法價位。
@@ -232,7 +209,7 @@ class TickTable:
         self._starts = [lv.price_from for lv in levels]
 
     @classmethod
-    def parse(cls, raw: list[dict]) -> "TickTable":
+    def parse(cls, raw: list[dict]) -> "TickSizes":
         return cls(tuple(TickLevel(lv["price_from"], lv["tick"]) for lv in raw))
 
     def level_at(self, price: float) -> TickLevel:
@@ -281,94 +258,105 @@ class TickTable:
         return float(round(price, max(0, -Decimal(str(tick)).as_tuple().exponent)))
 
 
+class ProductSpec(NamedTuple):
+    """一個商品的規則，例如台指期（TAIFEX.TX）。是哪個月份、哪一檔股票不在這裡，見 common/symbol.py。"""
+
+    exchange: str
+    product: str
+    name: str
+    security_type: str  # stock / etf / future
+    timezone: str
+    currency: str
+    # 用 calendar.json 的哪一份，例如 TAIWAN；日曆會更新，所以只存名字，用的人自己讀
+    calendar_name: str
+    multiplier: float
+    tick_sizes: TickSizes
+    session: Session
+    tax_rates: TaxRates
+    expiry_rule: ExpiryRule | None = None  # 期貨才有
+    initial_margin: float | None = None  # 每口原始保證金（元），期貨才有
+
+    @property
+    def key(self) -> str:
+        """例如 TAIFEX.TX，rollovers.json / brokers.json / storage 共用的鍵。"""
+        return f"{self.exchange}.{self.product}"
+
+
 class ProductCatalog:
-    """
-    products.json 讀一次：商品表（"TWSE.STK" -> Product，交易所的欄位已套上）與有名字的表
-    （ticks、sessions、taxes、expiries），讀的時候全部解析、檢查完。
-    """
+    """products.json 讀一次："TWSE.STK" -> ProductSpec，交易所的欄位已套上、引用的表已接好，全部檢查完。"""
 
     def __init__(self, data: dict) -> None:
-        self._tick_tables = {
-            name: TickTable.parse(levels) for name, levels in data["ticks"].items()
+        self._tick_sizes = {
+            name: TickSizes.parse(raw) for name, raw in data["tick_sizes"].items()
         }
         self._sessions = {
             name: Session.parse(name, raw) for name, raw in data["sessions"].items()
         }
-        self._taxes = {name: Tax.parse(raw) for name, raw in data["taxes"].items()}
-        self._expiries = {
-            name: Expiry.parse(name, raw)
-            for name, raw in data.get("expiries", {}).items()
+        self._tax_rates = {
+            name: TaxRates.parse(raw) for name, raw in data["tax_rates"].items()
         }
-        self._products: dict[str, Product] = {}
-        for exchg, exchange in data["exchanges"].items():
-            inherited = {
-                k: v for k, v in exchange.items() if k not in ("name", "products")
-            }
-            for product, own in exchange["products"].items():
-                spec = self._build_product(exchg, product, {**inherited, **own})
-                self._products[spec.key] = spec
+        self._expiry_rules = {
+            name: ExpiryRule.parse(name, raw)
+            for name, raw in data.get("expiry_rules", {}).items()
+        }
+        self._specs: dict[str, ProductSpec] = {}
+        for exchange, raw in data["exchanges"].items():
+            inherited = {k: v for k, v in raw.items() if k not in ("name", "products")}
+            for product, own in raw["products"].items():
+                spec = self._build_spec(exchange, product, {**inherited, **own})
+                self._specs[spec.key] = spec
 
     @classmethod
     def load(cls, reference_path: Path) -> "ProductCatalog":
         path = reference_path / PRODUCTS_FILE
         return cls(json.loads(path.read_text(encoding="utf-8")))
 
-    def get(self, exchg: str, product: str) -> Product:
-        key = f"{exchg}.{product}"
-        if key not in self._products:
+    def get(self, exchange: str, product: str) -> ProductSpec:
+        key = f"{exchange}.{product}"
+        if key not in self._specs:
             raise KeyError(f"{PRODUCTS_FILE} 沒有 {key}")
-        return self._products[key]
+        return self._specs[key]
 
-    def all(self) -> list[Product]:
+    def all(self) -> list[ProductSpec]:
         """全部商品，照檔案裡的順序。"""
-        return list(self._products.values())
+        return list(self._specs.values())
 
-    def session_of(self, product: Product) -> Session:
-        return self._sessions[product.session]
+    # ---- 建構時的檢查與組裝 ----
 
-    def tax_of(self, product: Product) -> Tax:
-        return self._taxes[product.tax]
-
-    def ticks_of(self, product: Product) -> TickTable:
-        return self._tick_tables[product.tick]
-
-    def expiry_of(self, product: Product) -> Expiry:
-        if product.expiry is None:
-            raise ValueError(f"{product.key} 沒有到期規則（不是期貨）")
-        return self._expiries[product.expiry]
-
-    # ---- 建構時的解析與檢查 ----
-
-    def _build_product(self, exchg: str, product: str, raw: dict) -> Product:
-        key = f"{exchg}.{product}"
+    def _build_spec(self, exchange: str, product: str, raw: dict) -> ProductSpec:
+        key = f"{exchange}.{product}"
         self._check_required(key, raw)
-        if not isinstance(raw["tick"], str):
+        if not isinstance(raw["tick_sizes"], str):
             raise ValueError(
-                f"{PRODUCTS_FILE}：{key} 的 tick 要寫 ticks 的表名，"
-                f"固定跳動也是一張只有一級的表（不是 {raw['tick']!r}）"
+                f"{PRODUCTS_FILE}：{key} 的 tick_sizes 要寫表名，"
+                f"固定跳動也是一張只有一級的表（不是 {raw['tick_sizes']!r}）"
             )
-        for table, names, name in (
-            ("ticks", self._tick_tables, raw["tick"]),
-            ("sessions", self._sessions, raw["session"]),
-            ("taxes", self._taxes, raw["tax"]),
-        ):
-            if name not in names:
-                raise KeyError(f"{PRODUCTS_FILE} 的 {table} 沒有 {name}（{key}）")
-        if "expiry" in raw:
-            self._check_expiry(key, raw["expiry"], self._sessions[raw["session"]])
-        return Product(
-            exchg=exchg,
+
+        def look_up(table_name: str, table: dict, name: str):
+            if name not in table:
+                raise KeyError(f"{PRODUCTS_FILE} 的 {table_name} 沒有 {name}（{key}）")
+            return table[name]
+
+        session = look_up("sessions", self._sessions, raw["session"])
+        expiry_rule = None
+        if "expiry_rule" in raw:
+            expiry_rule = look_up(
+                "expiry_rules", self._expiry_rules, raw["expiry_rule"]
+            )
+            self._check_expiry_rule(key, expiry_rule, session)
+        return ProductSpec(
+            exchange=exchange,
             product=product,
             name=raw["name"],
             security_type=raw["security_type"],
             timezone=raw["timezone"],
             currency=raw["currency"],
-            calendar=raw["calendar"],
+            calendar_name=raw["calendar"],
             multiplier=raw["multiplier"],
-            tick=raw["tick"],
-            session=raw["session"],
-            tax=raw["tax"],
-            expiry=raw.get("expiry"),
+            tick_sizes=look_up("tick_sizes", self._tick_sizes, raw["tick_sizes"]),
+            session=session,
+            tax_rates=look_up("tax_rates", self._tax_rates, raw["tax_rates"]),
+            expiry_rule=expiry_rule,
             initial_margin=raw.get("initial_margin"),
         )
 
@@ -381,13 +369,12 @@ class ProductCatalog:
         if missing:
             raise ValueError(f"{PRODUCTS_FILE}：{key} 少了 {', '.join(missing)}")
 
-    def _check_expiry(self, key: str, name: str, session: Session) -> None:
-        """到期規則要存在，最後交易日換掉的節要在這個商品的交易時段裡。"""
-        if name not in self._expiries:
-            raise KeyError(f"{PRODUCTS_FILE} 的 expiries 沒有 {name}（{key}）")
+    @staticmethod
+    def _check_expiry_rule(key: str, rule: ExpiryRule, session: Session) -> None:
+        """最後交易日換掉的節要在這個商品的交易時段裡。"""
         sections = {s.name for s in session.sections}
-        for section in self._expiries[name].last_trading_day_sections:
+        for section in rule.last_trading_day_sections:
             if section not in sections:
                 raise ValueError(
-                    f"{key}：{name} 的 {section} 不在交易時段 {session.name} 裡"
+                    f"{key}：{rule.name} 的 {section} 不在交易時段 {session.name} 裡"
                 )

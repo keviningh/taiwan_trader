@@ -26,8 +26,8 @@ storage/     行情資料的讀寫：records.py（Bar / Tick）、store.py（Sto
 在 `storage/reference/`，進 git（`storage/reference/` 整個資料夾都進 git，見 `.gitignore`）。
 費用分兩份：稅是商品的屬性（法律規定，每個人一樣），放 `products.json`；手續費是跟券商的條件，放 `brokers.json`。
 
-- `ticks`（跳動級距）、`sessions`（交易時段）、`taxes`（交易稅）、`expiries`（期貨怎麼到期）是有名字的表，`exchanges -> products` 的商品用名字引用；
-  每個商品的 `tick` 都是表名，固定跳動（期貨的 `TW_FUTURES`）也是一張只有一級的表
+- `tick_sizes`（跳動級距）、`sessions`（交易時段）、`tax_rates`（交易稅率）、`expiry_rules`（期貨怎麼到期）是有名字的表，`exchanges -> products` 的商品用名字引用；
+  每個商品的 `tick_sizes` 都是表名，固定跳動（期貨的 `TW_FUTURES`）也是一張只有一級的表
 - 跳動級距：一串 `{price_from, tick}`，價格由低到高；`price_from` 含這個價格本身（10 元整用 0.05，同證交所的「10 元至未滿 50 元」）
 - 交易稅：`buy` / `sell` / `sell_daytrade` 都是成交金額（價格 × 乘數 × 口數）的比率，不課填 0；
   `sell_daytrade` 只寫在有當沖減稅的表，沒寫就等於 `sell`。`TW_FUTURES` 現在只有股價類期貨（十萬分之二）；
