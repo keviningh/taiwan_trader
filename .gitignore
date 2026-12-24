@@ -1,5 +1,5 @@
 # 行情資料不進 git：tick 在另一個 repo（taiwan_trader_ticks，見 README），csv 從 tick 重建，his/ 是 WT 的快取。
-# storage/reference/ 進 git：手寫的 products / brokers，與 market_updater 寫的參考資料（小，要看得出每次改了什麼）
+# storage/reference/ 進 git：手寫的 products / fee_plans，與 market_updater 寫的參考資料（小，要看得出每次改了什麼）
 storage/csv/
 storage/bin/
 storage/his/

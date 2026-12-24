@@ -12,7 +12,7 @@ from datetime import timedelta
 from functools import partial
 from typing import Any
 
-from engine.clock import Clock
+from engine.runtime.clock import Clock
 
 Handler = Callable[[Any], None]
 

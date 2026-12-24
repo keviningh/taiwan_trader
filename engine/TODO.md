@@ -3,8 +3,8 @@
 ## 地基
 
 - [x] clock：事件佇列、時鐘、計時器
-- [ ] messages、匯流排：改成一個 Gateway
-- [ ] Instrument、fees
+- [x] messages、匯流排：改成一個 Gateway
+- [x] Instrument、fees
 - [ ] 歷史資料源：只收具體的合約
 
 ## 元件

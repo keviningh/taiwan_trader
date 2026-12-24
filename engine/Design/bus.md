@@ -1,6 +1,6 @@
 # 匯流排
 
-程式在 `engine/transport.py`。總覽見 [README.md](README.md)。
+程式在 `engine/runtime/transport.py`。總覽見 [README.md](README.md)。
 
 ## 兩組動作
 

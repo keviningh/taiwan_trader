@@ -1,7 +1,7 @@
 """
 商品設定 storage/reference/products.json（手寫）：交易所 -> 商品，商品沒寫的欄位沿用交易所（例如 calendar、timezone）。
-`tick_sizes`（跳動級距）、`sessions`（交易時段）、`tax_rates`（交易稅率）、`expiry_rules`（期貨怎麼到期）是有名字的表，
-商品用名字引用。欄位只寫在有意義的商品上，不放空值；每種商品必填哪些看 _REQUIRED。
+`tick_sizes`（跳動級距）、`sessions`（交易時段）、`tax_rates`（交易稅率）、`expiry_rules`（期貨怎麼到期）、
+`max_order_qty`（一張單的數量上限）是有名字的表，商品用名字引用。欄位只寫在有意義的商品上，不放空值；每種商品必填哪些看 _REQUIRED。
 
 交易時段的 `sections` 照交易日裡的順序排：時間一路往後、不重疊也不相連，最多跨午夜一次，最後一節不能跨午夜；
 跨過午夜的那一節（或跨午夜之前的）屬於前一天開盤。
@@ -179,6 +179,20 @@ class TaxRates(NamedTuple):
         )
 
 
+class MaxOrderQty(NamedTuple):
+    """交易所規定一張單最多多少（期貨是口、股票是股），超過就拒單。"""
+
+    market: int
+    limit: int
+
+    @classmethod
+    def parse(cls, raw: dict) -> "MaxOrderQty":
+        qty = cls(market=raw["market"], limit=raw["limit"])
+        if min(qty) <= 0:
+            raise ValueError(f"一張單的數量上限要是正數：{raw}")
+        return qty
+
+
 class TickLevel(NamedTuple):
     price_from: float  # 含這個價格本身
     tick: float
@@ -267,10 +281,11 @@ class ProductSpec(NamedTuple):
     tax_rates: TaxRates
     expiry_rule: ExpiryRule | None = None  # 期貨才有
     initial_margin: float | None = None  # 每口原始保證金（元），期貨才有
+    max_order_qty: dict[str, MaxOrderQty] | None = None  # 節的名字 -> 上限；None 是不限
 
     @property
     def key(self) -> str:
-        """例如 TAIFEX.TX，rollovers.json / brokers.json / storage 共用的鍵。"""
+        """例如 TAIFEX.TX，rollovers.json / fee_plans.json / storage 共用的鍵。"""
         return f"{self.exchange}.{self.product}"
 
 
@@ -290,6 +305,10 @@ class ProductCatalog:
         self._expiry_rules = {
             name: ExpiryRule.parse(name, raw)
             for name, raw in data.get("expiry_rules", {}).items()
+        }
+        self._max_order_qty = {
+            name: {section: MaxOrderQty.parse(r) for section, r in raw.items()}
+            for name, raw in data.get("max_order_qty", {}).items()
         }
         self._specs: dict[str, ProductSpec] = {}
         for exchange, raw in data["exchanges"].items():
@@ -336,6 +355,16 @@ class ProductCatalog:
                 "expiry_rules", self._expiry_rules, raw["expiry_rule"]
             )
             self._check_expiry_rule(key, expiry_rule, session)
+        max_order_qty = None
+        if "max_order_qty" in raw:
+            max_order_qty = look_up(
+                "max_order_qty", self._max_order_qty, raw["max_order_qty"]
+            )
+            # 每一節都要寫：少寫一節會變成那一節不限，不會報錯
+            if set(max_order_qty) != {s.name for s in session.sections}:
+                raise ValueError(
+                    f"{key}：max_order_qty 的節 {sorted(max_order_qty)} 跟交易時段 {session.name} 不同"
+                )
         return ProductSpec(
             exchange=exchange,
             product=product,
@@ -350,6 +379,7 @@ class ProductCatalog:
             tax_rates=look_up("tax_rates", self._tax_rates, raw["tax_rates"]),
             expiry_rule=expiry_rule,
             initial_margin=raw.get("initial_margin"),
+            max_order_qty=max_order_qty,
         )
 
     @staticmethod

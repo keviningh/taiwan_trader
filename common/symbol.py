@@ -30,7 +30,7 @@ class Symbol(NamedTuple):
 
     @property
     def product_key(self) -> str:
-        """例如 TAIFEX.TX：products.json、rollovers.json、brokers.json 都用它查。"""
+        """例如 TAIFEX.TX：products.json、rollovers.json、fee_plans.json 都用它查。"""
         return f"{self.exchange}.{self.product}"
 
     @property

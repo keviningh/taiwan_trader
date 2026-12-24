@@ -5,7 +5,7 @@
 基本檔：`products.json` -> 品種、交易時段；`instruments.json` -> 合約；`calendar.json` -> 假日。
 產生的檔都放在 `backtest_wt/common/`（不進 git、不要手改），configbt.yaml 讀那裡。
 
-費用：`products.json` 的稅 + `brokers.json` 的手續費（完整的費用模型）-> `common/fees.json`。
+費用：`products.json` 的稅 + `fee_plans.json` 的手續費（完整的費用模型）-> `common/fees.json`。
 WT 每個方向只有一個數字（open/close/closetoday）加一個 byvolume 開關，塞不下「固定手續費 + 比例稅」兩種型態，
 所以期貨必須捨棄其中一項 —— **我們保留稅、捨棄手續費**（理由見 `to_wt_fees` 的 docstring）。
 """
@@ -72,13 +72,13 @@ def to_wt_fees(source: dict) -> dict:
     return out
 
 
-def combine_fees(catalog: ProductCatalog, brokers: dict, broker: str) -> dict:
+def combine_fees(catalog: ProductCatalog, fee_plans: dict, fee_plan: str) -> dict:
     """
-    稅（products.json 的 `tax_rates` 表）+ 某一家券商的手續費（brokers.json）
+    稅（products.json 的 `tax_rates` 表）+ 某個收費方案的手續費（fee_plans.json）
     -> `to_wt_fees` 吃的 {"交易所.商品": {commission, commission_by_volume, tax_*}}。
     """
     out = {}
-    for key, fee in brokers[broker].items():
+    for key, fee in fee_plans[fee_plan].items():
         exchange, product = key.split(".")
         tax = catalog.get(exchange, product).tax_rates
         out[key] = {
@@ -91,12 +91,12 @@ def combine_fees(catalog: ProductCatalog, brokers: dict, broker: str) -> dict:
     return out
 
 
-def write_wt_fees(reference_dir: Path, broker: str, dest_path: Path) -> Path:
+def write_wt_fees(reference_dir: Path, fee_plan: str, dest_path: Path) -> Path:
     """讀正本、折算、寫出給 WT 的設定檔。回傳實際寫出的路徑。"""
     source = combine_fees(
         ProductCatalog.load(reference_dir),
-        json.loads((reference_dir / "brokers.json").read_text(encoding="utf-8")),
-        broker,
+        json.loads((reference_dir / "fee_plans.json").read_text(encoding="utf-8")),
+        fee_plan,
     )
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     dest_path.write_text(

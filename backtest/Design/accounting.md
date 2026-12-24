@@ -23,7 +23,7 @@ equity   = cash + unrealized(現價)
 ## #9 契約規格不寫死
 
 乘數（`Instrument.spec.multiplier`）、跳動（`Instrument.ticks`）、稅（`Instrument.tax`）都來自 `products.json`（TX：乘數 200、
-跳動 1、稅率 0.00002 雙邊）；手續費是 `Account` 的 `Commission`，由 `brokers.json` 照券商讀（`TW_RETAIL`：TX 40 元/口）。
+跳動 1、稅率 0.00002 雙邊）；手續費是 `Account` 的 `Commission`，由 `fee_plans.json` 照收費方案讀（`TW_RETAIL`：TX 40 元/口）。
 `Account(initial_capital, multiplier=, tax=, commission=)` 三個都由呼叫端明確給。寫死會跟
 來源不同步而且不會報錯。兩份是費用的唯一真相，WT 吃的格式由 `backtest_wt/wt_config.py` 產生（[reconciliation.md](reconciliation.md)）。
 

@@ -1,6 +1,6 @@
 # clock：事件佇列、時鐘、計時器
 
-程式在 `engine/clock.py`。總覽見 [README.md](README.md)。
+程式在 `engine/runtime/clock.py`。總覽見 [README.md](README.md)。
 
 ## 介面
 

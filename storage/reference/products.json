@@ -110,6 +110,24 @@
             "sell": 0.00002
         }
     },
+    "max_order_qty": {
+        "TW_STOCK": {
+            "day": {
+                "market": 499000,
+                "limit": 499000
+            }
+        },
+        "TW_FUTURES": {
+            "night": {
+                "market": 5,
+                "limit": 100
+            },
+            "day": {
+                "market": 10,
+                "limit": 100
+            }
+        }
+    },
     "exchanges": {
         "TWSE": {
             "name": "臺灣證券交易所",
@@ -123,7 +141,8 @@
                     "multiplier": 1,
                     "tick_sizes": "TW_STOCK",
                     "session": "TW_STOCK",
-                    "tax_rates": "TW_STOCK"
+                    "tax_rates": "TW_STOCK",
+                    "max_order_qty": "TW_STOCK"
                 },
                 "ETF": {
                     "name": "台股上市ETF",
@@ -131,7 +150,8 @@
                     "multiplier": 1,
                     "tick_sizes": "TW_ETF",
                     "session": "TW_STOCK",
-                    "tax_rates": "TW_ETF"
+                    "tax_rates": "TW_ETF",
+                    "max_order_qty": "TW_STOCK"
                 }
             }
         },
@@ -147,7 +167,8 @@
                     "multiplier": 1,
                     "tick_sizes": "TW_STOCK",
                     "session": "TW_STOCK",
-                    "tax_rates": "TW_STOCK"
+                    "tax_rates": "TW_STOCK",
+                    "max_order_qty": "TW_STOCK"
                 },
                 "ETF": {
                     "name": "台股上櫃ETF",
@@ -155,7 +176,8 @@
                     "multiplier": 1,
                     "tick_sizes": "TW_ETF",
                     "session": "TW_STOCK",
-                    "tax_rates": "TW_ETF"
+                    "tax_rates": "TW_ETF",
+                    "max_order_qty": "TW_STOCK"
                 }
             }
         },
@@ -173,7 +195,8 @@
                     "session": "TW_FUTURES",
                     "tax_rates": "TW_FUTURES",
                     "expiry_rule": "TW_INDEX_MONTHLY",
-                    "initial_margin": 701000
+                    "initial_margin": 701000,
+                    "max_order_qty": "TW_FUTURES"
                 },
                 "MTX": {
                     "name": "小型臺指期貨",
@@ -183,7 +206,8 @@
                     "session": "TW_FUTURES",
                     "tax_rates": "TW_FUTURES",
                     "expiry_rule": "TW_INDEX_MONTHLY",
-                    "initial_margin": 175250
+                    "initial_margin": 175250,
+                    "max_order_qty": "TW_FUTURES"
                 },
                 "TMF": {
                     "name": "微型臺指期貨",
@@ -193,7 +217,8 @@
                     "session": "TW_FUTURES",
                     "tax_rates": "TW_FUTURES",
                     "expiry_rule": "TW_INDEX_MONTHLY",
-                    "initial_margin": 35050
+                    "initial_margin": 35050,
+                    "max_order_qty": "TW_FUTURES"
                 }
             }
         }

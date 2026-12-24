@@ -46,7 +46,7 @@ WT 是參照基準，**刻意的分歧會消耗對帳能力** —— 每多一�
 ## #16 費用怎麼餵給 WT
 
 ```
-products.json（稅）+ brokers.json（手續費）  ──wt_config.combine_fees() + to_wt_fees()──>  backtest_wt/common/fees.json
+products.json（稅）+ fee_plans.json（手續費）  ──wt_config.combine_fees() + to_wt_fees()──>  backtest_wt/common/fees.json
             （完整模型）                              （bt_*.py 啟動時跑）               （configbt.yaml 讀這個）
 ```
 
@@ -67,12 +67,12 @@ products.json（稅）+ brokers.json（手續費）  ──wt_config.combine_fee
    當沖稅率、FIFO 攤分，失敗模式多得多，值得讓 WT 背書。
 2. 稅是法律定的（客觀），手續費隨券商而異（假設）—— 客觀的放進共用基準、假設留在差額（[#13](execution.md)）。
 
-⚠️ **兩個 `byvolume` 不是同一件事**：`brokers.json` 的 `commission_by_volume = true` 描述現實（期貨手續費每口固定 40 元）；
+⚠️ **兩個 `byvolume` 不是同一件事**：`fee_plans.json` 的 `commission_by_volume = true` 描述現實（期貨手續費每口固定 40 元）；
 `backtest_wt/common/fees.json` 的 `byvolume` 恆為 `false`，因為我們餵給 WT 的是稅率。把前者改成 `false`，自己的引擎會把 40 當比率算
 （`test_contract_spec` 擋得住，WT 那側不會）。
 
 **費用那一行是量級檢查，不是相等檢查**（超過容許值算對帳失敗）：設定被 WT 解讀錯（例如沒乘乘數）會差好幾個數量級。這是唯一在守
-`products.json` / `brokers.json` → `wt_config.py` → WT 那條鏈的東西。容許的相對差（`fee_tolerance`）由 `verify_*.py`
+`products.json` / `fee_plans.json` → `wt_config.py` → WT 那條鏈的東西。容許的相對差（`fee_tolerance`）由 `verify_*.py`
 明寫，沒有預設值 —— 預期的落差看市場：
 
 - **股票**：沒有復權，兩邊只差 csv 寫到小數兩位的捨入（約 1e-6），容許 1e-4。

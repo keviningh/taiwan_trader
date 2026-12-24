@@ -40,7 +40,7 @@ PERIOD = "m1"
 
 # ---- 以下必須跟 backtest_wt/bt_futures.py 完全一致，改動前先確認那邊也改了 ----
 INITIAL_CAPITAL = 500000  # analyst.add_strategy(init_capital=...)
-BROKER = "TW_RETAIL"  # write_wt_fees(..., broker=...)
+FEE_PLAN = "TW_RETAIL"  # write_wt_fees(..., fee_plan=...)
 BAR_CNT = 50  # StraDualThrust(barCnt=...)
 DAYS = 30  # days=...
 K1 = 0.1
@@ -82,7 +82,7 @@ if __name__ == "__main__":
             INITIAL_CAPITAL,
             multiplier=INSTRUMENT.spec.multiplier,
             tax=INSTRUMENT.tax,
-            commission=Commission.load(BROKER, INSTRUMENT.key),
+            commission=Commission.load(FEE_PLAN, INSTRUMENT.key),
         ),
         broker=SimBroker(
             SimExchange(

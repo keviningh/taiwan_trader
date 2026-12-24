@@ -33,7 +33,7 @@ PERIOD = "d"
 
 # ---- 以下必須跟 backtest_wt/bt_stock.py 完全一致，改動前先確認那邊也改了 ----
 INITIAL_CAPITAL = 1_000_000
-BROKER = "TW_RETAIL"  # write_wt_fees(..., broker=...)
+FEE_PLAN = "TW_RETAIL"  # write_wt_fees(..., fee_plan=...)
 FAST = 5  # MaCross(fast=...)
 SLOW = 20  # slow=...
 QTY = 1000  # WT 策略裡的 trdUnit
@@ -74,7 +74,7 @@ if __name__ == "__main__":
             INITIAL_CAPITAL,
             multiplier=INSTRUMENT.spec.multiplier,
             tax=INSTRUMENT.tax,
-            commission=Commission.load(BROKER, INSTRUMENT.key),
+            commission=Commission.load(FEE_PLAN, INSTRUMENT.key),
         ),
         broker=SimBroker(
             SimExchange(

@@ -14,19 +14,19 @@ storage/     行情資料的讀寫：records.py（Bar / Tick）、store.py（Sto
              wt_dsb.py（WT 的 dsb，整個 market_updater 只有這裡 import wtpy）
 ```
 
-- **一份檔案一個寫入者**：`storage/` 的每一份檔案，只由一支程式寫（`products.json`、`brokers.json` 是人手寫）。
+- **一份檔案一個寫入者**：`storage/` 的每一份檔案，只由一支程式寫（`products.json`、`fee_plans.json` 是人手寫）。
 - **名冊與追蹤清單分開**：名冊收錄所有上市的標的；追蹤清單只決定要下載哪些行情，寫在進入點。
 - **名冊只增不刪**：下市的股票留著，`last_listed` 停在最後一次出現在清單上的那天；同一個交易所最大的
   `last_listed` 就是上次抓清單的日期，等於它的就是還在。期貨由合約規則產生，只有身分。日期一律 `YYYYMMDD`。
 - **執行順序照依賴**：參考資料（日曆 -> 換月排程、名冊，都不依賴行情）-> 行情下載（股票日線的檔名要用名冊的商品）
   -> 行情建構（每個合約的 1 分 K -> 連續合約，要用換月排程）。
 
-## 手寫的設定：`storage/reference/products.json`、`brokers.json`
+## 手寫的設定：`storage/reference/products.json`、`fee_plans.json`
 
 在 `storage/reference/`，進 git（`storage/reference/` 除了 `calendar_confirmed.json` 都進 git，見 `.gitignore`）。
-費用分兩份：稅是商品的屬性（法律規定，每個人一樣），放 `products.json`；手續費是跟券商的條件，放 `brokers.json`。
+費用分兩份：稅是商品的屬性（法律規定，每個人一樣），放 `products.json`；手續費看帳戶用哪個收費方案（同一家券商可能有好幾種），放 `fee_plans.json`。
 
-- `tick_sizes`（跳動級距）、`sessions`（交易時段）、`tax_rates`（交易稅率）、`expiry_rules`（期貨怎麼到期）是有名字的表，`exchanges -> products` 的商品用名字引用；
+- `tick_sizes`（跳動級距）、`sessions`（交易時段）、`tax_rates`（交易稅率）、`expiry_rules`（期貨怎麼到期）、`max_order_qty`（一張單的數量上限）是有名字的表，`exchanges -> products` 的商品用名字引用；
   每個商品的 `tick_sizes` 都是表名，固定跳動（期貨的 `TW_FUTURES`）也是一張只有一級的表
 - 跳動級距：一串 `{price_from, tick}`，價格由低到高；`price_from` 含這個價格本身（10 元整用 0.05，同證交所的「10 元至未滿 50 元」）
 - 交易稅：`buy` / `sell` / `sell_daytrade` 都是成交金額（價格 × 乘數 × 口數）的比率，不課填 0；
@@ -40,11 +40,13 @@ storage/     行情資料的讀寫：records.py（Bar / Tick）、store.py（Sto
   最後交易日那天換掉時間的節（台指期的 `day` 13:30 收，別的月份照常）。計算在 `common/contracts.py`；
   換月日（HOT 怎麼接）不在這裡，在 `reference/rollover.py`
 - 原始保證金：期貨必填 `initial_margin`（元／口），照期交所的保證金一覽表。沒有生效日期，期交所會調整，回測期間拉長要加
+- 一張單的數量上限 `max_order_qty`：每一節分 `market`（市價）、`limit`（限價），期貨是口、股票是股（499 張 = 499,000 股）；商品沒寫就是不限。
+  期貨照期交所的[交易問答](https://www.taifex.com.tw/cht/9/tradersQATrading)；上櫃股票照櫃買中心的說明，上市股票與 ETF 用同樣的數字，還沒對照證交所的條文
 - 集合競價的時間還沒對照官方公告
 - WT 的格式由 `wt_config.py` 產生：WT 一個時段只有一個 auction，用第一段的開盤集合競價
-- `brokers.json`：{券商: {交易所.商品: {commission, commission_by_volume}}}。`commission_by_volume` 是 true 時
+- `fee_plans.json`：{收費方案: {交易所.商品: {commission, commission_by_volume}}}。`commission_by_volume` 是 true 時
   `commission` 是元/口（期貨），false 時是成交金額的比率（股票）。`TW_RETAIL` 是沒打折的一般散戶費率；
-  用哪一家由回測的呼叫端明確指定。market_updater 不讀這份
+  用哪個方案由呼叫端明確指定。market_updater 不讀這份
 
 ## 模組
 

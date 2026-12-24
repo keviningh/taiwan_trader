@@ -67,7 +67,7 @@ def test_data_modules_locate_the_project_root():
 
     assert instrument.PROJECT_ROOT.name == "taiwan_trader"
     assert instrument.REFERENCE_DIR.name == "reference"
-    assert account.BROKERS_PATH.parent.name == "reference"
+    assert account.FEE_PLANS_PATH.parent.name == "reference"
     assert bars.CSV_DIR.parent.name == "storage"
     assert ticks.TICKS_DIR.parent.parent.name == "storage"
 

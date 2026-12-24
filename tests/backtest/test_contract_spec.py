@@ -3,7 +3,7 @@
 這支確認那條「不要寫死」的決定仍然成立，順便把 TX 的實際數值釘住——稅率或券商費率
 改了，這裡會失敗並告訴你回測的成本假設變了。
 
-乘數、跳動、稅來自 products.json（`Instrument.spec` / `ticks` / `tax`，決策 #19），手續費來自 brokers.json（`Commission.load`）。
+乘數、跳動、稅來自 products.json（`Instrument.spec` / `ticks` / `tax`，決策 #19），手續費來自 fee_plans.json（`Commission.load`）。
 """
 
 from core.account import Commission

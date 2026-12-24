@@ -145,7 +145,7 @@ TX 原始保證金 70.1 萬／口（期交所 2026-08-12），`run_futures.py` �
 
 ### [1.7] 期交稅納入費用模型 — ✅ 已完成（2026-09-16）
 
-- [x] 稅（`products.json`）與手續費（`brokers.json`）分開；WT 的格式由 `wt_config.py` 產生（決策 #16）
+- [x] 稅（`products.json`）與手續費（`fee_plans.json`）分開；WT 的格式由 `wt_config.py` 產生（決策 #16）
 - [x] 商品規格加買賣分開的稅率；`Account`、`Lot`、`Trade` 的手續費與稅分開記、各自攤分
 - [x] 稅按真實合約價（RAW）計：成交回報帶 `notional_price`，`Account` 不知道復權
 - [x] WT 改成收稅、不收手續費 —— 那唯一的費用欄位拿去驗稅才有意義；實測差 1.7e-07

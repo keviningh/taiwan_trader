@@ -10,7 +10,7 @@
 在檢查**：傳錯商品的係數程式照跑，安靜地給你錯的答案。
 
 products.json 的商品條目本身就是入口 —— 它指向 `session`、`tax_rates`、`calendar` 的鍵，而
-`rollovers.json` / `brokers.json` / `storage/` 都以 `EXCHG.PRODUCT` 為鍵。這裡只是把連結走完。
+`rollovers.json` / `fee_plans.json` / `storage/` 都以 `EXCHG.PRODUCT` 為鍵。這裡只是把連結走完。
 
 市場資料的型別（`Bar` / `Tick` / `Period`）不在這裡，在 `model/market.py` —— 那是策略
 與平台共用的詞彙，這裡是參考資料。
@@ -190,7 +190,7 @@ class Instrument:
 
     @property
     def key(self) -> str:
-        """`rollovers.json` / `brokers.json` / `storage/` 共用的鍵，例如 `TAIFEX.TX`。"""
+        """`rollovers.json` / `fee_plans.json` / `storage/` 共用的鍵，例如 `TAIFEX.TX`。"""
         return self.spec.key
 
     @property

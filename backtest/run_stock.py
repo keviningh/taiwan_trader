@@ -41,7 +41,7 @@ TRADING_START = date(2024, 1, 2)
 TRADING_END = date(2026, 10, 1)
 
 # ---- 執行假設 ----
-BROKER = "TW_RETAIL"  # 手續費照哪一家券商（brokers.json）
+FEE_PLAN = "TW_RETAIL"  # 手續費照哪個收費方案（fee_plans.json）
 SLIPPAGE_TICKS = 0  # 整數跳，照價格所在那一級的跳動
 SECTION_BOUND = True  # 委託只在所屬那一盤有效，收盤失效（日線策略要送預約單）
 LATENCY = timedelta(0)
@@ -60,7 +60,7 @@ if __name__ == "__main__":
             INITIAL_CAPITAL,
             multiplier=INSTRUMENT.spec.multiplier,
             tax=INSTRUMENT.tax,
-            commission=Commission.load(BROKER, INSTRUMENT.key),
+            commission=Commission.load(FEE_PLAN, INSTRUMENT.key),
         ),
         broker=SimBroker(
             SimExchange(
