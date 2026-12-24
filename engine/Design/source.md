@@ -59,7 +59,7 @@ class TradeReader(Protocol):
 |---|---|---|
 | `HistoryTicks(tick_dir)` | `<合約>/<合約>_tick_<交易日>.dsb` | tick 本身的時間；同一秒照檔案順序 |
 | `HistoryBars(csv_dir, "m1")` | `<合約>_m1.csv`，交易日欄 | 這根收完前 1 秒（08:46 那根在 08:45:59） |
-| `HistoryBars(csv_dir, "d")` | `<代號>_d.csv`，交易日 = 日期 | 當天最後一節收盤前 1 秒（股票 13:29:59） |
+| `HistoryBars(csv_dir, "d")` | `<代號>_d.csv`，交易日欄 | 當天最後一節收盤前 1 秒（股票 13:29:59） |
 
 - **沒有檔、沒有那天的資料就是沒有成交**，交易狀態照發。
 - **dsb 要 wtpy**：整個 engine 只有 `history_tick.py` 用它，用到才 import；只跑 K 棒不用裝。

@@ -18,8 +18,8 @@ CSV_DIR = PROJECT_ROOT / "storage" / "csv"
 _MINUTE = timedelta(minutes=1)
 
 # csv 的欄位。date / time 是收完的時刻（分鐘線 08:46 是 08:45 開始的那根，日線是當天最後一節的收盤），
-# 讀進來換成 Bar 的起點 dt 與終點 end_dt（決策 #20）。
-BAR_COLUMNS = "date,time,open,high,low,close,volume,turnover,open_interest"
+# 讀進來換成 Bar 的起點 dt 與終點 end_dt（決策 #20）。trading_date 是交易所分的交易日，跟日曆算的核對（決策 #35）。
+BAR_COLUMNS = "date,time,open,high,low,close,volume,turnover,open_interest,trading_date"
 
 
 class BarArchive:
@@ -61,17 +61,23 @@ class BarArchive:
         # 相鄰 bar 幾乎都落在同一個交易日，所以只在「日期、有沒有過 day_boundary」變了才重算 ——
         # trading_date 要往後滾過週末與假日，逐根算是多餘的。
         day_boundary = self._instrument.session.day_boundary
-        last_key = last_td = None
+        last_key = last_td = last_label = None
         for line in lines[1:]:
             if not line:
                 continue
-            d, t, o, h, low, c, vol, _turnover, _oi = line.split(",")
+            d, t, o, h, low, c, vol, _turnover, _oi, td = line.split(",")
             end_dt = datetime.strptime(f"{d} {t}", "%Y%m%d %H:%M:%S")
             inside = end_dt - _MINUTE  # 標籤是終點，往前一分鐘才落在自己的視窗與交易日裡
             # 分界 00:00 時第二項恆為 True，只看日期
             key = (inside.date(), inside.time() >= day_boundary)
             if key != last_key:
                 last_key, last_td = key, self._instrument.trading_date(inside)
+                last_label = f"{last_td:%Y%m%d}"
+            if td != last_label:
+                raise ValueError(
+                    f"{self.path.name} 的 {d} {t} 標交易日 {td}，日曆算成 {last_label} —— "
+                    "日曆漏了休市日或多標了，或資料有錯"
+                )
             if not bars:
                 self._check_label(end_dt, inside, last_td)
             if self.period.minutes is None:

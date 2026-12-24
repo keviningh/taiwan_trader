@@ -49,7 +49,7 @@ def ticks_to_bars(
             b[4] += t.volume
 
     return [
-        Bar(end.date(), end.time(), *ohlcv, trading_date=trading_date)
+        Bar(end.date(), end.time(), *ohlcv, 0.0, 0.0, trading_date)
         for end, ohlcv in buckets.items()
     ]
 
@@ -60,7 +60,7 @@ def aggregate(
     sections_on: Callable[[date], list[DatedSection]],
 ) -> list[Bar]:
     """
-    1 分 K（要有 trading_date）合成 `period`（"mN" 或 "d"），不跨交易日。`sections_on`：交易日 -> 那天的每一節。
+    1 分 K 合成 `period`（"mN" 或 "d"），不跨交易日。`sections_on`：交易日 -> 那天的每一節。
     - "mN"：照時鐘切，視窗是一天中第幾分鐘 // N，中間少了幾根也不會錯位；標視窗的終點，最多到那一節收盤
       （m60 的日盤最後一根標 13:45，結算日標 13:30）
     - "d"：一個交易日一根，標最後一節的收盤
@@ -114,7 +114,7 @@ def _merge(bars: list[Bar], end: datetime) -> Bar:
 
 def back_adjust(bars: list[Bar], factor_of: Callable[[date], float]) -> list[Bar]:
     """
-    `bars`（要有 trading_date）乘上那個交易日的係數往回復權，價格取到小數點兩位。`factor_of` 是「交易日 -> 係數」，
+    `bars` 乘上那個交易日的係數往回復權，價格取到小數點兩位。`factor_of` 是「交易日 -> 係數」，
     最後一段是 1.0（真實價格）；期貨換月傳 RolloverSchedule.factor。
     """
     adjusted = []

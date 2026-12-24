@@ -154,6 +154,7 @@ class TaiwanServer:
                         "volume": volume,
                         "turnover": turnover,
                         "open_interest": 0.0,
+                        "trading_date": bdate,
                     }
                 )
 

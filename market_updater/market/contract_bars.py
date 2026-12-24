@@ -1,5 +1,5 @@
 """
-tick -> 每個合約的 1 分 K（例如 TAIFEX.TX.202607_m1，多一欄交易日），透過 Storage。期貨 bar 的源頭：連續合約從這裡接，
+tick -> 每個合約的 1 分 K（例如 TAIFEX.TX.202607_m1），透過 Storage。期貨 bar 的源頭：連續合約從這裡接，
 之後的引擎照合約播。update 寫檔並回傳有沒有變、get 拿結果。
 
 已經建過的交易日不再從 tick 重算（tick 存了就是定案的）。只建到日曆核對過的那天（confirmed_through）：之後的日子
@@ -30,9 +30,7 @@ class ContractBars:
     def get(self, symbol: str) -> list[Bar]:
         """一個合約的 1 分 K（照時間排，有 trading_date），例如 TAIFEX.TX.202608；還沒有回 []。"""
         if symbol not in self._bars:
-            self._bars[symbol] = self.storage.read_bars(
-                symbol, "m1", with_trading_date=True
-            )
+            self._bars[symbol] = self.storage.read_bars(symbol, "m1")
         return self._bars[symbol]
 
     def update(
@@ -75,7 +73,7 @@ class ContractBars:
             for day in new_days:
                 bars.extend(self._build_day(symbol, day, sessions))
             bars.sort(key=lambda b: b.trading_date)  # 同一天內照時間，sort 是穩定的
-            self.storage.write_bars(symbol, "m1", bars, with_trading_date=True)
+            self.storage.write_bars(symbol, "m1", bars)
             logging.info(
                 f"[{symbol}] m1: +{len(new_days)} days (through {new_days[-1]})"
             )

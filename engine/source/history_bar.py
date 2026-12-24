@@ -4,7 +4,7 @@
 | 週期 | 檔案 | 交易日 | 拆出的 tick 在 |
 |---|---|---|---|
 | `m1` | `<合約>_m1.csv` | 交易日欄 | 這根收完前 1 秒（08:46 那根在 08:45:59） |
-| `d` | `<代號>_d.csv` | 日期（股票的交易日就是日曆日） | 當天最後一節收盤前 1 秒（股票 13:29:59） |
+| `d` | `<代號>_d.csv` | 交易日欄 | 當天最後一節收盤前 1 秒（股票 13:29:59） |
 
 收完之前看不到，又要在收 K 的計時器（收完那一刻）之前到，所以都放在收完前 1 秒。
 收比開高走 開→低→高→收，否則 開→高→低→收，相鄰同價合併；量前面每筆 1，其餘放最後一筆。
@@ -53,7 +53,7 @@ class HistoryBars:
             by_day: dict[date, list[dict]] = {}
             with path.open(encoding="utf-8") as f:
                 for row in csv.DictReader(f):
-                    td = row.get("trading_date") or row["date"]
+                    td = row["trading_date"]
                     by_day.setdefault(
                         datetime.strptime(td, "%Y%m%d").date(), []
                     ).append(row)

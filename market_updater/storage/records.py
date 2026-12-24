@@ -15,9 +15,9 @@ class Bar(NamedTuple):
     low: float
     close: float
     volume: float
-    turnover: float = 0.0
-    open_interest: float = 0.0
-    trading_date: date | None = None  # 只有 with_trading_date=True 才寫進檔案
+    turnover: float
+    open_interest: float
+    trading_date: date  # 夜盤屬於下一個交易日；股票就是 date
 
 
 class Tick(NamedTuple):

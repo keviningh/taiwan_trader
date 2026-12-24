@@ -168,8 +168,8 @@ def test_futures_daily_ends_at_the_day_close_not_the_night_close(tx, tmp_path, m
     csv = tmp_path / "TAIFEX.TX.HOT_d.csv"
     csv.write_text(
         mod.BAR_COLUMNS + "\n"
-        "20260706,13:45:00,100,101,99,100,10,0,0\n"
-        "20260707,13:45:00,100,101,99,100,10,0,0\n",
+        "20260706,13:45:00,100,101,99,100,10,0,0,20260706\n"
+        "20260707,13:45:00,100,101,99,100,10,0,0,20260707\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(mod, "CSV_DIR", tmp_path)

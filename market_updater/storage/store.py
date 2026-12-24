@@ -24,6 +24,7 @@ _BAR_FIELDS = (
     "volume",
     "turnover",
     "open_interest",
+    "trading_date",
 )
 
 
@@ -68,46 +69,35 @@ class Storage:
     def bar_file(self, symbol: str, period: str) -> Path:
         return self.csv_dir / f"{symbol}_{period}.csv"
 
-    def read_bars(
-        self, symbol: str, period: str, with_trading_date: bool = False
-    ) -> list[Bar]:
-        """檔案不存在回 []。`with_trading_date=True` 是多一欄交易日的檔（各月份的 1 分 K）。"""
+    def read_bars(self, symbol: str, period: str) -> list[Bar]:
+        """檔案不存在回 []；欄位跟現在的格式不同就報錯（舊檔要刪掉重建）。"""
         path = self.bar_file(symbol, period)
         if not path.exists():
             return []
+        header, *lines = path.read_text(encoding="utf-8").splitlines()
+        if header != ",".join(_BAR_FIELDS):
+            raise ValueError(f"{path} 的欄位是 `{header}`，是舊格式：刪掉重建")
         bars = []
-        for line in path.read_text(encoding="utf-8").splitlines()[1:]:
+        for line in lines:
             f = line.split(",")
             bars.append(
                 Bar(
                     date.fromisoformat(f[0]),
                     time.fromisoformat(f[1]),
                     *(float(x) for x in f[2:9]),
-                    trading_date=date.fromisoformat(f[9])
-                    if with_trading_date
-                    else None,
+                    trading_date=date.fromisoformat(f[9]),
                 )
             )
         return bars
 
-    def write_bars(
-        self, symbol: str, period: str, bars: list[Bar], with_trading_date: bool = False
-    ) -> None:
-        """整份重寫。`with_trading_date=True` 時每根都要有 trading_date。"""
-        header = ",".join(_BAR_FIELDS) + (",trading_date" if with_trading_date else "")
-        lines = [header]
+    def write_bars(self, symbol: str, period: str, bars: list[Bar]) -> None:
+        """整份重寫。所有商品、所有週期同一種格式。"""
+        lines = [",".join(_BAR_FIELDS)]
         for b in bars:
-            line = (
+            lines.append(
                 f"{b.date:%Y%m%d},{b.time:%H:%M:%S},{b.open},{b.high},{b.low},{b.close},"
-                f"{b.volume},{b.turnover},{b.open_interest}"
+                f"{b.volume},{b.turnover},{b.open_interest},{b.trading_date:%Y%m%d}"
             )
-            if with_trading_date:
-                if b.trading_date is None:
-                    raise ValueError(
-                        f"{symbol}_{period}：{b.date} {b.time} 沒有 trading_date"
-                    )
-                line += f",{b.trading_date:%Y%m%d}"
-            lines.append(line)
 
         path = self.bar_file(symbol, period)
         path.parent.mkdir(parents=True, exist_ok=True)
