@@ -1,6 +1,6 @@
 # 資料源
 
-程式在 `engine/source/`。總覽見 [README.md](README.md)。
+程式在 `engine/source/historical/`：播放一個檔，兩種讀取器各一個檔。總覽見 [README.md](README.md)。
 
 ## 以 tick 為本
 
@@ -58,7 +58,7 @@ class TradeReader(Protocol):
 
 - **沒有檔、沒有那天的資料就是沒有成交**，交易狀態照發，不報錯：股票停牌本來就沒有成交。代價是漏了檔這裡不會發現；
   期貨漏掉一整天，`market_updater` 接連續合約時會報錯。
-- **dsb 要 wtpy**：整個 engine 只有 `history_tick.py` 用它，用到才 import；只跑 K 棒不用裝。
+- **dsb 要 wtpy**：整個 engine 只有 `history_ticks.py` 用它，用到才 import；只跑 K 棒不用裝。
 - **週期一定要寫**：檔案缺了不會自己改用另一種，不然回測照樣跑完、結果卻完全不同。
 
 ### K 棒怎麼拆
@@ -88,4 +88,4 @@ feeds = [Feed(tx, reader=ticks), Feed(tsmc, reader=days)]   # 混在一起
 ## 還沒做
 
 - 不檢查掛牌：給一個那時還沒掛牌的合約，也會有開收盤。
-- 即時資料源（`live.py`，沙盤用）。
+- 即時資料源（`source/live/`，沙盤、實盤用）。
