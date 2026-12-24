@@ -2,12 +2,12 @@
 委託的內容，分兩類，跟現實的分法一樣：
 
     ExchangeOrder      交易所收的原生單：市價或限價
-    ConditionalOrder   券商扣著的條件單：一腳或多腳，每腳是「條件 → 原生單」，條件到了才把那張原生單送給交易所
+    ConditionalOrder   策略端扣著的條件單：一腳或多腳，每腳是「條件 → 原生單」，條件到了才把那張原生單送出去
 
 觸價（停損、停利）、二擇一、預約單都是條件單：觸價是一腳 `PriceTouch`，二擇一是多腳 `PriceTouch` 加
 `one_cancels_others`，預約單是一腳 `NextOpen`。之後加移動停損、時間條件只是多一種條件。
 
-只是資料：槽位、對齊網格是策略端 OMS 的事，條件到了放出子單是券商的事。
+只是資料：槽位、對齊網格、判斷條件都是策略端的事。Gateway 只收原生單。
 """
 
 from dataclasses import dataclass
@@ -27,7 +27,7 @@ class OrderType(Enum):
 
 
 class TimeInForce(Enum):
-    """有效期間。現在只支援 ROD（當節有效），送 IOC、FOK 會被拒單。"""
+    """有效期間。跟期交所一樣：市價單用 IOC，限價單用 ROD，其他組合 Gateway 會拒單。"""
 
     ROD = "rod"  # 當節有效
     IOC = "ioc"  # 立即成交，剩下的取消
@@ -92,7 +92,7 @@ class Leg:
 
 @dataclass(frozen=True, slots=True)
 class ConditionalOrder:
-    """券商扣著的條件單。一腳，或二擇一的多腳（一腳送出、其他腳作廢）。"""
+    """策略端扣著的條件單。一腳，或二擇一的多腳（一腳送出、其他腳作廢）。"""
 
     legs: tuple[Leg, ...]
     one_cancels_others: bool

@@ -1,8 +1,8 @@
 """
-回報與帳戶快照：交易所 → 券商 → 策略端，發布到 `exec.report.<帳戶>`、`account.<帳戶>`。一種回報一個型別，
+回報與帳戶快照：Gateway → 策略端，發布到 `exec.report.<帳戶>`、`account.<帳戶>`。一種回報一個型別，
 各自只帶需要的欄位。
 
-單號是收件方當初送出時的單號。不帶策略，策略端用單號自己對回去。價格一律是真實合約的價格，沒有復權。
+單號是策略端當初送出時的單號。不帶策略，策略端用單號自己對回去。價格一律是真實合約的價格，沒有復權。
 """
 
 from dataclasses import dataclass
@@ -15,7 +15,7 @@ from engine.messages.order import Side
 class _Report:
     """每種回報共同的開頭。"""
 
-    dt: datetime  # 交易所或券商處理的時間
+    dt: datetime  # Gateway 處理的時間
     order_id: str
     account: str
     symbol: str  # 合約代號
@@ -66,10 +66,13 @@ class OrderFilled(_Report):
     side: Side
     price: float
     qty: int  # 這次成交的口數
+    leaves_qty: int  # 還沒成交的口數；0 是全部成交，單已經結束
 
     def __post_init__(self) -> None:
         if self.qty <= 0:
             raise ValueError(f"成交口數要為正：{self.qty}")
+        if self.leaves_qty < 0:
+            raise ValueError(f"剩下的口數不能是負的：{self.leaves_qty}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +102,7 @@ class Position:
 
 @dataclass(frozen=True, slots=True)
 class AccountSnapshot:
-    """實際帳戶的快照。券商成交後、收盤後主動發，收到查詢也回一份。"""
+    """實際帳戶的快照。Gateway 成交後、收盤後主動發，收到查詢也回一份。"""
 
     dt: datetime
     account: str

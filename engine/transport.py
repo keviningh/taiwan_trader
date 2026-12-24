@@ -1,7 +1,9 @@
 """
-匯流排：各層之間只透過它溝通。`publish` 通知訂閱這個頻道的每一個，`send` 把命令交給指定的目的地。
+匯流排：整個引擎一條，行情來源、Gateway、策略端之間只透過它溝通。`publish` 通知訂閱這個頻道的每一個，
+`send` 把命令交給指定的目的地。
 
 送達一律經過 clock（延遲 0 也一樣），一筆資料引起的反應才會照順序做完。訂閱者在發布的當下決定。
+延遲只套用在跟 Gateway 的往來：委託、回報、帳戶快照。行情不延遲 —— K 照時間準時收，成交晚到就進不了那一根。
 現在只有程式內傳送；網路的橋之後再加。
 """
 
@@ -14,8 +16,9 @@ from engine.clock import Clock
 
 Handler = Callable[[Any], None]
 
-BROKER = "broker"
-EXCHANGE = "exchange"
+GATEWAY = "gateway"  # 委託、帳戶查詢送到這裡
+
+_REPORT, _ACCOUNT = "exec.report.", "account."  # Gateway 發的，有延遲
 
 
 def trade_topic(symbol: str) -> str:
@@ -30,23 +33,19 @@ def status_topic(symbol: str) -> str:
     return f"md.status.{symbol}"
 
 
-def bar_topic(symbol: str) -> str:
-    """原始的 K 棒，只在交易所那一側。"""
-    return f"md.bar.{symbol}"
-
-
 def report_topic(account: str) -> str:
-    return f"exec.report.{account}"
+    return f"{_REPORT}{account}"
 
 
 def account_topic(account: str) -> str:
-    return f"account.{account}"
+    return f"{_ACCOUNT}{account}"
 
 
 class Bus:
-    """程式內的匯流排。同一條的延遲都一樣，先送的先到。"""
+    """程式內的匯流排。延遲固定，同一種訊息先送的先到。"""
 
     def __init__(self, clock: Clock, latency: timedelta) -> None:
+        """`latency` 是跟 Gateway 往來的單程延遲。"""
         self._clock = clock
         self._latency = latency
         self._subscribers: dict[str, list[Handler]] = {}
@@ -57,7 +56,9 @@ class Bus:
 
     def publish(self, topic: str, msg: Any) -> None:
         """沒人訂閱就沒人收，不算錯。"""
-        dt = self._clock.now() + self._latency
+        dt = self._clock.now()
+        if topic.startswith((_REPORT, _ACCOUNT)):
+            dt += self._latency
         for handler in self._subscribers.get(topic, ()):
             self._clock.post_message(dt, partial(handler, msg))
 

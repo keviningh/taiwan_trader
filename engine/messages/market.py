@@ -1,5 +1,5 @@
 """
-行情：交易所發、券商轉送、策略端收。三種模式共用，只是資料。
+行情：行情來源發、策略端收。三種模式共用，只是資料。
 
 每則都帶時間（事件發生的時間）、商品代號（合約，例如 `TAIFEX.TX.202607`）、交易日（夜盤屬於隔天的交易日）。
 交易日是交易所的資料本來就帶的；每則自己就完整，不靠之前收過的交易狀態。
@@ -57,24 +57,29 @@ class StatusKind(Enum):
 
 @dataclass(frozen=True, slots=True)
 class Status:
-    """交易狀態。開盤、收盤帶節的名字（products.json 的 `day`、`night`）；換交易日不屬於哪一節，是 None。"""
+    """
+    交易狀態。開盤、收盤帶節的名字（products.json 的 `day`、`night`）；換交易日不屬於哪一節，是 None。
+    開盤另外帶這一節幾點收，收的人不用查日曆就能排時間。
+    """
 
     dt: datetime
     symbol: str
     trading_date: date
     kind: StatusKind
     section: str | None
+    closes_at: datetime | None  # 只有開盤有
+
+    def __post_init__(self) -> None:
+        if (self.kind is StatusKind.OPEN) != (self.closes_at is not None):
+            raise ValueError(f"只有開盤帶收盤時間：{self.kind.name}、{self.closes_at}")
 
 
 @dataclass(frozen=True, slots=True)
 class Bar:
-    """
-    一根 K：策略端從成交合出來的，或交易所那一側發的原始 K 棒（只在模擬時，給模擬券商判斷觸價）。
-    `dt` 是起點（標籤），`end_dt` 是收完、看得到它的時刻。
-    """
+    """一根 K：策略端從成交合出來的，或暖身用的歷史 K。不上匯流排。範圍含起點、不含收完的時刻。"""
 
-    dt: datetime
-    end_dt: datetime
+    dt: datetime  # 收完的時刻（標籤）
+    start_dt: datetime
     symbol: str
     trading_date: date
     open: float

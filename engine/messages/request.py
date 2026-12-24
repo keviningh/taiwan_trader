@@ -1,8 +1,7 @@
 """
-委託與查詢：策略端 → 券商 → 交易所，用 `send` 送給指定的目的地。一種請求一個型別。
+委託與查詢：策略端 → Gateway，用 `send` 送。一種請求一個型別。
 
-單號是**發送方**的：策略端 → 券商是客戶端的單號（OMS 給），券商 → 交易所是券商的單號（券商給）。
-不帶策略 —— 券商不知道策略；哪張單是哪支策略的，策略端用單號自己記。
+單號是 OMS 給的，從送出到成交都是同一個。不帶策略 —— Gateway 不知道策略，策略端用單號自己對回去。
 """
 
 from dataclasses import dataclass
@@ -45,7 +44,7 @@ Request = NewOrder | ReplaceOrder | CancelOrder
 
 @dataclass(frozen=True, slots=True)
 class AccountQuery:
-    """查詢實際帳戶：券商回一份帳戶快照。開盤、斷線重連後、收盤後的全面對帳用。"""
+    """查詢實際帳戶：Gateway 回一份帳戶快照。開盤、斷線重連後、收盤後的全面對帳用。"""
 
     dt: datetime
     account: str

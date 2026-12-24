@@ -2,7 +2,7 @@
 歷史資料源：照日曆一天一天播，一次放一筆進 clock；處理完一筆才放下一筆。
 
 - 放出的只有交易狀態（`Status`）與成交（`Trade`）。成交從哪來由每個 feed 的讀取器決定（`history_tick`
-  讀真的 tick、`history_bar` 把 1 分 K 拆成近似的 tick），這裡不知道格式，交易所與之後的各層也看不出差別。
+  讀真的 tick、`history_bar` 把 1 分 K 拆成近似的 tick），這裡不知道格式，後面的元件也看不出差別。
 - 要播的東西給合約（`TAIFEX.TX.202607`）或商品（`TAIFEX.TX`）：商品每天照換月排程只播當天用的合約。
   訊息一律帶真實的合約代號；當成連續的商品來看是策略端的事。
 - 交易狀態照日曆產生、不看有沒有資料：換交易日與開盤在每一節開盤那一刻，收盤在收盤那一刻；到期合約只到
@@ -156,15 +156,20 @@ class HistoricalSource:
                 first_open,
                 _DAY_CHANGE,
                 symbol,
-                Status(first_open, symbol, day, StatusKind.DAY_CHANGE, None),
+                Status(first_open, symbol, day, StatusKind.DAY_CHANGE, None, None),
             )
         ]
         for name, o, c in spans:
             entries.append(
-                (o, _OPEN, symbol, Status(o, symbol, day, StatusKind.OPEN, name))
+                (o, _OPEN, symbol, Status(o, symbol, day, StatusKind.OPEN, name, c))
             )
             entries.append(
-                (c, _CLOSE, symbol, Status(c, symbol, day, StatusKind.CLOSE, name))
+                (
+                    c,
+                    _CLOSE,
+                    symbol,
+                    Status(c, symbol, day, StatusKind.CLOSE, name, None),
+                )
             )
         return entries, [(o, c) for _, o, c in spans]
 
