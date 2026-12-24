@@ -148,3 +148,11 @@ class Cancel:
 
 
 Action = Submit | Replace | Cancel
+
+
+@dataclass(frozen=True, slots=True)
+class Triggered:
+    """條件單碰到價格了：`order` 是放出來的那一腳。條件單 → OMS。"""
+
+    order_id: str
+    order: MarketOrder | LimitOrder

@@ -1,13 +1,14 @@
 """
 OMS 手上的一張委託：內容加上單號和狀態。只有 OMS 改它：送出請求時標成在路上，之後照回報更新。
 
+條件單從待觸發開始，還在自己的程式裡，改和撤馬上生效；觸發之後跟一般的單一樣。
+
 回報的先後不能假設：成交可能比接單先到；撤單、改單還在路上時，單也可能先成交或失效。
 """
 
-from dataclasses import replace
 from enum import Enum
 
-from engine.client.order import ConditionalOrder, Order
+from engine.client.order import ConditionalOrder, LimitOrder, MarketOrder, Order
 from engine.messages.report import (
     OrderAccepted,
     OrderCanceled,
@@ -23,6 +24,7 @@ from engine.messages.report import (
 class OrderStatus(Enum):
     """委託狀態，取 FIX `OrdStatus` 的子集。"""
 
+    ARMED = "armed"  # 條件單扣在策略端，還沒觸發
     # 請求在路上
     PENDING_NEW = "pending_new"
     PENDING_REPLACE = "pending_replace"
@@ -52,8 +54,15 @@ _ENDED = frozenset(
 class ClientOrder:
     def __init__(self, order_id: str, order: Order, is_exit: bool) -> None:
         self.id = order_id
-        self.order = order  # 目前生效的內容，口數是原本的
-        self.status = OrderStatus.PENDING_NEW
+        self.order = (
+            order  # 目前生效的內容，口數是原本的；條件單觸發後還是當初宣告的那張
+        )
+        self.triggered: MarketOrder | LimitOrder | None = None  # 條件單放出去的那一腳
+        self.status = (
+            OrderStatus.ARMED
+            if isinstance(order, ConditionalOrder)
+            else OrderStatus.PENDING_NEW
+        )
         # 出場單：宣告時只會減少部位。部位變了，口數要跟著縮小，不然會變成反向開倉。策略重新宣告時 OMS 會重認
         self.is_exit = is_exit
         self._leaves_qty: int | None = None  # 還沒成交的口數；沒成交過是 None
@@ -74,18 +83,8 @@ class ClientOrder:
 
     @property
     def worst_case(self) -> Order:
-        """
-        算最壞部位用的內容。條件單的改單還在路上時，成交的可能是舊的、也可能是新的，每一腳取口數大的；
-        市價、限價改單不改口數，看剩下的就好。
-        """
-        new = self.target
-        if not isinstance(new, ConditionalOrder):
-            return self.remaining
-        legs = tuple(
-            max(old_leg, new_leg, key=lambda leg: leg.order.qty)
-            for old_leg, new_leg in zip(self.remaining.legs, new.legs, strict=True)
-        )
-        return replace(new, legs=legs)
+        """算最壞部位用的內容：還可能成交的部分。條件單觸發後只剩放出去的那一腳。"""
+        return self._unfilled(self.triggered or self.order)
 
     @property
     def is_partially_filled(self) -> bool:
@@ -97,14 +96,36 @@ class ClientOrder:
         return self.status not in _ENDED
 
     @property
+    def is_armed(self) -> bool:
+        """條件單還沒觸發：改和撤馬上生效，不用等回報。"""
+        return self.status is OrderStatus.ARMED
+
+    @property
     def is_changing(self) -> bool:
         """改單或撤單在路上，還沒有結果。"""
         return self.status in _CHANGING
 
     @property
     def can_amend(self) -> bool:
-        """沒有請求在路上：可以改單、撤單。"""
+        """在 Gateway 那邊，沒有請求在路上：可以改單、撤單。"""
         return self.status in _AMENDABLE
+
+    # ---- 待觸發的條件單 ----
+
+    def amend(self, order: ConditionalOrder) -> None:
+        """換成新的內容，馬上生效。"""
+        self._require_armed()
+        self.order = order
+
+    def trigger(self, order: MarketOrder | LimitOrder) -> None:
+        """碰到價格了，放出去的是 `order`：從這裡開始要等 Gateway 的回報。"""
+        self._require_armed()
+        self.triggered = order
+        self.status = OrderStatus.PENDING_NEW
+
+    def _require_armed(self) -> None:
+        if not self.is_armed:
+            raise ValueError(f"委託 {self.id} 是 {self.status.name}，不是待觸發")
 
     # ---- 送出請求 ----
 

@@ -4,6 +4,7 @@
 不認得時鐘、匯流排、行情、帳戶：狀況由外面傳進來，要送的東西放在回傳值裡，要晚一點再看的用 `next_check` 說。
 撤單和平倉只寫在這裡，策略的規則和風控都只給限制，所以不會重複平倉。
 
+條件單還沒觸發時（`ARMED`）就在自己的程式裡，改和撤馬上生效，下面說的等待都跟它無關。
 改單、撤單還沒有結果時，策略的新要求先留著（`_held`），等回報到了再做；策略又講一次就整份換掉。
 """
 
@@ -24,6 +25,7 @@ from engine.client.order import (
     PriceTouch,
     Replace,
     Submit,
+    Triggered,
     only_reduces,
 )
 from engine.client.rules.rule import Limit, Restriction, RuleSet
@@ -108,11 +110,19 @@ class OrderManager:
         out = self._update(report, s)
         return out + self.review(s)
 
+    def on_triggered(self, triggered: Triggered) -> list[Output]:
+        """條件單碰到價格了：記下來，把放出來的那張送出去。"""
+        self._open[triggered.order_id].trigger(triggered.order)
+        return [Submit(triggered.order_id, triggered.order)]
+
     def review(self, s: Situation) -> list[Output]:
-        """狀況變了（成交、時間到、開收盤）：拿在外的單當意圖再走一次，限制才會隨時生效。"""
+        """
+        狀況變了（成交、時間到、開收盤）：拿在外的單當意圖再走一次，限制才會隨時生效。
+        收盤時一定要叫：待觸發的條件單在這裡撤掉，其他掛著的由 Gateway 回報失效。
+        """
         if not s.is_open:
             self._held = {}  # 不留到下一節
-            return []
+            return [self._cancel_armed(w) for w in self._all_armed()]
         if s.section.opens_at != self._flat_section:
             self._flat_section = s.section.opens_at
             self._flat_retry_at, self._flat_failures = None, 0
@@ -267,7 +277,9 @@ class OrderManager:
         if flat is not None:  # 平倉單還在外面：留著它
             return [flat.target], [o for o in intent if o != flat.target]
         waiting = self._flat_retry_at is not None and s.now < self._flat_retry_at
-        if self._open or not s.position or waiting:
+        # 待觸發的條件單馬上就撤掉，不用等
+        others = len(self._open) > len(self._all_armed())
+        if others or not s.position or waiting:
             return [], intent
         side = Side.SELL if s.position > 0 else Side.BUY
         # 超過一張單的上限就先送到上限，成交後再送下一張
@@ -282,6 +294,7 @@ class OrderManager:
         同一個槽位：沒有在外的 → 新單；內容不同 → 改單；內容相同 → 不動。在外而沒被宣告的 → 撤單。
 
         先撤、後送：還有不要的單沒結束，新單就留著，一起送會重複成交；改單照送，它只有一張。
+        條件單觸發後放出去的是市價單，馬上就會有結果：策略還要它就不動，改了價也不管。
         這張單自己有請求在路上，或因為別的請求在路上才過不了規則，也先留著。
         """
         blocked: list[Output] = []
@@ -304,14 +317,17 @@ class OrderManager:
             self._unwanted.discard(w.id)
             if w.status is OrderStatus.PENDING_CANCEL:
                 self._hold(order, s.position)  # 又要它了：看撤單的結果再決定
-            elif w.target == order:
+            elif w.target == order or isinstance(w.triggered, MarketOrder):
                 continue
-            elif w.can_amend:
+            elif w.is_armed or w.can_amend:
                 to_replace.append((w, order))
             else:
                 self._hold(order, s.position)
 
         for w in leftover.values():
+            if w.is_armed:
+                cancels.append(self._cancel_armed(w))
+                continue
             if w.can_amend:
                 w.request_cancel()
                 cancels.append(Cancel(w.id))
@@ -321,9 +337,11 @@ class OrderManager:
             if why := self._refuse(order, s, replacing=w):
                 blocked += self._block_or_hold(order, why, s)
                 continue
-            if not isinstance(order, ConditionalOrder):  # 口數是原本的，不是剩下的
-                order = replace(order, qty=w.order.qty)
-            w.request_replace(order)
+            if w.is_armed:
+                w.amend(order)
+            else:
+                order = replace(order, qty=w.order.qty)  # 口數是原本的，不是剩下的
+                w.request_replace(order)
             replaces.append(Replace(w.id, order))
 
         for order in to_open:
@@ -340,6 +358,14 @@ class OrderManager:
             news.append(Submit(w.id, order))
         return blocked + cancels + replaces + news
 
+    def _all_armed(self) -> list[ClientOrder]:
+        return [w for w in self._open.values() if w.is_armed]
+
+    def _cancel_armed(self, w: ClientOrder) -> Cancel:
+        """撤掉待觸發的條件單：馬上就結束，不會有回報。"""
+        del self._open[w.id]
+        return Cancel(w.id)
+
     def _block_or_hold(self, order: Order, why: str, s: Situation) -> list[Output]:
         """過不了規則：還有請求在路上就留著，有結果再判斷一次；都沒有就是真的擋下。"""
         if self._is_waiting():
@@ -350,10 +376,10 @@ class OrderManager:
     @staticmethod
     def _needs_new_order(w: ClientOrder, order: Order) -> bool:
         """
-        不能改單，要撤掉重送。市價、限價只能改價；條件單扣在策略端，都能改，但成交過就是已經觸發、送出去了。
+        不能改單，要撤掉重送。市價、限價只能改價；條件單放出去的限價單還掛著時，策略改了內容也要重來。
         """
         if isinstance(order, ConditionalOrder):
-            return w.is_partially_filled
+            return isinstance(w.triggered, LimitOrder) and order != w.remaining
         return order.qty != w.remaining.qty
 
     def _refuse(self, order: Order, s: Situation, replacing: ClientOrder | None) -> str:

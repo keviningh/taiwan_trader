@@ -12,7 +12,7 @@
 from datetime import date
 from typing import NamedTuple
 
-from engine.gateway.simulation.account import SimAccount
+from engine.gateway.simulation.sim_account import SimAccount
 from engine.messages.market import Status, StatusKind, Trade
 from engine.messages.exchange_order import ExchangeOrder, OrderType, Side, TimeInForce
 from engine.messages.report import (
