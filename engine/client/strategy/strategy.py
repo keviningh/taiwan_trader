@@ -1,0 +1,21 @@
+"""策略的基底。每支策略進來的、交出去的都一樣，外面不用分是哪一支；實際的策略放在 `engine/strategies/`。"""
+
+from abc import ABC, abstractmethod
+
+from engine.client.market.inputs import Input
+from engine.client.market.market_data import MarketData
+from engine.client.order import Order
+from engine.client.strategy.strategy_account import StrategyAccount
+
+
+class Strategy(ABC):
+    """參數由每支策略自己的 `__init__` 收，並在裡面填好 `inputs` 和 `main`。"""
+
+    inputs: dict[str, Input]  # 要哪些資料：名字 -> 宣告
+    main: str  # 哪個名字的 K 收完要問它
+
+    @abstractmethod
+    def decide(self, market: MarketData, account: StrategyAccount) -> list[Order]:
+        """
+        這一刻想要在外面的單，整份重講；沒講到的就撤掉。`market` 只用 `series`，兩個參數都只讀不改。
+        """

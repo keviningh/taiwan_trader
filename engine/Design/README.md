@@ -206,7 +206,7 @@ CSV、即時合的 K、歷史 K 都照這一套。
 | 元件 | 做什麼 |
 |---|---|
 | `MarketData` | 一支策略一個。收成交與交易狀態，照策略的宣告合時間 K、量 K，算指標。同一刻收完的全部更新好，才叫一次策略 |
-| 策略 | `decide` 宣告這一刻想要在外面的單，整份重講；只讀市場資料與自己的帳戶 |
+| 策略 `Strategy` | 每支都繼承同一個基底，外面不用分是哪一支。`decide` 宣告這一刻想要在外面的單，整份重講；只讀市場資料與自己的帳戶 |
 | OMS | 宣告跟在外的單比對，算出新單、改單、撤單；收到回報更新委託狀態。要撤的單結束了才送新單。撤單、平倉只寫在這裡 |
 | 策略的交易規則 | 這支策略的習慣，例如收盤前平倉。跟著策略設定，可以沒有 |
 | 風控 | 保護資金，策略不能關掉。跟交易規則一樣是一條規則一個類別，說這一刻的限制（只准減倉、停、平倉）或擋下一張單，不知道有 OMS |
@@ -214,7 +214,7 @@ CSV、即時合的 K、歷史 K 都照這一套。
 | 執行器 | 把策略端的單轉成交易所收的單，補上有效期間、帳戶、商品。之後加補送、切單 |
 | 策略帳戶 `StrategyAccount` | 一支策略自己的部位、損益、費用，從成交回報算出來（影子帳）。平掉的來回交出去，由外面記；當沖看交易日 |
 
-`MarketData` 的細節見 [market-data.md](market-data.md)；OMS、兩組規則、條件單、執行器見 [oms.md](oms.md)。
+策略和 `StrategyRunner` 的細節見 [strategy.md](strategy.md)；`MarketData` 見 [market-data.md](market-data.md)；OMS、兩組規則、條件單、執行器見 [oms.md](oms.md)。
 
 **對帳**：收到帳戶快照就比，每個合約的部位對各策略的加總。每筆成交後都比一次。對不上就報警，只准減倉。
 決策與規則只讀策略帳戶，不等 Gateway。
@@ -246,11 +246,12 @@ engine/
   gateway/
     simulation/ 模擬 Gateway：收單、撮合、實際帳戶
     live/       （之後）券商的 Gateway
-  client/       策略端。大家都用的（策略端的委託、這一刻的狀況）和策略帳戶放在外層
+  client/       策略端。大家都用的（策略端的委託、這一刻的狀況）放在外層
+    strategy/   策略的基底、StrategyRunner、策略帳戶
     market/     市場資料：策略的宣告、合 K、算指標
     execution/  OMS、一張委託的狀態、條件單、執行器
     rules/      規則的基底、策略的交易規則、風控
-  strategies/   策略
+  strategies/   實際的策略，一支一個檔
   run           組裝：每種模式選哪些零件
 ```
 
@@ -259,8 +260,9 @@ engine/
 | `source/` | `messages`、`clock`、`protocols`、`instrument` | `gateway/`、`client/` |
 | `gateway/` | `messages`、`clock`、`transport`、`instrument`、`fees` | `source/`、`client/` |
 | `client/` 的 `Client`、`MarketData` | `messages`、`clock`、`transport`、`protocols`、`instrument`，和 `client/` 的其他元件 | `source/`、`gateway/` |
-| `client/` 的 `StrategyRunner` | `messages`、`instrument`，和它接的零件 | `clock`、`transport`、`MarketData`、`source/`、`gateway/` |
+| `client/` 的 `StrategyRunner` | `messages`、`instrument`、`fees`，和它接的零件；`MarketData` 只轉交給策略 | `clock`、`transport`、`source/`、`gateway/`、`strategies/` |
 | `client/` 的零件 | `messages`、`instrument`、`fees`；`execution/` 另外可以用 `rules/`，反過來不行 | `clock`、`transport`、其他零件、`source/`、`gateway/` |
+| `strategies/` | `messages`，和 `client/` 的策略基底、宣告、委託、策略帳戶 | `clock`、`transport`、`source/`、`gateway/` |
 | `run` | 全部 | — |
 
 - `engine/` 可以用 `common/`，不可以用 `market_updater/`、`backtest/`。
