@@ -10,9 +10,9 @@ from pathlib import Path
 from common.calendar import TradingCalendar
 from common.products import ProductCatalog
 from engine.assembly import AccountConfig, build_backtest
+from engine.client.client import StrategyConfig
 from engine.client.rules.risk_rules import MarginRule, MaxPosition
 from engine.client.rules.strategy_rules import FlatBeforeClose
-from engine.client.strategy.strategy_runner import StrategyConfig
 from engine.reference.instrument import Instrument
 from engine.source.historical.trade_reader import HistoryTicks
 from engine.strategies.ma_cross_intraday import MaCrossIntraday
@@ -38,29 +38,27 @@ LATENCY = timedelta(milliseconds=300)
 ACCOUNT = AccountConfig(
     name="main",
     fee_plan="TW_RETAIL",
-    strategies=[
-        StrategyConfig(
-            name="ma",
-            strategy=MaCrossIntraday(fast=20, slow=60, qty=1),
-            instrument=TX,
-            initial_capital=2_000_000,
-            strategy_rules=[
-                FlatBeforeClose(
-                    no_new_within=timedelta(minutes=15),
-                    flatten_within=timedelta(minutes=5),
-                    sections=frozenset({"day", "night"}),
-                )
-            ],
-            risk_rules=[
-                MaxPosition(max_position=1),
-                MarginRule(
-                    per_contract=TX.spec.initial_margin,
-                    no_new_below=1.0,
-                    flatten_below=0.5,
-                ),
-            ],
-        ),
-    ],
+    strategy=StrategyConfig(
+        name="ma",
+        strategy=MaCrossIntraday(fast=20, slow=60, qty=1),
+        instrument=TX,
+        initial_capital=2_000_000,
+        strategy_rules=[
+            FlatBeforeClose(
+                no_new_within=timedelta(minutes=15),
+                flatten_within=timedelta(minutes=5),
+                sections=frozenset({"day", "night"}),
+            )
+        ],
+        risk_rules=[
+            MaxPosition(max_position=1),
+            MarginRule(
+                per_contract=TX.spec.initial_margin,
+                no_new_below=1.0,
+                flatten_below=0.5,
+            ),
+        ],
+    ),
 )
 
 
@@ -75,12 +73,12 @@ def main() -> None:
         latency=LATENCY,
     )
     result = engine.run()
-    for name, account in result.accounts.items():
-        print(
-            f"{name}：{len(result.round_trips(name))} 趟，毛損益 {account.realized:,.0f}，"
-            f"手續費 {account.commission:,.0f}，稅 {account.tax:,.0f}，"
-            f"現金 {account.cash:,.0f}，剩 {account.position} 口"
-        )
+    account = result.account
+    print(
+        f"{len(result.round_trips)} 趟，毛損益 {account.realized:,.0f}，"
+        f"手續費 {account.commission:,.0f}，稅 {account.tax:,.0f}，"
+        f"現金 {account.cash:,.0f}，剩 {account.position} 口"
+    )
 
 
 if __name__ == "__main__":

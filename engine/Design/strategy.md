@@ -5,7 +5,6 @@
 | 檔案 | 內容 |
 |---|---|
 | `strategy.py` | `Strategy`：每支策略的基底，寫策略只要看這個檔 |
-| `strategy_runner.py` | `StrategyConfig`：跑一支策略要給什麼；`StrategyRunner`：把一支策略的零件接在一起 |
 | `strategy_account.py` | `StrategyAccount`：這支策略自己的部位、損益、費用 |
 
 `strategies/` 用到 `client/`，反過來不行：框架只認得基底，不認得任何一支策略。
@@ -34,7 +33,7 @@ class MaCrossIntraday(Strategy):
 
 ```python
 StrategyConfig(
-    name="ma",                       # 同一個帳戶裡不能重複，單號用它開頭
+    name="ma",                       # 單號用它開頭
     strategy=MaCrossIntraday(fast=5, slow=20, qty=1),
     instrument=tx,
     initial_capital=1_000_000,
@@ -43,19 +42,20 @@ StrategyConfig(
 )
 ```
 
-## StrategyRunner
+## Client
 
-一支策略一個，執行順序都寫在這裡。不認得時鐘和匯流排：現在幾點由外面傳進來，要送的、發生過的都放在回傳值裡。
+在 `engine/client/client.py`。一支策略的零件都由它接，執行順序寫在這裡：
 
-| 方法 | 照順序做什麼 |
-|---|---|
-| `on_status(status, now)` | 記下交易日、哪一節；開收盤時規則和在外的單再看一次 |
-| `on_trade(trade, now)` | 更新價格 → 條件單有沒有碰到 → 規則再看一次 |
-| `decide(market, now)` | 問策略 → 交給 OMS |
-| `on_report(report, now)` | 先記帳 → 再給 OMS，它才看得到新的部位 |
-| `review(now)` | 時間到了再看一次，什麼時候叫看 `next_check(now)` |
+| 什麼時候 | 方法 | 照順序做什麼 |
+|---|---|---|
+| 開收盤、換交易日 | `_on_status` | 記下交易日、哪一節 → 規則和在外的單再看一次 → 交給 `MarketData` |
+| 來一筆成交 | `_on_trade` | 更新價格 → 條件單有沒有碰到 → 規則再看一次 → 交給 `MarketData` 合 K |
+| K 收完了 | `_decide` | 問策略 → 交給 OMS |
+| 來一個回報 | `_on_report` | 先記帳 → 再給 OMS，它才看得到新的部位 |
+| 時間到了 | `_on_time` | 規則和在外的單再看一次；什麼時候要叫由 OMS 的 `next_check` 說 |
+| 來一份帳戶快照 | `_on_account` | 跟策略帳戶的部位核對 |
 
-OMS 要做的事經過條件單、執行器變成請求。回傳的有兩種：請求送 Gateway；平掉的來回、擋下的單、平不掉的通知拿去記錄。
+要送的都走 `_send`：條件單 → 執行器 → 送去 Gateway。平掉的來回、擋下的單、平不掉的通知發到 `log`。
 
 - **收盤那一刻收完的 K 不問策略**：已經送不出單，問了只會多出一批擋單。做預約單時要改成會問，只有日 K 的策略才能跑。
 - **規則說停（`HALT`）也不問**；只准減倉、平倉時照問，由 OMS 改寫。

@@ -8,12 +8,11 @@ from pathlib import Path
 from typing import NamedTuple
 
 from common.calendar import TradingCalendar
-from engine.client.client import Client, LogEntry
+from engine.client.client import Client, LogItem, StrategyConfig
 from engine.client.market.inputs import TimeBars
 from engine.client.rules.risk_rules import FlatAtExpiry
 from engine.client.rules.strategy_rules import FlatBeforeClose
 from engine.client.strategy.strategy_account import RoundTrip, StrategyAccount
-from engine.client.strategy.strategy_runner import StrategyConfig
 from engine.gateway.simulation.sim_account import SimAccount
 from engine.gateway.simulation.sim_gateway import SimGateway
 from engine.messages.market import Status, Trade
@@ -25,24 +24,21 @@ from engine.source.historical.trade_reader import HistoryBars, TradeReader
 
 
 class AccountConfig(NamedTuple):
-    """一個券商帳戶，和在裡面跑的策略。每種模式給同一份。"""
+    """一個券商帳戶，和它跑的策略。每種模式給同一份。"""
 
     name: str
     fee_plan: str  # 照哪個收費方案（fee_plans.json）
-    strategies: list[StrategyConfig]  # 每支的 `initial_capital` 是這個帳戶分給它的
+    strategy: StrategyConfig
 
 
 class RunResult(NamedTuple):
-    accounts: dict[str, StrategyAccount]  # 策略名字 -> 跑完時的帳戶
-    log: list[LogEntry]
+    account: StrategyAccount  # 跑完時的帳戶
+    log: list[LogItem]
 
-    def round_trips(self, strategy: str) -> list[RoundTrip]:
-        """這支策略的每一趟來回，照平倉先後。"""
-        return [
-            e.item
-            for e in self.log
-            if e.strategy == strategy and isinstance(e.item, RoundTrip)
-        ]
+    @property
+    def round_trips(self) -> list[RoundTrip]:
+        """每一趟來回，照平倉先後。"""
+        return [x for x in self.log if isinstance(x, RoundTrip)]
 
 
 class Engine:
@@ -61,19 +57,17 @@ class Engine:
         self._source = source
         self._gateway = gateway
         self._client = client
-        self._log: list[LogEntry] = []
+        self._log: list[LogItem] = []
         bus.subscribe(LOG, self._log.append)
 
     def run(self) -> RunResult:
-        # 啟動期補歷史接在這裡；還沒做，所以每支策略都從第一天開始累積
-        for name, market in self._client.markets.items():
-            if missing := market.missing():
-                print(f"{name}：還沒湊滿，累積夠了才開始問策略 {missing}")
+        # 啟動期補歷史接在這裡；還沒做，所以從第一天開始累積
+        if missing := self._client.market.missing():
+            print(f"還沒湊滿，累積夠了才開始問策略：{missing}")
 
         self._source.start(self._on_data)
         self._clock.run()
-        accounts = {name: r.account for name, r in self._client.runners.items()}
-        return RunResult(accounts, self._log)
+        return RunResult(self._client.account, self._log)
 
     def _on_data(self, item: Status | Trade) -> None:
         """每一筆行情先給 Gateway，再上匯流排給策略端。"""
@@ -95,32 +89,24 @@ def build_backtest(
     回測。`first_day`、`last_day` 是交易日（含），`reader` 決定成交從哪讀。
     `slippage_ticks`：市價單往不利的方向滑幾跳；`latency`：跟 Gateway 往來的單程延遲。
     """
-    if not account.strategies:
-        raise ValueError(f"帳戶 {account.name} 裡沒有策略")
-    for c in account.strategies:
-        _check_sections(c)
-        _check_reader(c, reader)
-    strategies = [_with_expiry(c) for c in account.strategies]
-    instruments = {c.instrument.symbol: c.instrument for c in strategies}
-    if len(instruments) != 1:
-        raise ValueError(f"一次只能跑一個合約：{sorted(instruments)}")
-    [instrument] = instruments.values()
+    _check_sections(account.strategy)
+    _check_reader(account.strategy, reader)
+    strategy = _with_expiry(account.strategy)
+    instrument = strategy.instrument
     calendar = TradingCalendar.load(reference_path, instrument.spec.calendar_name)
-    fee_plans = FeePlans.load(reference_path)
-    fees = {
-        symbol: fee_plans.fees(account.fee_plan, i.spec)
-        for symbol, i in instruments.items()
-    }
+    fees = FeePlans.load(reference_path).fees(account.fee_plan, instrument.spec)
 
     clock = SimulatedClock()
     bus = Bus(clock, latency)
     source = HistoricalSource(clock, instrument, reader, first_day, last_day, calendar)
-    capital = sum(c.initial_capital for c in strategies)  # 分出去的總和
-    sim_account = SimAccount(account.name, capital, list(instruments.values()), fees)
-    gateway = SimGateway(
-        clock, bus, list(instruments.values()), [sim_account], slippage_ticks
+    sim_account = SimAccount(
+        account.name,
+        strategy.initial_capital,
+        [instrument],
+        {instrument.symbol: fees},
     )
-    client = Client(clock, bus, account.name, strategies, fees)
+    gateway = SimGateway(clock, bus, [instrument], [sim_account], slippage_ticks)
+    client = Client(clock, bus, account.name, strategy, fees)
     return Engine(clock, bus, source, gateway, client)
 
 

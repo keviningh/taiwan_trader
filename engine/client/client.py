@@ -1,27 +1,29 @@
 """
-策略端，一個帳戶一個：接匯流排和時鐘，自己只轉送。每支策略一個 `StrategyRunner` 和一個 `MarketData`。
+策略端：一支策略，和它的 OMS、條件單、執行器、策略帳戶、市場資料。零件之間互不認得，執行順序都寫在這裡。
 
-- 成交先給 `StrategyRunner`（停損先看到這個價格），再給 `MarketData` 合 K；K 收完了再叫 `StrategyRunner` 問策略。
-- `StrategyRunner` 交出來的請求送 Gateway，其他的發到 `log`；然後照它說的時間排計時器。
-- 收到帳戶快照就跟各策略的部位加總核對。
+- 成交：條件單有沒有碰到 → 照新的價格再看一次規則 → 合 K，K 收完了問策略。
+- 回報：先記帳 → 再給 OMS，它才看得到新的部位。
+- OMS 要做的事經過條件單、執行器變成請求，送去 Gateway；平掉的來回、擋下的單、平不掉的通知發到 `log`。
+- 每次都照 `next_check` 排計時器：到了時間，沒有行情也會再看一次規則。
 """
 
-from collections import defaultdict
-from functools import partial
+from datetime import date
 from typing import NamedTuple
 
-from engine.client.execution.order_manager import Blocked, Stuck
+from common.sessions import DatedSection
+from engine.client.execution.conditional_book import ConditionalBook
+from engine.client.execution.executor import Executor
+from engine.client.execution.order_manager import Blocked, OrderManager, Output, Stuck
 from engine.client.market.market_data import MarketData
-from engine.client.strategy.strategy_account import RoundTrip
-from engine.client.strategy.strategy_runner import (
-    Output,
-    StrategyConfig,
-    StrategyRunner,
-)
-from engine.messages.market import Status, Trade
-from engine.messages.report import AccountSnapshot, Report
-from engine.messages.request import NewOrder, Request
+from engine.client.order import Submit
+from engine.client.rules.rule import Limit, Rule, RuleSet
+from engine.client.situation import Situation
+from engine.client.strategy.strategy import Strategy
+from engine.client.strategy.strategy_account import RoundTrip, StrategyAccount
+from engine.messages.market import Status, StatusKind, Trade
+from engine.messages.report import AccountSnapshot, OrderFilled, Report
 from engine.reference.fees import Fees
+from engine.reference.instrument import Instrument
 from engine.runtime.clock import Clock, Timer
 from engine.runtime.transport import (
     GATEWAY,
@@ -33,12 +35,18 @@ from engine.runtime.transport import (
     trade_topic,
 )
 
+LogItem = RoundTrip | Blocked | Stuck  # 發到 `log` 的
 
-class LogEntry(NamedTuple):
-    """發到 `log` 的一件事。"""
 
-    strategy: str
-    item: RoundTrip | Blocked | Stuck
+class StrategyConfig(NamedTuple):
+    """跑一支策略要給的東西。"""
+
+    name: str  # 單號用它開頭
+    strategy: Strategy
+    instrument: Instrument
+    initial_capital: float
+    strategy_rules: list[Rule]  # 這支策略的交易規則，沒有就寫 []
+    risk_rules: list[Rule]  # 風控
 
 
 class Client:
@@ -47,94 +55,134 @@ class Client:
         clock: Clock,
         bus: Bus,
         account_name: str,
-        configs: list[StrategyConfig],
-        fees: dict[str, Fees],
+        config: StrategyConfig,
+        fees: Fees,
     ) -> None:
-        """`account_name` 是下單用的券商帳戶。`fees`：合約代號 -> 那個合約的費用。"""
+        """`account_name` 是下單用的券商帳戶。"""
+        instrument = config.instrument
         self._clock = clock
         self._bus = bus
-        # 以下都是 策略名字 -> 它的東西
-        self.runners: dict[str, StrategyRunner] = {}
-        self.markets: dict[str, MarketData] = {}
-        self._timers: dict[str, Timer] = {}  # 下一次叫 review
-        self._names: dict[str, list[str]] = defaultdict(list)  # 合約 -> 做它的策略
-        self._owners: dict[str, str] = {}  # 單號 -> 哪支策略的
+        self._symbol = instrument.symbol
+        self._strategy = config.strategy
+        self._oms = OrderManager(
+            config.name,
+            instrument,
+            strategy_rules=RuleSet(config.strategy_rules),
+            risk_rules=RuleSet(config.risk_rules),
+        )
+        self._book = ConditionalBook()
+        self._executor = Executor(account_name, instrument.symbol)
+        self.account = StrategyAccount(config.initial_capital, instrument, fees)
+        self.market = MarketData(
+            clock,
+            instrument,
+            config.strategy.inputs,
+            config.strategy.main,
+            on_ready=self._decide,
+        )
 
-        for c in configs:
-            if c.name in self.runners:
-                raise ValueError(f"策略名字重複：{c.name}")
-            symbol = c.instrument.symbol
-            self.runners[c.name] = StrategyRunner(c, account_name, fees[symbol])
-            self.markets[c.name] = MarketData(
-                clock,
-                c.instrument,
-                c.strategy.inputs,
-                c.strategy.main,
-                on_ready=partial(self._decide, c.name),
-            )
-            self._names[symbol].append(c.name)
+        self._trading_date: date | None = None  # 第一節開盤前是 None
+        self._section: DatedSection | None = None  # 現在開著的；收著是 None
+        self._price: float | None = None  # 最新成交價
+        self._tags: dict[str, str] = {}  # 這一節送出的單號 -> 標記，成交回報沒有帶
+        self._timer: Timer | None = None  # 下一次再看規則
 
-        for symbol in self._names:
-            bus.subscribe(trade_topic(symbol), self._on_trade)
-            bus.subscribe(status_topic(symbol), self._on_status)
+        bus.subscribe(trade_topic(self._symbol), self._on_trade)
+        bus.subscribe(status_topic(self._symbol), self._on_status)
         bus.subscribe(report_topic(account_name), self._on_report)
         bus.subscribe(account_topic(account_name), self._on_account)
 
-    # ---- 匯流排、時鐘來的 ----
+    # ---- 匯流排來的 ----
 
     def _on_status(self, status: Status) -> None:
-        for name in self._names[status.symbol]:
-            self._emit(name, self.runners[name].on_status(status, self._clock.now()))
-            self.markets[name].on_status(status)
+        if status.kind is StatusKind.DAY_CHANGE:
+            self._trading_date = status.trading_date
+        elif status.kind is StatusKind.OPEN:
+            self._section = DatedSection(status.section, status.dt, status.closes_at)
+            self._tags.clear()  # 上一節的單都結束了
+        elif status.kind is StatusKind.CLOSE:
+            self._section = None
+        self._review()
+        self.market.on_status(status)
 
     def _on_trade(self, trade: Trade) -> None:
-        for name in self._names[trade.symbol]:
-            self._emit(name, self.runners[name].on_trade(trade, self._clock.now()))
-            self.markets[name].on_trade(trade)
-
-    def _decide(self, name: str) -> None:
-        """這支策略的 `main` 收完了。"""
-        out = self.runners[name].decide(self.markets[name], self._clock.now())
-        self._emit(name, out)
+        self._price = trade.price
+        for triggered in self._book.on_trade(trade, self._situation()):
+            self._send(self._oms.on_triggered(triggered))
+        self._review()
+        self.market.on_trade(trade)
 
     def _on_report(self, report: Report) -> None:
-        name = self._owners[report.order_id]
-        self._emit(name, self.runners[name].on_report(report, self._clock.now()))
+        if isinstance(report, OrderFilled):
+            tag = self._tags[report.order_id]
+            for closed in self.account.apply_fill(report, self._trading_date, tag):
+                self._bus.publish(LOG, closed)
+        self._send(self._oms.on_report(report, self._situation()))
+        self._schedule()
 
     def _on_account(self, snapshot: AccountSnapshot) -> None:
-        """成交回報比快照先到，所以這時候部位應該一樣；不一樣就是程式有錯。"""
-        theirs = {p.symbol: p.qty for p in snapshot.positions}
-        for symbol, names in self._names.items():
-            ours = sum(self.runners[name].account.position for name in names)
-            if ours != theirs.get(symbol, 0):
-                raise RuntimeError(
-                    f"{snapshot.dt} {symbol} 對帳不符：券商 {theirs.get(symbol, 0)} 口，策略加總 {ours} 口"
-                )
+        """跟券商對帳。成交回報比快照先到，所以這時候部位應該一樣；不一樣就是程式有錯。"""
+        positions = {p.symbol: p.qty for p in snapshot.positions}
+        theirs, ours = positions.get(self._symbol, 0), self.account.position
+        if ours != theirs:
+            raise RuntimeError(
+                f"{snapshot.dt} {self._symbol} 對帳不符：券商 {theirs} 口，策略 {ours} 口"
+            )
 
-    def _on_time(self, name: str) -> None:
-        del self._timers[name]
-        self._emit(name, self.runners[name].review(self._clock.now()))
+    # ---- 做決定 ----
 
-    # ---- 送出去 ----
+    def _decide(self) -> None:
+        """`main` 收完了：問策略想要哪些單。收盤了、或規則說停，就不問。"""
+        s = self._situation()
+        if not s.is_open:
+            return
+        restriction = self._oms.restriction(s)
+        if restriction is not None and restriction.limit is Limit.HALT:
+            return
+        orders = self._strategy.decide(self.market, self.account)
+        self._send(self._oms.declare(orders, s))
+        self._schedule()
 
-    def _emit(self, name: str, outputs: list[Output]) -> None:
+    def _review(self) -> None:
+        """照現在的狀況再看一次規則和在外的單。"""
+        self._send(self._oms.review(self._situation()))
+        self._schedule()
+
+    def _situation(self) -> Situation:
+        account = self.account
+        return Situation(
+            now=self._clock.now(),
+            trading_date=self._trading_date,
+            section=self._section,
+            position=account.position,
+            equity=account.cash if self._price is None else account.equity(self._price),
+        )
+
+    # ---- 送出去、排計時器 ----
+
+    def _send(self, outputs: list[Output]) -> None:
+        """OMS 要做的事經過條件單、執行器，送去 Gateway；擋下的單和平不掉的通知拿去記。"""
         for x in outputs:
-            if isinstance(x, Request):
-                if isinstance(x, NewOrder):
-                    self._owners[x.order_id] = name
-                self._bus.send(GATEWAY, x)
-            else:
-                self._bus.publish(LOG, LogEntry(name, x))
-        self._schedule(name)
+            if isinstance(x, Blocked | Stuck):
+                self._bus.publish(LOG, x)
+                continue
+            for action in self._book.on_action(x):
+                if isinstance(action, Submit):
+                    self._tags[action.order_id] = action.order.tag
+                for request in self._executor.on_action(action, self._clock.now()):
+                    self._bus.send(GATEWAY, request)
 
-    def _schedule(self, name: str) -> None:
-        """照 `next_check` 排計時器；時間沒變就不動。"""
-        at = self.runners[name].next_check(self._clock.now())
-        timer = self._timers.get(name)
-        if timer is not None:
-            if timer.dt == at:
+    def _schedule(self) -> None:
+        """照 `next_check` 排下一次 `_review`；時間沒變就不動。"""
+        at = self._oms.next_check(self._situation())
+        if self._timer is not None:
+            if self._timer.dt == at:
                 return
-            timer.cancel()
-            del self._timers[name]
+            self._timer.cancel()
+            self._timer = None
         if at is not None:
-            self._timers[name] = self._clock.set_timer(at, partial(self._on_time, name))
+            self._timer = self._clock.set_timer(at, self._on_time)
+
+    def _on_time(self) -> None:
+        self._timer = None
+        self._review()
