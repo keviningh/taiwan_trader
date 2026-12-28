@@ -1,17 +1,13 @@
 """
-歷史 K 棒（market_updater 建的 CSV），拆成近似的 tick：只有 K 棒的時段用它代替 tick。
+歷史資料怎麼讀：某個合約某個交易日的成交。只管打開檔案，不知道時鐘；什麼時候放出去由 `HistoricalSource` 決定。
 
-| 週期 | 檔案 | 交易日 | 拆出的 tick 在 |
-|---|---|---|---|
-| `m1` | `<合約>_m1.csv` | 交易日欄 | 這根收完前 1 秒（08:46 那根在 08:45:59） |
-| `d` | `<代號>_d.csv` | 交易日欄 | 當天最後一節收盤前 1 秒（股票 13:29:59） |
-
-收完之前看不到，又要在收 K 的計時器（收完那一刻）之前到，所以都放在收完前 1 秒。
-收比開高走 開→低→高→收，否則 開→高→低→收，相鄰同價合併；量平均分，除不盡的零頭從第一筆起各多 1。
-合回來的開高低收量跟原本一樣。
+    TradeReader     基底
+    HistoryTicks    讀真的 tick
+    HistoryBars     讀 K 棒，拆成近似的 tick
 """
 
 import csv
+from abc import ABC, abstractmethod
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -21,7 +17,64 @@ from engine.messages.market import Trade
 _BEFORE_END = timedelta(seconds=1)
 
 
-class HistoryBars:
+class TradeReader(ABC):
+    @abstractmethod
+    def trades(
+        self, symbol: str, day: date, sections: list[DatedSection]
+    ) -> list[Trade]:
+        """照時間排；沒有資料就是沒有成交。`sections` 是那天的每一節，用不到的忽略。"""
+
+
+class HistoryTicks(TradeReader):
+    """
+    真的 tick：WonderTrader 的 dsb 檔，`<合約>/<合約>_tick_<交易日>.dsb`。整個 engine 只有這裡 import wtpy；
+    之後換格式只換這個類別。
+    """
+
+    def __init__(self, tick_dir: Path) -> None:
+        self._tick_dir = tick_dir
+
+    def trades(
+        self, symbol: str, day: date, sections: list[DatedSection]
+    ) -> list[Trade]:
+        """這個合約這一天的成交，照檔案順序（同一秒的先後就是檔案順序）；沒有檔就是沒有成交。"""
+        path = self._tick_dir / symbol / f"{symbol}_tick_{day:%Y%m%d}.dsb"
+        if not path.exists():
+            return []
+        # 用到才 import：只跑 1 分 K 的環境不用裝 wtpy
+        from wtpy.wrapper.WtDtHelper import WtDataHelper  # noqa: PLC0415
+
+        data = WtDataHelper().read_dsb_ticks(str(path))
+        if data is None or len(data) == 0:
+            return []
+        df = data.to_df()
+        # `time` 是完整的 YYYYMMDDHHMMSSmmm；資料只到秒，毫秒恆為 000
+        return [
+            Trade(
+                datetime.strptime(str(int(t))[:14], "%Y%m%d%H%M%S"),
+                symbol,
+                day,
+                float(p),
+                float(v),
+            )
+            for t, p, v in zip(df["time"], df["price"], df["volume"])
+        ]
+
+
+class HistoryBars(TradeReader):
+    """
+    歷史 K 棒（market_updater 建的 CSV），拆成近似的 tick：只有 K 棒的時段用它代替 tick。
+
+    | 週期 | 檔案 | 交易日 | 拆出的 tick 在 |
+    |---|---|---|---|
+    | `m1` | `<合約>_m1.csv` | 交易日欄 | 這根收完前 1 秒（08:46 那根在 08:45:59） |
+    | `d` | `<代號>_d.csv` | 交易日欄 | 當天最後一節收盤前 1 秒（股票 13:29:59） |
+
+    收完之前看不到，又要在收 K 的計時器（收完那一刻）之前到，所以都放在收完前 1 秒。
+    收比開高走 開→低→高→收，否則 開→高→低→收，相鄰同價合併；量平均分，除不盡的零頭從第一筆起各多 1。
+    合回來的開高低收量跟原本一樣。
+    """
+
     def __init__(self, csv_dir: Path, period: str) -> None:
         """`period` 是 "m1" 或 "d"，一定要寫：檔案缺了不會自己改用另一種。"""
         if period not in ("m1", "d"):

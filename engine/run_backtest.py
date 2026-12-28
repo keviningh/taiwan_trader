@@ -14,7 +14,7 @@ from engine.client.rules.risk_rules import MarginRule, MaxPosition
 from engine.client.rules.strategy_rules import FlatBeforeClose
 from engine.client.strategy.strategy_runner import StrategyConfig
 from engine.reference.instrument import Instrument
-from engine.source.historical.history_ticks import HistoryTicks
+from engine.source.historical.trade_reader import HistoryTicks
 from engine.strategies.ma_cross_intraday import MaCrossIntraday
 
 STORAGE = Path(__file__).resolve().parent.parent / "storage"

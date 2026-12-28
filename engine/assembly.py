@@ -20,12 +20,8 @@ from engine.messages.market import Status, Trade
 from engine.reference.fees import FeePlans
 from engine.runtime.clock import SimulatedClock
 from engine.runtime.transport import LOG, Bus, status_topic, trade_topic
-from engine.source.historical.historical_source import (
-    Feed,
-    HistoricalSource,
-    TradeReader,
-)
-from engine.source.historical.history_bars import HistoryBars
+from engine.source.historical.historical_source import HistoricalSource
+from engine.source.historical.trade_reader import HistoryBars, TradeReader
 
 
 class AccountConfig(NamedTuple):
@@ -106,10 +102,10 @@ def build_backtest(
         _check_reader(c, reader)
     strategies = [_with_expiry(c) for c in account.strategies]
     instruments = {c.instrument.symbol: c.instrument for c in strategies}
-    calendar_names = {i.spec.calendar_name for i in instruments.values()}
-    if len(calendar_names) != 1:
-        raise ValueError(f"一次只能跑同一份日曆的商品：{calendar_names}")
-    calendar = TradingCalendar.load(reference_path, calendar_names.pop())
+    if len(instruments) != 1:
+        raise ValueError(f"一次只能跑一個合約：{sorted(instruments)}")
+    [instrument] = instruments.values()
+    calendar = TradingCalendar.load(reference_path, instrument.spec.calendar_name)
     fee_plans = FeePlans.load(reference_path)
     fees = {
         symbol: fee_plans.fees(account.fee_plan, i.spec)
@@ -118,8 +114,7 @@ def build_backtest(
 
     clock = SimulatedClock()
     bus = Bus(clock, latency)
-    feeds = [Feed(i, reader) for i in instruments.values()]
-    source = HistoricalSource(clock, feeds, first_day, last_day, calendar)
+    source = HistoricalSource(clock, instrument, reader, first_day, last_day, calendar)
     capital = sum(c.initial_capital for c in strategies)  # 分出去的總和
     sim_account = SimAccount(account.name, capital, list(instruments.values()), fees)
     gateway = SimGateway(
