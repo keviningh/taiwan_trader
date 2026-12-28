@@ -38,15 +38,17 @@ from engine.runtime.transport import (
 LogItem = RoundTrip | Blocked | Stuck  # 發到 `log` 的
 
 
-class StrategyConfig(NamedTuple):
-    """跑一支策略要給的東西。"""
+class AccountConfig(NamedTuple):
+    """下單用的券商帳戶。"""
 
-    name: str  # 單號用它開頭
-    strategy: Strategy
-    instrument: Instrument
+    name: str
     initial_capital: float
-    strategy_rules: list[Rule]  # 這支策略的交易規則，沒有就寫 []
-    risk_rules: list[Rule]  # 風控
+    fees: Fees  # 這個帳戶的收費方案下，要跑的合約的費用
+
+
+class StrategyConfig(NamedTuple):
+    strategy: Strategy
+    rules: list[Rule]  # 這支策略的交易規則，沒有就寫 []
 
 
 class Client:
@@ -54,30 +56,30 @@ class Client:
         self,
         clock: Clock,
         bus: Bus,
-        account_name: str,
-        config: StrategyConfig,
-        fees: Fees,
+        instrument: Instrument,
+        account: AccountConfig,
+        strategy: StrategyConfig,
+        risk_rules: list[Rule],
     ) -> None:
-        """`account_name` 是下單用的券商帳戶。"""
-        instrument = config.instrument
         self._clock = clock
         self._bus = bus
         self._symbol = instrument.symbol
-        self._strategy = config.strategy
+        self._strategy = strategy.strategy
         self._oms = OrderManager(
-            config.name,
             instrument,
-            strategy_rules=RuleSet(config.strategy_rules),
-            risk_rules=RuleSet(config.risk_rules),
+            strategy_rules=RuleSet(strategy.rules),
+            risk_rules=RuleSet(risk_rules),
         )
         self._book = ConditionalBook()
-        self._executor = Executor(account_name, instrument.symbol)
-        self.account = StrategyAccount(config.initial_capital, instrument, fees)
+        self._executor = Executor(account.name, instrument.symbol)
+        self.account = StrategyAccount(
+            account.initial_capital, instrument, account.fees
+        )
         self.market = MarketData(
             clock,
             instrument,
-            config.strategy.inputs,
-            config.strategy.main,
+            self._strategy.inputs,
+            self._strategy.main,
             on_ready=self._decide,
         )
 
@@ -89,8 +91,8 @@ class Client:
 
         bus.subscribe(trade_topic(self._symbol), self._on_trade)
         bus.subscribe(status_topic(self._symbol), self._on_status)
-        bus.subscribe(report_topic(account_name), self._on_report)
-        bus.subscribe(account_topic(account_name), self._on_account)
+        bus.subscribe(report_topic(account.name), self._on_report)
+        bus.subscribe(account_topic(account.name), self._on_account)
 
     # ---- 匯流排來的 ----
 

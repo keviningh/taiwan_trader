@@ -67,13 +67,10 @@ Output = Action | Blocked | Stuck
 class OrderManager:
     def __init__(
         self,
-        strategy: str,
         instrument: Instrument,
         strategy_rules: RuleSet,
         risk_rules: RuleSet,
     ) -> None:
-        """`strategy`：策略的名字，放在單號前面，同一個帳戶的幾支策略才不會撞號。"""
-        self._strategy = strategy
         self._instrument = instrument
         self._rule_sets = (strategy_rules, risk_rules)  # 一樣嚴時，策略的規則在前
         self._numbers = itertools.count(1)
@@ -351,7 +348,7 @@ class OrderManager:
             if why := self._refuse(order, s, replacing=None):
                 blocked += self._block_or_hold(order, why, s)
                 continue
-            order_id = f"{self._strategy}-{next(self._numbers)}"
+            order_id = str(next(self._numbers))
             is_exit = only_reduces(order, s.position)
             w = ClientOrder(order_id, order, is_exit=is_exit)
             self._open[w.id] = w

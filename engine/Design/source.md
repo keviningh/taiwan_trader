@@ -17,7 +17,7 @@
 ## 播放：`HistoricalSource`
 
 ```python
-HistoricalSource(clock, instrument, reader, first_day, last_day, calendar)
+HistoricalSource(clock, instrument, reader, first_day, last_day)
 source.start(on_data)
 ```
 
@@ -86,9 +86,9 @@ days    = HistoryBars(ROOT / "storage" / "csv", period="d")
 tx   = Instrument.load("TAIFEX.TX.202608", catalog, calendar)
 tsmc = Instrument.load("TWSE.STK.2330", catalog, calendar)
 
-HistoricalSource(clock, tx, ticks, first_day, last_day, calendar)     # 真 tick
-HistoricalSource(clock, tx, minutes, first_day, last_day, calendar)   # 1 分 K
-HistoricalSource(clock, tsmc, days, first_day, last_day, calendar)    # 日 K
+HistoricalSource(clock, tx, ticks, first_day, last_day)     # 真 tick
+HistoricalSource(clock, tx, minutes, first_day, last_day)   # 1 分 K
+HistoricalSource(clock, tsmc, days, first_day, last_day)    # 日 K
 ```
 
 ## 還沒做

@@ -13,7 +13,7 @@
 ## 介面
 
 ```python
-OrderManager(strategy, instrument, strategy_rules, risk_rules)
+OrderManager(instrument, strategy_rules, risk_rules)
 
 oms.declare(orders, s)     # 策略說這一刻想要哪些單，整份重講
 oms.on_report(report, s)   # 收到回報；s 的部位要已經算進這次成交
@@ -36,7 +36,7 @@ oms.restriction(s)         # 現在最嚴的限制；是「停」就不問策略
 | 可以不設嗎 | 可以，例如留倉的策略不設收盤前平倉 | 策略不能關掉 |
 | 有哪些 | `FlatBeforeClose` | `FlatAtExpiry`、`MaxPosition`、`MarginRule`、`DailyLossLimit` |
 
-- **跟策略放在同一份設定，不寫在策略裡**：同一支策略可以換規則跑。也不能寫在 `decide` 裡：K 收完才會問策略，13:40 不一定有 K 收完。
+- **策略的交易規則跟策略放在同一份設定，不寫在策略裡**：同一支策略可以換規則跑。也不能寫在 `decide` 裡：K 收完才會問策略，13:40 不一定有 K 收完。
 - **一條規則可以說兩件事**：這一刻的限制（`limit`），或不收哪一張單（`refuse`）。
 - **限制有三級**，同時成立照最嚴的，所以風控只會更嚴：平倉 > 停 > 只准減倉。每次用到都重算，不用記得解除。
 - **只准減倉時，每張單各自不超過部位就留著**，不看加總，停損和停利才不會被撤掉一張。`MarginRule` 也不擋減倉的單：保證金越不夠，越需要停損。

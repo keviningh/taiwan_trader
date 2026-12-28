@@ -14,7 +14,6 @@ from collections.abc import Callable, Iterator
 from datetime import date, datetime
 from functools import partial
 
-from common.calendar import TradingCalendar
 from common.sessions import DatedSection
 from engine.messages.market import Status, StatusKind, Trade
 from engine.reference.instrument import Instrument
@@ -37,7 +36,6 @@ class HistoricalSource:
         reader: TradeReader,
         first_day: date,
         last_day: date,
-        calendar: TradingCalendar,
     ) -> None:
         """`reader` 決定成交從哪讀；`first_day`、`last_day` 是交易日（含）。"""
         if first_day > last_day:
@@ -47,7 +45,6 @@ class HistoricalSource:
         self._reader = reader
         self._first_day = first_day
         self._last_day = last_day
-        self._calendar = calendar
         self._items: Iterator[_Entry] | None = None
         self._on_data: OnData | None = None
 
@@ -71,7 +68,7 @@ class HistoricalSource:
 
     def _entries(self) -> Iterator[_Entry]:
         instrument = self._instrument
-        for day in self._calendar.trading_days(self._first_day, self._last_day):
+        for day in instrument.calendar.trading_days(self._first_day, self._last_day):
             if instrument.expires_at and day > instrument.expires_at.date():
                 return
             sections = instrument.sections_on(day)

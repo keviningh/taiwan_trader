@@ -1,5 +1,5 @@
 """
-一個合約的全部規格。組裝時每個合約建一個，發給要用的元件：其他地方不拆代號、不查商品目錄、不認得日曆。
+一個合約的全部規格。組裝時每個合約建一個，發給要用的元件：其他地方不拆代號、不查商品目錄，日曆也跟它拿。
 手續費看帳戶用哪個收費方案，不在這裡，見 fees.py。
 """
 
@@ -19,6 +19,7 @@ class Instrument:
         self._parsed = Symbol.parse(symbol)
         self._sessions = ProductSessions(spec, calendar)
         self.symbol = symbol
+        self.calendar = calendar
         self.spec = spec  # 乘數、跳動、稅率、保證金、一張單的數量上限
         # 最後交易日的收盤；不會到期的（股票）是 None
         self.expires_at: datetime | None = self._sessions.expiry_close(self._parsed)

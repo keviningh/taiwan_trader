@@ -33,14 +33,12 @@ class MaCrossIntraday(Strategy):
 
 ```python
 StrategyConfig(
-    name="ma",                       # 單號用它開頭
     strategy=MaCrossIntraday(fast=5, slow=20, qty=1),
-    instrument=tx,
-    initial_capital=1_000_000,
-    strategy_rules=[FlatBeforeClose(...)],   # 沒有就寫 []
-    risk_rules=[MaxPosition(max_position=1)],
+    rules=[FlatBeforeClose(...)],   # 這支策略的交易規則，沒有就寫 []
 )
 ```
+
+合約、資金、風控不在這裡：換策略不用動它們，見 [README.md](README.md) 的「組裝與啟動」。
 
 ## Client
 

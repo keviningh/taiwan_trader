@@ -9,10 +9,11 @@ from pathlib import Path
 
 from common.calendar import TradingCalendar
 from common.products import ProductCatalog
-from engine.assembly import AccountConfig, build_backtest
-from engine.client.client import StrategyConfig
+from engine.assembly import BacktestConfig, build_backtest
+from engine.client.client import AccountConfig, StrategyConfig
 from engine.client.rules.risk_rules import MarginRule, MaxPosition
 from engine.client.rules.strategy_rules import FlatBeforeClose
+from engine.reference.fees import FeePlans
 from engine.reference.instrument import Instrument
 from engine.source.historical.trade_reader import HistoryTicks
 from engine.strategies.ma_cross_intraday import MaCrossIntraday
@@ -20,57 +21,55 @@ from engine.strategies.ma_cross_intraday import MaCrossIntraday
 STORAGE = Path(__file__).resolve().parent.parent / "storage"
 REFERENCE = STORAGE / "reference"
 
-# ---- 跑哪個合約、哪幾天 ----
+# ---- 哪個合約：規格、日曆、費用都在這裡查好，後面不再讀設定檔 ----
 TX = Instrument.load(
     "TAIFEX.TX.202611",
     ProductCatalog.load(REFERENCE),
     TradingCalendar.load(REFERENCE, "TAIWAN"),
 )
-FIRST_DAY = date(2026, 11, 2)  # 交易日，兩端都含
-LAST_DAY = date(2026, 11, 18)
-READER = HistoryTicks(STORAGE / "bin" / "ticks")  # HistoryBars(STORAGE / "csv", "m1")
+TX_FEES = FeePlans.load(REFERENCE).fees("TW_RETAIL", TX.spec)
 
-# ---- 成交的假設 ----
-SLIPPAGE_TICKS = 1
-LATENCY = timedelta(milliseconds=300)
+ACCOUNT = AccountConfig(name="main", initial_capital=2_000_000, fees=TX_FEES)
 
-# ---- 帳戶和策略 ----
-ACCOUNT = AccountConfig(
-    name="main",
-    fee_plan="TW_RETAIL",
-    strategy=StrategyConfig(
-        name="ma",
-        strategy=MaCrossIntraday(fast=20, slow=60, qty=1),
-        instrument=TX,
-        initial_capital=2_000_000,
-        strategy_rules=[
-            FlatBeforeClose(
-                no_new_within=timedelta(minutes=15),
-                flatten_within=timedelta(minutes=5),
-                sections=frozenset({"day", "night"}),
-            )
-        ],
-        risk_rules=[
-            MaxPosition(max_position=1),
-            MarginRule(
-                per_contract=TX.spec.initial_margin,
-                no_new_below=1.0,
-                flatten_below=0.5,
-            ),
-        ],
+STRATEGY = StrategyConfig(
+    strategy=MaCrossIntraday(fast=20, slow=60, qty=1),
+    rules=[
+        FlatBeforeClose(
+            no_new_within=timedelta(minutes=15),
+            flatten_within=timedelta(minutes=5),
+            sections=frozenset({"day", "night"}),
+        )
+    ],
+)
+
+# 風控：換策略也一樣要守
+RISK_RULES = [
+    MaxPosition(max_position=1),
+    MarginRule(
+        per_contract=TX.spec.initial_margin,
+        no_new_below=1.0,
+        flatten_below=0.5,
     ),
+]
+
+BACKTEST = BacktestConfig(
+    reader=HistoryTicks(
+        STORAGE / "bin" / "ticks"
+    ),  # HistoryBars(STORAGE / "csv", "m1")
+    first_day=date(2026, 11, 2),
+    last_day=date(2026, 11, 18),
+    slippage_ticks=1,
+    latency=timedelta(milliseconds=300),
 )
 
 
 def main() -> None:
     engine = build_backtest(
-        ACCOUNT,
-        FIRST_DAY,
-        LAST_DAY,
-        READER,
-        reference_path=REFERENCE,
-        slippage_ticks=SLIPPAGE_TICKS,
-        latency=LATENCY,
+        instrument=TX,
+        account=ACCOUNT,
+        strategy=STRATEGY,
+        risk_rules=RISK_RULES,
+        backtest=BACKTEST,
     )
     result = engine.run()
     account = result.account
