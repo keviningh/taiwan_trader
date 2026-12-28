@@ -95,14 +95,9 @@ def build_backtest(
         clock, instrument, backtest.reader, backtest.first_day, backtest.last_day
     )
     sim_account = SimAccount(
-        account.name,
-        account.initial_capital,
-        [instrument],
-        {instrument.symbol: account.fees},
+        account.name, account.initial_capital, instrument, account.fees
     )
-    gateway = SimGateway(
-        clock, bus, [instrument], [sim_account], backtest.slippage_ticks
-    )
+    gateway = SimGateway(clock, bus, instrument, sim_account, backtest.slippage_ticks)
     risk_rules = [*risk_rules, *_expiry_rules(instrument)]
     client = Client(clock, bus, instrument, account, strategy, risk_rules)
     return Engine(clock, bus, source, gateway, client)
