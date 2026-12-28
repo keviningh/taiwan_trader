@@ -1,6 +1,11 @@
 # 資料源
 
-程式在 `engine/source/historical/`：播放一個檔，兩種讀取器各一個檔。總覽見 [README.md](README.md)。
+程式在 `engine/source/historical/`，總覽見 [README.md](README.md)。
+
+| 檔案 | 做什麼 |
+|---|---|
+| `historical_source.py` | `HistoricalSource`：播放。加上開收盤、排好順序，照時間一筆一筆放出去；不知道檔案格式 |
+| `trade_reader.py` | `TradeReader`（基底）、`HistoryTicks`、`HistoryBars`：讀檔，給某一天的成交；不知道時鐘 |
 
 ## 以 tick 為本
 
@@ -12,13 +17,13 @@
 ## 播放：`HistoricalSource`
 
 ```python
-HistoricalSource(clock, feeds, first_day, last_day, calendar)
+HistoricalSource(clock, instrument, reader, first_day, last_day, calendar)
 source.start(on_data)
 ```
 
-- **feed 給具體的合約**：`Feed(instrument, reader)`，播到它的最後交易日就停。同一個合約給兩次會報錯。
+- **一次播一個合約**，要給具體的合約，播到它的最後交易日就停。要跑好幾個商品，就分開跑好幾次。
 - **不認得連續合約和換月**：TX 由外面照換月排程，一個月份跑一次，一個月份接一個月份就是連續的行情。
-- **一天一天產生**：每個 feed 是一個 generator，播完一天才讀下一天，記憶體裡最多一天份。多個 feed 用 `heapq.merge` 照時間合成一條。
+- **一天一天產生**：用 generator，播完一天才讀下一天，記憶體裡最多一天份。
 - **一次放一筆進 clock**，處理完才放下一筆（見 [clock.md](clock.md)）。
 
 ### 交易狀態
@@ -34,7 +39,7 @@ source.start(on_data)
 
 ### 同一時刻的先後
 
-換交易日 → 開盤 → 五檔 → 成交 → 收盤；不同合約照代號。tick 會用到：開盤集合競價的成交在開盤之後，收盤那一筆在收盤之前。
+換交易日 → 開盤 → 五檔（還沒有資料）→ 成交 → 收盤。tick 會用到：開盤集合競價的成交在開盤之後，收盤那一筆在收盤之前。
 
 ### 檢查
 
@@ -46,7 +51,8 @@ K 棒拆出的 tick 在收完前 1 秒，所以開盤前、收盤後多出來的
 播放不知道資料的格式，只問讀取器「這個合約這一天有哪些成交」：
 
 ```python
-class TradeReader(Protocol):
+class TradeReader(ABC):
+    @abstractmethod
     def trades(self, symbol, day, sections) -> list[Trade]: ...   # sections：那天的每一節（DatedSection）
 ```
 
@@ -58,7 +64,7 @@ class TradeReader(Protocol):
 
 - **沒有檔、沒有那天的資料就是沒有成交**，交易狀態照發，不報錯：股票停牌本來就沒有成交。代價是漏了檔這裡不會發現；
   期貨漏掉一整天，`market_updater` 接連續合約時會報錯。
-- **dsb 要 wtpy**：整個 engine 只有 `history_ticks.py` 用它，用到才 import；只跑 K 棒不用裝。
+- **dsb 要 wtpy**：整個 engine 只有 `HistoryTicks` 用它，用到才 import；只跑 K 棒不用裝。
 - **週期一定要寫**：檔案缺了不會自己改用另一種，不然回測照樣跑完、結果卻完全不同。
 
 ### K 棒怎麼拆
@@ -80,9 +86,9 @@ days    = HistoryBars(ROOT / "storage" / "csv", period="d")
 tx   = Instrument.load("TAIFEX.TX.202608", catalog, calendar)
 tsmc = Instrument.load("TWSE.STK.2330", catalog, calendar)
 
-feeds = [Feed(tx, reader=ticks)]                            # 真 tick
-feeds = [Feed(tx, reader=minutes)]                          # 1 分 K
-feeds = [Feed(tx, reader=ticks), Feed(tsmc, reader=days)]   # 混在一起
+HistoricalSource(clock, tx, ticks, first_day, last_day, calendar)     # 真 tick
+HistoricalSource(clock, tx, minutes, first_day, last_day, calendar)   # 1 分 K
+HistoricalSource(clock, tsmc, days, first_day, last_day, calendar)    # 日 K
 ```
 
 ## 還沒做
