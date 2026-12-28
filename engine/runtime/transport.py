@@ -17,6 +17,7 @@ from engine.runtime.clock import Clock
 Handler = Callable[[Any], None]
 
 GATEWAY = "gateway"  # 委託、帳戶查詢送到這裡
+LOG = "log"  # 發生過的事，誰要記誰訂
 
 _REPORT, _ACCOUNT = "exec.report.", "account."  # Gateway 發的，有延遲
 

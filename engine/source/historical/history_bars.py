@@ -27,7 +27,7 @@ class HistoryBars:
         if period not in ("m1", "d"):
             raise ValueError(f"週期要是 m1 或 d：{period!r}")
         self._csv_dir = csv_dir
-        self._period = period
+        self.period = period
         self._rows: dict[str, dict[date, list[dict]]] = {}  # 代號 -> 交易日 -> CSV 的列
 
     def trades(
@@ -36,7 +36,7 @@ class HistoryBars:
         """這一天的 K 棒拆成的 tick；沒有那天的 K 棒就是沒有成交。"""
         trades = []
         for row in self._rows_of(symbol).get(day, []):
-            if self._period == "m1":
+            if self.period == "m1":
                 end = datetime.strptime(
                     f"{row['date']} {row['time']}", "%Y%m%d %H:%M:%S"
                 )
@@ -48,7 +48,7 @@ class HistoryBars:
     def _rows_of(self, symbol: str) -> dict[date, list[dict]]:
         """一個代號的 CSV 照交易日分好；一個代號讀一次。"""
         if symbol not in self._rows:
-            path = self._csv_dir / f"{symbol}_{self._period}.csv"
+            path = self._csv_dir / f"{symbol}_{self.period}.csv"
             if not path.exists():
                 raise FileNotFoundError(f"{path.name} 不存在（先跑 market_updater）")
             by_day: dict[date, list[dict]] = {}

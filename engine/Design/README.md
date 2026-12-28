@@ -61,9 +61,26 @@
 | 誰 | 接什麼 |
 |---|---|
 | `StrategyRunner` | 一支策略的零件：策略、OMS、規則、條件單、執行器、策略帳戶。也不認得時鐘和匯流排 |
-| `Client` | 整個帳戶：匯流排的訊息交給該收的 `StrategyRunner`，它交出來的東西送上匯流排，照它說的時間排計時器 |
+| `Client` | 整個帳戶：匯流排的訊息交給該收的 `StrategyRunner` 和 `MarketData`，K 收完叫策略；交出來的東西送上匯流排，照它說的時間排計時器 |
 
 **加功能是多一個類別，不是改舊的**：多一條風控規則、多一種匯聚方法、多一家券商的 Gateway，都不用動其他元件。
+
+## 組裝與啟動
+
+設定照「帳戶 → 策略」排：`AccountConfig` 是一個帳戶（名字、收費方案），底下是一到多支策略，每支指定一個合約、分到多少資金。
+同一個帳戶的策略在同一個時間裡一起跑，做不同的合約也可以。每種模式給同一份設定。
+
+| 檔案 | 做什麼 |
+|---|---|
+| `run_backtest` | 要跑什麼：合約、日期、成交的假設、帳戶和策略。平常只改這個檔 |
+| `assembly` | `build_backtest` 檢查設定、選回測的零件，接成 `Engine`。之後的實盤多一個 `build_live` |
+
+`Engine.run` 的順序每種模式都一樣：啟動期補歷史（之後做）→ 列出還沒湊滿的 → 接上行情開始跑。在專案根目錄執行
+`python -m engine.run_backtest`。
+
+- **設定對不上就在開跑前報錯**：規則套用的節這個商品沒有、資料合不出策略要的 K（只有日 K 卻要 m5）。不擋的話會跑完，結果卻是錯的。
+- **回測的帳戶資金是分給各策略的總和**；實盤看券商，啟動時要檢查夠不夠分。
+- 一次只能跑同一份日曆的商品。
 
 ## 商品規格與費用
 
@@ -216,7 +233,7 @@ CSV、即時合的 K、歷史 K 都照這一套。
 
 策略和 `StrategyRunner` 的細節見 [strategy.md](strategy.md)；`MarketData` 見 [market-data.md](market-data.md)；OMS、兩組規則、條件單、執行器見 [oms.md](oms.md)。
 
-**對帳**：收到帳戶快照就比，每個合約的部位對各策略的加總。每筆成交後都比一次。對不上就報警，只准減倉。
+**對帳**：收到帳戶快照就比，每個合約的部位對各策略的加總。每筆成交後都比一次。回測對不上就是程式有錯，直接報錯停住；沙盤、實盤改成報警、只准減倉（之後做）。
 決策與規則只讀策略帳戶，不等 Gateway。
 
 ## 紀錄
@@ -252,7 +269,8 @@ engine/
     execution/  OMS、一張委託的狀態、條件單、執行器
     rules/      規則的基底、策略的交易規則、風控
   strategies/   實際的策略，一支一個檔
-  run           組裝：每種模式選哪些零件
+  assembly      組裝：每種模式選哪些零件、啟動的順序
+  run_backtest  跑回測的設定
 ```
 
 | 誰 | 可以 import | 不可以 import |
@@ -263,7 +281,7 @@ engine/
 | `client/` 的 `StrategyRunner` | `messages`、`instrument`、`fees`，和它接的零件；`MarketData` 只轉交給策略 | `clock`、`transport`、`source/`、`gateway/`、`strategies/` |
 | `client/` 的零件 | `messages`、`instrument`、`fees`；`execution/` 另外可以用 `rules/`，反過來不行 | `clock`、`transport`、其他零件、`source/`、`gateway/` |
 | `strategies/` | `messages`，和 `client/` 的策略基底、宣告、委託、策略帳戶 | `clock`、`transport`、`source/`、`gateway/` |
-| `run` | 全部 | — |
+| `assembly`、`run_backtest` | 全部 | — |
 
 - `engine/` 可以用 `common/`，不可以用 `market_updater/`、`backtest/`。
 - 能不能拆開看依賴方向，不看資料夾。元件要多認得一個元件，先討論。
