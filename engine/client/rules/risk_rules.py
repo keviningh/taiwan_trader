@@ -31,12 +31,12 @@ class MaxPosition(Rule):
 
     def __post_init__(self) -> None:
         if self.max_position <= 0:
-            raise ValueError(f"部位上限要為正：{self.max_position}")
+            raise ValueError(f"max_position must be positive: {self.max_position}")
 
     def refuse(self, order: Order, others: list[Order], s: Situation) -> str:
         worst = _worst_position(order, others, s.position)
         if worst is not None and worst > self.max_position:
-            return f"最壞部位 {worst} 超過上限 {self.max_position}"
+            return f"worst-case position {worst} exceeds the limit {self.max_position}"
         return ""
 
 
@@ -54,22 +54,24 @@ class MarginRule(Rule):
 
     def __post_init__(self) -> None:
         if self.per_contract <= 0:
-            raise ValueError(f"每口保證金要為正：{self.per_contract}")
+            raise ValueError(f"per_contract must be positive: {self.per_contract}")
         if not 0 < self.flatten_below < self.no_new_below:
-            raise ValueError(f"要 0 < flatten_below < no_new_below：{self}")
+            raise ValueError(f"must be 0 < flatten_below < no_new_below: {self}")
 
     def limit(self, s: Situation) -> Restriction | None:
         level = self._level(s.equity, abs(s.position) or 1)
         if s.position == 0:
             if level < self.no_new_below:
-                reason = f"空手、開一口的風險指標 {level:.1%} 低於 {self.no_new_below:.1%}，停"
+                reason = f"flat, margin level with one contract {level:.1%} is below {self.no_new_below:.1%}, halt"
                 return Restriction(Limit.HALT, "margin", reason)
             return None
         if level < self.flatten_below:
-            reason = f"風險指標 {level:.1%} 低於 {self.flatten_below:.1%}，平倉"
+            reason = (
+                f"margin level {level:.1%} is below {self.flatten_below:.1%}, flatten"
+            )
             return Restriction(Limit.FLATTEN, "margin", reason)
         if level < self.no_new_below:
-            reason = f"風險指標 {level:.1%} 低於 {self.no_new_below:.1%}，不開新倉"
+            reason = f"margin level {level:.1%} is below {self.no_new_below:.1%}, no new position"
             return Restriction(Limit.REDUCE_ONLY, "margin", reason)
         return None
 
@@ -81,7 +83,7 @@ class MarginRule(Rule):
             return ""
         level = self._level(s.equity, worst)
         if level < self.no_new_below:
-            return f"最壞部位 {worst} 口時風險指標 {level:.1%} 低於 {self.no_new_below:.1%}"
+            return f"margin level at worst-case position {worst} is {level:.1%}, below {self.no_new_below:.1%}"
         return ""
 
     def _level(self, equity: float, qty: int) -> float:
@@ -102,7 +104,7 @@ class DailyLossLimit(Rule):
 
     def __post_init__(self) -> None:
         if self.max_loss <= 0:
-            raise ValueError(f"單日虧損上限要為正：{self.max_loss}")
+            raise ValueError(f"max_loss must be positive: {self.max_loss}")
 
     def limit(self, s: Situation) -> Restriction | None:
         if s.trading_date != self._date:
@@ -112,7 +114,9 @@ class DailyLossLimit(Rule):
         self._worst_loss = max(self._worst_loss, self._start_equity - s.equity)
         if self._worst_loss < self.max_loss:
             return None
-        reason = f"今天虧損最多 {self._worst_loss:,.0f}，超過 {self.max_loss:,.0f}"
+        reason = (
+            f"worst loss today {self._worst_loss:,.0f} exceeds {self.max_loss:,.0f}"
+        )
         limit = Limit.FLATTEN if s.position else Limit.HALT
         return Restriction(limit, "daily_loss", reason)
 

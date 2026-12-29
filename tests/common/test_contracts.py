@@ -97,7 +97,7 @@ def test_symbol_and_month_arithmetic():
 def test_rules_check_they_belong_to_the_product():
     with pytest.raises(ValueError, match="CRYPTO"):
         ContractRules(TX, TradingCalendar("CRYPTO", parse_calendar(dict(_raw())), confirmed_through=None))
-    with pytest.raises(ValueError, match="沒有到期規則"):
+    with pytest.raises(ValueError, match="has no expiry rule"):
         ContractRules(CATALOG.get("TAIFEX", "SPOT"), CAL)
 
 

@@ -51,7 +51,7 @@ class StitchedBars:
             contract = schedule.contract_on(day)
             if contract is None:
                 raise ValueError(
-                    f"[{product}] rollovers.json 還沒有換月排程，不知道 {day} 用哪個合約"
+                    f"[{product}] rollovers.json has no schedule yet, contract for {day} is unknown"
                 )
             symbol = str(contract)
             if symbol not in by_symbol:
@@ -65,6 +65,6 @@ class StitchedBars:
                 missing.append(f"{symbol} {day}")
         if missing:
             raise FileNotFoundError(
-                f"[{product}] 連續合約缺 {len(missing)} 天的 1 分 K：{', '.join(missing)}"
+                f"[{product}] continuous contract lacks 1-minute bars for {len(missing)} days: {', '.join(missing)}"
             )
         return bars

@@ -78,7 +78,7 @@ class Session(NamedTuple):
         sections = tuple(Section.parse(s) for s in raw["sections"])
         names = [s.name for s in sections]
         if len(set(names)) != len(names):
-            raise ValueError(f"{name} 的節名字重複：{names}")
+            raise ValueError(f"{name}: duplicate section names: {names}")
         cls._check_order(name, sections)
         return cls(name, sections, day_boundary=cls._find_day_boundary(sections))
 
@@ -100,7 +100,9 @@ class Session(NamedTuple):
             opens = minutes(s.open) + day * minutes_per_day
             if end is not None:
                 if opens == end:
-                    raise ValueError(f"{name} 的 {s.name} 跟上一節相連：中間要有空檔")
+                    raise ValueError(
+                        f"{name}: {s.name} touches the previous section, a gap is needed"
+                    )
                 if opens < end:  # 兩節中間跨過午夜
                     day += 1
                     opens += minutes_per_day
@@ -112,11 +114,11 @@ class Session(NamedTuple):
             end = closes
         if day > 1 or end - start > minutes_per_day:
             raise ValueError(
-                f"{name} 的節重疊或超過一天：sections 要照交易日裡的順序排"
+                f"{name}: sections overlap or exceed one day, list them in trading-day order"
             )
         if sections[-1].close < sections[-1].open:
             raise ValueError(
-                f"{name} 的最後一節跨過午夜：sections 要照交易日裡的順序排，交易日在最後一節收盤"
+                f"{name}: the last section crosses midnight, list sections in trading-day order (the day ends with the last one)"
             )
 
     @staticmethod
@@ -152,7 +154,7 @@ class ExpiryRule(NamedTuple):
             unknown = set(fields) - {"open", "close"}
             if unknown:
                 raise ValueError(
-                    f"{name} 的 {section} 只能換 open / close，收到 {sorted(unknown)}"
+                    f"{name}: {section} can only change open / close, got {sorted(unknown)}"
                 )
             overrides[section] = {k: time.fromisoformat(v) for k, v in fields.items()}
         return cls(
@@ -189,7 +191,7 @@ class MaxOrderQty(NamedTuple):
     def parse(cls, raw: dict) -> "MaxOrderQty":
         qty = cls(market=raw["market"], limit=raw["limit"])
         if min(qty) <= 0:
-            raise ValueError(f"一張單的數量上限要是正數：{raw}")
+            raise ValueError(f"max order qty must be positive: {raw}")
         return qty
 
 
@@ -210,7 +212,7 @@ class TickSizes:
 
     def __init__(self, levels: tuple[TickLevel, ...]) -> None:
         if not levels or levels[0].price_from != 0:
-            raise ValueError(f"跳動級距要從 0 開始：{levels}")
+            raise ValueError(f"tick levels must start from 0: {levels}")
         self.levels = levels
         self._starts = [lv.price_from for lv in levels]
 
@@ -325,7 +327,7 @@ class ProductCatalog:
     def get(self, exchange: str, product: str) -> ProductSpec:
         key = f"{exchange}.{product}"
         if key not in self._specs:
-            raise KeyError(f"{PRODUCTS_FILE} 沒有 {key}")
+            raise KeyError(f"{PRODUCTS_FILE} has no {key}")
         return self._specs[key]
 
     def all(self) -> list[ProductSpec]:
@@ -339,13 +341,15 @@ class ProductCatalog:
         self._check_required(key, raw)
         if not isinstance(raw["tick_sizes"], str):
             raise ValueError(
-                f"{PRODUCTS_FILE}：{key} 的 tick_sizes 要寫表名，"
-                f"固定跳動也是一張只有一級的表（不是 {raw['tick_sizes']!r}）"
+                f"{PRODUCTS_FILE}: tick_sizes of {key} must be a table name, "
+                f"a fixed tick is a table with one level (got {raw['tick_sizes']!r})"
             )
 
         def look_up(table_name: str, table: dict, name: str):
             if name not in table:
-                raise KeyError(f"{PRODUCTS_FILE} 的 {table_name} 沒有 {name}（{key}）")
+                raise KeyError(
+                    f"{PRODUCTS_FILE}: {table_name} has no {name} (used by {key})"
+                )
             return table[name]
 
         session = look_up("sessions", self._sessions, raw["session"])
@@ -363,7 +367,7 @@ class ProductCatalog:
             # 每一節都要寫：少寫一節會變成那一節不限，不會報錯
             if set(max_order_qty) != {s.name for s in session.sections}:
                 raise ValueError(
-                    f"{key}：max_order_qty 的節 {sorted(max_order_qty)} 跟交易時段 {session.name} 不同"
+                    f"{key}: max_order_qty sections {sorted(max_order_qty)} differ from session {session.name}"
                 )
         return ProductSpec(
             exchange=exchange,
@@ -386,10 +390,12 @@ class ProductCatalog:
     def _check_required(key: str, raw: dict) -> None:
         kind = raw.get("security_type")
         if kind not in _REQUIRED:
-            raise ValueError(f"{PRODUCTS_FILE}：{key} 的 security_type {kind!r} 不認得")
+            raise ValueError(
+                f"{PRODUCTS_FILE}: {key} has unknown security_type {kind!r}"
+            )
         missing = [f for f in (*_REQUIRED_ALL, *_REQUIRED[kind]) if f not in raw]
         if missing:
-            raise ValueError(f"{PRODUCTS_FILE}：{key} 少了 {', '.join(missing)}")
+            raise ValueError(f"{PRODUCTS_FILE}: {key} is missing {', '.join(missing)}")
 
     @staticmethod
     def _check_expiry_rule(key: str, rule: ExpiryRule, session: Session) -> None:
@@ -398,5 +404,5 @@ class ProductCatalog:
         for section in rule.last_trading_day_sections:
             if section not in sections:
                 raise ValueError(
-                    f"{key}：{rule.name} 的 {section} 不在交易時段 {session.name} 裡"
+                    f"{key}: {section} of {rule.name} is not in session {session.name}"
                 )

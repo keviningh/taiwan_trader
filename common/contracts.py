@@ -28,10 +28,10 @@ class ContractRules:
     def __init__(self, spec: ProductSpec, calendar: TradingCalendar) -> None:
         if calendar.name != spec.calendar_name:
             raise ValueError(
-                f"{spec.key} 用的是 {spec.calendar_name} 日曆，傳進來的是 {calendar.name}"
+                f"{spec.key} uses calendar {spec.calendar_name}, got {calendar.name}"
             )
         if spec.expiry_rule is None:
-            raise ValueError(f"{spec.key} 沒有到期規則（不是期貨）")
+            raise ValueError(f"{spec.key} has no expiry rule (not a future)")
         self.spec = spec
         self.expiry_rule = spec.expiry_rule
         self.calendar = calendar

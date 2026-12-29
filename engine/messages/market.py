@@ -39,15 +39,17 @@ class Book:
 
     def __post_init__(self) -> None:
         for side, prices, volumes in (
-            ("買", self.bid_prices, self.bid_volumes),
-            ("賣", self.ask_prices, self.ask_volumes),
+            ("bid", self.bid_prices, self.bid_volumes),
+            ("ask", self.ask_prices, self.ask_volumes),
         ):
             if len(prices) != len(volumes):
                 raise ValueError(
-                    f"{side}方的價與量檔數不同：{len(prices)}、{len(volumes)}"
+                    f"{side} prices and volumes differ in depth: {len(prices)}, {len(volumes)}"
                 )
             if len(prices) > _BOOK_DEPTH:
-                raise ValueError(f"{side}方超過 {_BOOK_DEPTH} 檔：{len(prices)}")
+                raise ValueError(
+                    f"{side} has more than {_BOOK_DEPTH} levels: {len(prices)}"
+                )
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,4 +87,6 @@ class Status:
 
     def __post_init__(self) -> None:
         if (self.kind is StatusKind.OPEN) != (self.closes_at is not None):
-            raise ValueError(f"只有開盤帶收盤時間：{self.kind.name}、{self.closes_at}")
+            raise ValueError(
+                f"closes_at is for OPEN only: {self.kind.name}, {self.closes_at}"
+            )

@@ -21,7 +21,7 @@ class FlatBeforeClose(BeforeClose):
     def __post_init__(self) -> None:
         super().__post_init__()
         if not self.sections:
-            raise ValueError("至少要套用一節")
+            raise ValueError("needs at least one section")
 
     def _applies(self, section: DatedSection) -> bool:
         return section.name in self.sections

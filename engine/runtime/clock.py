@@ -69,7 +69,7 @@ class SimulatedClock:
 
     def now(self) -> datetime:
         if self._now is None:
-            raise RuntimeError("還沒開始跑，沒有現在時間")
+            raise RuntimeError("the clock has not started")
         return self._now
 
     def post_message(self, dt: datetime, action: Action) -> None:
@@ -92,7 +92,7 @@ class SimulatedClock:
 
     def _push(self, dt: datetime, kind: _Kind, action: Action) -> None:
         if dt.tzinfo is not None:
-            raise ValueError(f"時間要沒有時區：{dt}")
+            raise ValueError(f"time must not carry a time zone: {dt}")
         if self._now is not None and dt < self._now:
-            raise ValueError(f"時間 {dt} 早於現在 {self._now}")
+            raise ValueError(f"{dt} is earlier than now {self._now}")
         heapq.heappush(self._queue, (dt, kind, next(self._seq), action))

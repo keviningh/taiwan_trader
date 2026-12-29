@@ -68,8 +68,8 @@ class FeePlans:
 
     def fees(self, fee_plan: str, spec: ProductSpec) -> Fees:
         if fee_plan not in self._plans:
-            raise KeyError(f"{FEE_PLANS_FILE} 沒有收費方案 {fee_plan}")
+            raise KeyError(f"{FEE_PLANS_FILE} has no fee plan {fee_plan}")
         commissions = self._plans[fee_plan]
         if spec.key not in commissions:
-            raise KeyError(f"{FEE_PLANS_FILE} 的 {fee_plan} 沒有 {spec.key}")
+            raise KeyError(f"{FEE_PLANS_FILE}: fee plan {fee_plan} has no {spec.key}")
         return Fees(commissions[spec.key], spec)

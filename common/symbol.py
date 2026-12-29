@@ -21,7 +21,7 @@ class Symbol(NamedTuple):
         parts = text.split(".")
         if len(parts) != 3 or not all(parts):
             raise ValueError(
-                f"代號要是 交易所.商品類別.商品名稱，例如 TAIFEX.TX.202608，收到 {text!r}"
+                f"a symbol is EXCHANGE.PRODUCT.CODE like TAIFEX.TX.202608, got {text!r}"
             )
         return cls(*parts)
 
@@ -37,7 +37,7 @@ class Symbol(NamedTuple):
     def future_month(self) -> date:
         """期貨的契約月份，用該月 1 號表示。不是月份的（HOT、股票）報錯。"""
         if len(self.code) != 6 or not self.code.isdigit():
-            raise ValueError(f"{self} 不是某個月份的期貨合約")
+            raise ValueError(f"{self} is not a future of a specific month")
         return date(int(self.code[:4]), int(self.code[4:]), 1)
 
     @property

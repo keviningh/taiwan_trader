@@ -39,7 +39,7 @@ class ReplaySource:
     ) -> None:
         """`reader` 決定成交從哪讀；`first_day`、`last_day` 是交易日（含）。"""
         if first_day > last_day:
-            raise ValueError(f"區間顛倒：{first_day} > {last_day}")
+            raise ValueError(f"first_day is after last_day: {first_day} > {last_day}")
         self._clock = clock
         self._instrument = instrument
         self._reader = reader
@@ -106,6 +106,8 @@ class ReplaySource:
         entries = []
         for t in reader.trades(symbol, day, sections):
             if not any(s.opens_at <= t.dt <= s.closes_at for s in sections):
-                raise ValueError(f"{symbol} {t.dt} 的成交不在交易日 {day} 的任何一節裡")
+                raise ValueError(
+                    f"{symbol} trade at {t.dt} is not in any section of {day}"
+                )
             entries.append((t.dt, _TRADE, t))
         return entries

@@ -125,7 +125,7 @@ class ClientOrder:
 
     def _require_armed(self) -> None:
         if not self.is_armed:
-            raise ValueError(f"委託 {self.id} 是 {self.status.name}，不是待觸發")
+            raise ValueError(f"order {self.id} is {self.status.name}, not armed")
 
     # ---- 送出請求 ----
 
@@ -138,7 +138,9 @@ class ClientOrder:
 
     def _request(self, status: OrderStatus) -> None:
         if not self.can_amend:
-            raise ValueError(f"委託 {self.id} 是 {self.status.name}，不能改單或撤單")
+            raise ValueError(
+                f"order {self.id} is {self.status.name}, cannot be amended or canceled"
+            )
         self.status = status
 
     # ---- 收到回報 ----

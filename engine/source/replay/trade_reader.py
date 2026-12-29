@@ -44,14 +44,16 @@ class TickReader(TradeReader):
         """這個合約這一天的成交，照檔案順序（同一秒的先後就是檔案順序）。沒有檔、讀不出來都報錯。"""
         path = self._tick_dir / symbol / f"{symbol}_tick_{day:%Y%m%d}.dsb"
         if not path.exists():
-            raise FileNotFoundError(f"{path.name} 不存在（先跑 market_updater）")
+            raise FileNotFoundError(
+                f"{path.name} does not exist, run market_updater first"
+            )
         # 用到才 import：只跑 1 分 K 的環境不用裝 wtpy
         from wtpy.wrapper.WtDtHelper import WtDataHelper  # noqa: PLC0415
 
         data = WtDataHelper().read_dsb_ticks(str(path))
         # 檔案壞掉時 wtpy 不報錯，只回 None；market_updater 不會寫空檔
         if data is None or len(data) == 0:
-            raise ValueError(f"{path} 讀不出成交：檔案壞了，或是空的")
+            raise ValueError(f"no trades in {path}: broken or empty file")
         df = data.to_df()
         # `time` 是完整的 YYYYMMDDHHMMSSmmm；資料只到秒，毫秒恆為 000
         return [
@@ -87,7 +89,7 @@ class BarReader(TradeReader):
     def __init__(self, csv_dir: Path, period: str) -> None:
         """`period` 是 "m1" 或 "d"，一定要寫：檔案缺了不會自己改用另一種。"""
         if period not in ("m1", "d"):
-            raise ValueError(f"週期要是 m1 或 d：{period!r}")
+            raise ValueError(f"period must be m1 or d: {period!r}")
         self._csv_dir = csv_dir
         self.period = period
         self._rows: dict[str, dict[date, list[dict]]] = {}  # 代號 -> 交易日 -> CSV 的列
@@ -124,7 +126,9 @@ class BarReader(TradeReader):
         if symbol not in self._rows:
             path = self._path(symbol)
             if not path.exists():
-                raise FileNotFoundError(f"{path.name} 不存在（先跑 market_updater）")
+                raise FileNotFoundError(
+                    f"{path.name} does not exist, run market_updater first"
+                )
             by_day: dict[date, list[dict]] = {}
             with path.open(encoding="utf-8") as f:
                 for row in csv.DictReader(f):

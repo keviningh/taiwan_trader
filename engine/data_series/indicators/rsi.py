@@ -11,7 +11,7 @@ def rsi(bars: Sequence[Bar], n: int) -> float:
     前面的 K 都有影響，給的根數要比 `n` 多很多才穩定。
     """
     if len(bars) <= n:
-        raise ValueError(f"RSI({n}) 至少要 {n + 1} 根，只有 {len(bars)} 根")
+        raise ValueError(f"RSI({n}) needs at least {n + 1} bars, got {len(bars)}")
     changes = [b.close - a.close for a, b in zip(bars, bars[1:])]
     up = sum(max(c, 0.0) for c in changes[:n]) / n
     down = sum(max(-c, 0.0) for c in changes[:n]) / n

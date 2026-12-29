@@ -142,14 +142,14 @@ def test_tick_sizes_of_a_product():
 
 def test_numeric_tick_is_rejected():
     """tick_sizes 要寫表名：直接寫數字（以前期貨的寫法）讀檔就擋。"""
-    with pytest.raises(ValueError, match="tick_sizes 要寫表名"):
+    with pytest.raises(ValueError, match="must be a table name"):
         with_product("TAIFEX", "TX", tick_sizes=1)
 
 
 def test_unknown_product_says_which_file_and_key():
-    with pytest.raises(KeyError, match=r"products\.json 沒有 TAIFEX\.NOPE"):
+    with pytest.raises(KeyError, match=r"products\.json has no TAIFEX\.NOPE"):
         ProductCatalog(DATA).get("TAIFEX", "NOPE")
-    with pytest.raises(KeyError, match=r"products\.json 沒有 NOPE\.TX"):
+    with pytest.raises(KeyError, match=r"products\.json has no NOPE\.TX"):
         ProductCatalog(DATA).get("NOPE", "TX")
 
 
@@ -162,12 +162,12 @@ def test_unknown_product_says_which_file_and_key():
     ],
 )
 def test_missing_required_field_is_rejected(exchg, product, field):
-    with pytest.raises(ValueError, match=f"少了 {field}"):
+    with pytest.raises(ValueError, match=f"is missing {field}"):
         with_product(exchg, product, **{field: None}).get(exchg, product)
 
 
 def test_unknown_security_type_is_rejected():
-    with pytest.raises(ValueError, match="security_type 'bond' 不認得"):
+    with pytest.raises(ValueError, match="unknown security_type 'bond'"):
         with_product("TWSE", "STK", security_type="bond").get("TWSE", "STK")
 
 
@@ -177,7 +177,7 @@ def test_unknown_security_type_is_rejected():
 )
 def test_dangling_table_name_is_rejected(field, table):
     """商品引用的表不存在時，讀檔就擋，不等到查表那一刻。"""
-    with pytest.raises(KeyError, match=f"{table} 沒有 NOPE"):
+    with pytest.raises(KeyError, match=f"{table} has no NOPE"):
         with_product("TAIFEX", "TX", **{field: "NOPE"}).get("TAIFEX", "TX")
 
 
@@ -228,7 +228,7 @@ def test_last_section_crossing_midnight_is_rejected():
     """sections 要照交易日裡的順序排：夜盤排在最後，就看不出交易日在哪裡收。"""
     data = copy.deepcopy(DATA)
     data["sessions"]["TW_FUTURES"]["sections"].reverse()
-    with pytest.raises(ValueError, match="最後一節跨過午夜"):
+    with pytest.raises(ValueError, match="last section crosses midnight"):
         ProductCatalog(data)
 
 
@@ -263,10 +263,10 @@ def test_day_boundary_is_derived_from_the_section_order(sections, boundary):
 @pytest.mark.parametrize(
     "sections, match",
     [
-        ([sec("a", "09:00", "12:00"), sec("b", "12:00", "15:00")], "相連"),  # 收盤那一刻會屬於兩節
-        ([sec("a", "09:00", "13:00"), sec("b", "12:00", "15:00")], "重疊或超過一天"),
-        ([sec("a", "21:00", "02:00"), sec("b", "03:00", "04:00"), sec("c", "01:00", "02:30")], "重疊或超過一天"),
-        ([sec("day", "09:00", "12:00"), sec("day", "13:00", "15:00")], "名字重複"),
+        ([sec("a", "09:00", "12:00"), sec("b", "12:00", "15:00")], "touches the previous section"),  # 收盤那一刻會屬於兩節
+        ([sec("a", "09:00", "13:00"), sec("b", "12:00", "15:00")], "overlap or exceed one day"),
+        ([sec("a", "21:00", "02:00"), sec("b", "03:00", "04:00"), sec("c", "01:00", "02:30")], "overlap or exceed one day"),
+        ([sec("day", "09:00", "12:00"), sec("day", "13:00", "15:00")], "duplicate section names"),
     ],
     ids=["adjacent", "overlap", "wraps_twice", "duplicate_name"],
 )
@@ -296,21 +296,21 @@ def test_last_trading_day_section_must_be_in_the_session():
     """打錯節的名字會讓那一天的規則安靜地不生效 —— 讀檔就擋。"""
     data = copy.deepcopy(DATA)
     data["expiry_rules"]["TW_INDEX_MONTHLY"]["last_trading_day_sections"] = {"dayy": {"close": "13:30"}}
-    with pytest.raises(ValueError, match="dayy 不在交易時段"):
+    with pytest.raises(ValueError, match="dayy of .* is not in session"):
         ProductCatalog(data)
 
 
 def test_last_trading_day_changes_only_open_or_close():
     data = copy.deepcopy(DATA)
     data["expiry_rules"]["TW_INDEX_MONTHLY"]["last_trading_day_sections"] = {"day": {"closee": "13:30"}}
-    with pytest.raises(ValueError, match="只能換 open / close"):
+    with pytest.raises(ValueError, match="can only change open / close"):
         ProductCatalog(data)
 
 
 def test_unknown_weekday_is_rejected():
     data = copy.deepcopy(DATA)
     data["expiry_rules"]["TW_INDEX_MONTHLY"]["weekday"] = "wed"
-    with pytest.raises(ValueError, match="不認得的星期 'wed'"):
+    with pytest.raises(ValueError, match="unknown weekday 'wed'"):
         ProductCatalog(data)
 
 
@@ -388,5 +388,5 @@ def test_single_level_table_is_a_fixed_tick():
 
 
 def test_tick_table_must_start_at_zero():
-    with pytest.raises(ValueError, match="從 0 開始"):
+    with pytest.raises(ValueError, match="must start from 0"):
         TickSizes((TickLevel(10, 0.05),))

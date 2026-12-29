@@ -61,16 +61,18 @@ class BeforeClose(Rule):
 
     def __post_init__(self) -> None:
         if not timedelta(0) < self.flatten_within <= self.no_new_within:
-            raise ValueError(f"要 0 < flatten_within <= no_new_within：{self}")
+            raise ValueError(f"must be 0 < flatten_within <= no_new_within: {self}")
 
     def limit(self, s: Situation) -> Restriction | None:
         if s.section is None or not self._applies(s.section):
             return None
         left = s.section.closes_at - s.now
         if left <= self.flatten_within:
-            return Restriction(Limit.FLATTEN, self._tag, "收盤前平倉")
+            return Restriction(Limit.FLATTEN, self._tag, "flatten before close")
         if left <= self.no_new_within:
-            return Restriction(Limit.REDUCE_ONLY, self._tag, "收盤前不開新倉")
+            return Restriction(
+                Limit.REDUCE_ONLY, self._tag, "no new position before close"
+            )
         return None
 
     def next_check(self, s: Situation) -> datetime | None:

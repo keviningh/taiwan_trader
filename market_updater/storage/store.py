@@ -76,7 +76,9 @@ class Storage:
             return []
         header, *lines = path.read_text(encoding="utf-8").splitlines()
         if header != ",".join(_BAR_FIELDS):
-            raise ValueError(f"{path} 的欄位是 `{header}`，是舊格式：刪掉重建")
+            raise ValueError(
+                f"{path} has the old header `{header}`: delete it and rebuild"
+            )
         bars = []
         for line in lines:
             f = line.split(",")

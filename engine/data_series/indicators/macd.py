@@ -18,10 +18,12 @@ def macd(bars: Sequence[Bar], fast: int, slow: int, signal: int) -> MACD:
     前面的 K 都有影響，給的根數要比 `slow` 多很多才穩定。
     """
     if not 0 < fast < slow or signal <= 0:
-        raise ValueError(f"要 0 < fast < slow、signal 為正：{fast}、{slow}、{signal}")
+        raise ValueError(
+            f"must be 0 < fast < slow and signal > 0: {fast}, {slow}, {signal}"
+        )
     if len(bars) < slow + signal:
         raise ValueError(
-            f"MACD({fast}, {slow}, {signal}) 至少要 {slow + signal} 根，只有 {len(bars)} 根"
+            f"MACD({fast}, {slow}, {signal}) needs at least {slow + signal} bars, got {len(bars)}"
         )
     fast_ema = slow_ema = bars[0].close
     dif = smoothed = 0.0

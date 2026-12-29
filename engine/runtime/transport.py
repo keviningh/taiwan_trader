@@ -65,13 +65,13 @@ class Bus:
 
     def register(self, endpoint: str, handler: Handler) -> None:
         if endpoint in self._endpoints:
-            raise ValueError(f"目的地已經登記過：{endpoint}")
+            raise ValueError(f"endpoint is already registered: {endpoint}")
         self._endpoints[endpoint] = handler
 
     def send(self, endpoint: str, msg: Any) -> None:
         handler = self._endpoints.get(endpoint)
         if handler is None:
-            raise ValueError(f"沒有登記的目的地：{endpoint}")
+            raise ValueError(f"endpoint is not registered: {endpoint}")
         self._clock.post_message(
             self._clock.now() + self._latency, partial(handler, msg)
         )

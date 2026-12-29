@@ -53,7 +53,7 @@ class WtDsb:
 
         path.parent.mkdir(parents=True, exist_ok=True)
         if not self._helper.store_ticks(str(path), arr, len(ticks)):
-            raise OSError(f"寫不進 {path}")
+            raise OSError(f"cannot write {path}")
 
     def read_ticks(self, path: Path) -> list:
         """dsb 檔 -> list[Tick]；空的或讀不到回 []。"""

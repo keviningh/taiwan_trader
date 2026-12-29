@@ -67,7 +67,7 @@ class BarSeries:
             return self._correct(label, trade)
         if ends_at is not None and label > ends_at:
             if label > builder.label(ends_at, self._sections):
-                return "時間超前不只一根，丟掉"
+                return "more than one bar ahead, dropped"
             self._on_time(ends_at)  # 已經是下一根的成交，不等時鐘
         builder.add(trade, self._sections)
         if builder.is_full:
@@ -82,7 +82,7 @@ class BarSeries:
             bar.dt < bars[-1].dt
             or (bar.dt == bars[-1].dt and isinstance(self._kind, TimeBars))
         ):
-            raise ValueError(f"{self._kind}：{bars[-1].dt} 之後又來了 {bar.dt} 的")
+            raise ValueError(f"{self._kind}: bar {bar.dt} came after {bars[-1].dt}")
         bars.append(bar)
 
     def _begin(self, dt: datetime) -> None:
@@ -121,7 +121,7 @@ class BarSeries:
         """晚到的成交：補回剛收掉的那一根，更早的不改。"""
         bars = self.bars
         if not bars or bars[-1].dt != label:
-            return f"補不回標 {label} 的 K，丟掉"
+            return f"late, bar {label} is no longer the last one, dropped"
         bar, price = bars[-1], trade.price
         if bar.volume == 0:  # 補的平盤，換成真的
             bar = replace(bar, open=price, high=price, low=price)
@@ -133,4 +133,4 @@ class BarSeries:
             volume=bar.volume + trade.volume,
         )
         self._on_bar(False)
-        return f"補回標 {label} 的 K"
+        return f"late, merged into bar {label}"

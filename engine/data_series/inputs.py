@@ -34,7 +34,7 @@ class TimeBars:
     def __post_init__(self) -> None:
         Period.parse(self.period)  # 看不懂就報錯
         if self.count <= 0:
-            raise ValueError(f"count 要為正：{self.count}")
+            raise ValueError(f"count must be positive: {self.count}")
 
     def builder(self) -> BarBuilder:
         return TimeBarBuilder(Period.parse(self.period))
@@ -49,7 +49,9 @@ class VolumeBars:
 
     def __post_init__(self) -> None:
         if self.size <= 0 or self.count <= 0:
-            raise ValueError(f"size、count 要為正：{self.size}、{self.count}")
+            raise ValueError(
+                f"size and count must be positive: {self.size}, {self.count}"
+            )
 
     def builder(self) -> BarBuilder:
         return VolumeBarBuilder(self.size)
@@ -66,7 +68,9 @@ class Indicator:
 
     def __post_init__(self) -> None:
         if self.window <= 0 or self.count <= 0:
-            raise ValueError(f"window、count 要為正：{self.window}、{self.count}")
+            raise ValueError(
+                f"window and count must be positive: {self.window}, {self.count}"
+            )
 
 
 Bars = TimeBars | VolumeBars

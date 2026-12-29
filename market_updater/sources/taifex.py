@@ -94,7 +94,7 @@ class TaifexClient:
         {"最後結算日": "2026/07/15", "契約月份": "202607", "最後結算價": "45830"}；週契約的月份像 "202610W2"。
         """
         if product not in _FINAL_SETTLEMENT_GROUPS:
-            raise KeyError(f"最後結算價頁面沒有 {product}")
+            raise KeyError(f"no {product} on the final settlement price page")
         resp = self._http.request(
             "POST",
             _FINAL_SETTLEMENT_URL,

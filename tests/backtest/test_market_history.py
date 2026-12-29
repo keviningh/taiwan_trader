@@ -200,7 +200,7 @@ def test_calendar_that_ends_too_early_is_rejected(tx):
     """
     inst = Instrument("TAIFEX", "TX", contract="HOT")
     inst.calendar.scheduled_through = date(2021, 1, 1)
-    with pytest.raises(ValueError, match="不在日曆涵蓋的範圍"):
+    with pytest.raises(ValueError, match="is outside the calendar"):
         MarketHistory(inst, period="m1")._bars.bars
 
 

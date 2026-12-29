@@ -38,8 +38,8 @@ class ExchangeOrder:
 
     def __post_init__(self) -> None:
         if self.qty <= 0:
-            raise ValueError(f"口數要為正：{self.qty}")
+            raise ValueError(f"qty must be positive: {self.qty}")
         if (self.type is OrderType.LIMIT) != (self.price is not None):
             raise ValueError(
-                f"限價單一定要有價格，市價單不能有：{self.type.name}、{self.price}"
+                f"limit orders need a price, market orders have none: {self.type.name}, {self.price}"
             )

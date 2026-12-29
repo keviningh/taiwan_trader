@@ -145,10 +145,10 @@ class Client:
     def _reject(self, trade: Trade) -> str:
         """這一筆不能用的理由，空字串是可以用。擋在這裡，條件單、帳戶、K 都不會看到。"""
         if trade.price <= 0 or trade.volume <= 0:
-            return "價或量不是正的，丟掉"
+            return "price or volume is not positive, dropped"
         s = self._section
         if s is None or not s.opens_at <= trade.dt <= s.closes_at:
-            return "不在這一節的時間內，丟掉"
+            return "outside the section, dropped"
         return ""
 
     def _on_report(self, report: Report) -> None:
@@ -165,7 +165,7 @@ class Client:
         theirs, ours = positions.get(self._symbol, 0), self.account.position
         if ours != theirs:
             raise RuntimeError(
-                f"{snapshot.dt} {self._symbol} 對帳不符：券商 {theirs} 口，策略 {ours} 口"
+                f"{snapshot.dt} {self._symbol} position mismatch: broker {theirs}, strategy {ours}"
             )
 
     # ---- 做決定 ----

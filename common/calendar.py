@@ -35,7 +35,7 @@ WEEKDAYS = (
 def parse_weekday(name: str) -> int:
     """星期名稱 -> date.weekday()（週一 = 0）。"""
     if name not in WEEKDAYS:
-        raise ValueError(f"不認得的星期 {name!r}，要是 {WEEKDAYS} 其中之一")
+        raise ValueError(f"unknown weekday {name!r}, must be one of {WEEKDAYS}")
     return WEEKDAYS.index(name)
 
 
@@ -107,14 +107,14 @@ class TradingCalendar:
     def load(cls, reference_path: Path, name: str) -> "TradingCalendar":
         data = read_calendars(reference_path)
         if name not in data:
-            raise KeyError(f"{CALENDAR_FILE} 沒有 {name}")
+            raise KeyError(f"{CALENDAR_FILE} has no {name}")
         confirmed = read_confirmed(reference_path).get(name)
         return cls(name, parse_calendar(data[name]), confirmed)
 
     def is_trading_day(self, d: date) -> bool:
         if not self.start <= d <= self.scheduled_through:
             raise ValueError(
-                f"{d} 不在日曆涵蓋的範圍（{self.start} ~ {self.scheduled_through}）"
+                f"{d} is outside the calendar ({self.start} ~ {self.scheduled_through})"
             )
         return d.weekday() in self.weekdays and d not in self.closed_days
 

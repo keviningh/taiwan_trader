@@ -37,5 +37,7 @@ class Executor:
             case LimitOrder():
                 kind, price, tif = OrderType.LIMIT, order.price, TimeInForce.ROD
             case _:
-                raise TypeError(f"條件單要先由條件單元件放出，不能直接送：{order!r}")
+                raise TypeError(
+                    f"a conditional order must be released by ConditionalBook first: {order!r}"
+                )
         return ExchangeOrder(kind, order.side, order.qty, price, tif)

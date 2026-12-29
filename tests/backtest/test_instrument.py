@@ -59,9 +59,9 @@ def test_construction_rejects_bad_identity(kwargs, exc):
 def test_missing_key_says_which_file_and_which_key():
     """
     錯誤訊息要說是哪個檔案缺哪個鍵：只丟 `node[k]` 的 KeyError 型別一樣，
-    但訊息會從「products.json 沒有 TAIFEX.NOPE」退化成「KeyError: 'NOPE'」。
+    但訊息會從「products.json has no TAIFEX.NOPE」退化成「KeyError: 'NOPE'」。
     """
-    with pytest.raises(KeyError, match=r"products\.json 沒有 TAIFEX\.NOPE"):
+    with pytest.raises(KeyError, match=r"products\.json has no TAIFEX\.NOPE"):
         Instrument("TAIFEX", "NOPE", contract="HOT")
 
 

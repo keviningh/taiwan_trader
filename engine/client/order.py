@@ -27,7 +27,7 @@ class _SingleOrder:
 
     def __post_init__(self) -> None:
         if self.qty <= 0:
-            raise ValueError(f"口數要為正：{self.qty}")
+            raise ValueError(f"qty must be positive: {self.qty}")
 
     @property
     def signed_qty(self) -> int:
@@ -95,10 +95,12 @@ class ConditionalOrder:
 
     def __post_init__(self) -> None:
         if not self.legs:
-            raise ValueError("條件單至少要一腳")
+            raise ValueError("a conditional order needs at least one leg")
         # 互不相干的多腳就是好幾張單，分開送
         if self.one_cancels_others != (len(self.legs) > 1):
-            raise ValueError(f"二擇一要兩腳以上，一腳的不是二擇一：{len(self.legs)} 腳")
+            raise ValueError(
+                f"one_cancels_others is for two or more legs, got {len(self.legs)}"
+            )
 
     @property
     def may_send(self) -> tuple[MarketOrder | LimitOrder, ...]:

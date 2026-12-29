@@ -31,7 +31,7 @@ class ProductSessions:
     def __init__(self, spec: ProductSpec, calendar: TradingCalendar) -> None:
         if calendar.name != spec.calendar_name:
             raise ValueError(
-                f"{spec.key} 用的是 {spec.calendar_name} 日曆，傳進來的是 {calendar.name}"
+                f"{spec.key} uses calendar {spec.calendar_name}, got {calendar.name}"
             )
         self._spec = spec
         self._calendar = calendar
@@ -40,10 +40,10 @@ class ProductSessions:
     def sections_on(self, symbol: Symbol, day: date) -> list[DatedSection]:
         """交易日 `day` 的每一節，照時間排。不是交易日、合約已經到期都報錯。"""
         if not self._calendar.is_trading_day(day):
-            raise ValueError(f"{day} 不是交易日，{symbol} 沒有開盤")
+            raise ValueError(f"{day} is not a trading day for {symbol}")
         expiry = self.expiry_date(symbol)
         if expiry is not None and day > expiry:
-            raise ValueError(f"{symbol} 在 {expiry} 到期，{day} 已經沒有交易")
+            raise ValueError(f"{symbol} expired on {expiry}, no trading on {day}")
 
         session = self._spec.session
         changes = {}  # 節的名字 -> 最後交易日換掉的時間
@@ -54,7 +54,9 @@ class ProductSessions:
         for s in session.sections:
             s = s._replace(**changes.get(s.name, {}))
             if s.open == s.close:
-                raise ValueError(f"{session.name} 的 {s.name} 是一整天的一節，還不支援")
+                raise ValueError(
+                    f"{session.name}: {s.name} lasts a whole day, not supported yet"
+                )
             # 交易日分界（含）之後開盤的節（期貨夜盤 15:00）開在前一個交易日
             on_previous = (
                 session.day_boundary != time(0) and s.open >= session.day_boundary
@@ -76,7 +78,7 @@ class ProductSessions:
     def expiry_date(self, symbol: Symbol) -> date | None:
         """最後交易日；不會到期的（股票）是 None。"""
         if symbol.product_key != self._spec.key:
-            raise ValueError(f"{symbol} 不是 {self._spec.key} 的")
+            raise ValueError(f"{symbol} does not belong to {self._spec.key}")
         if self._contracts is None:
             return None
         return self._contracts.expiry_date(symbol.future_month)

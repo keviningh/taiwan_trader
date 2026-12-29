@@ -26,14 +26,14 @@ def ticks_to_bars(
     任何一節裡的成交報錯（日曆、交易時段或資料有錯）。
     """
     if seconds <= 0 or 60 % seconds:
-        raise ValueError(f"seconds 要能整除 60，收到 {seconds}")
+        raise ValueError(f"seconds must divide 60, got {seconds}")
 
     buckets = {}  # 收完的時刻 -> [open, high, low, close, volume]，照時間順序
     for t in ticks:
         dt = datetime.combine(t.date, t.time)
         section = next((s for s in sections if s.opens_at <= dt <= s.closes_at), None)
         if section is None:
-            raise ValueError(f"{dt} 的成交不在交易日 {trading_date} 的任何一節裡")
+            raise ValueError(f"trade at {dt} is not in any section of {trading_date}")
         if dt == section.closes_at:
             end = dt
         else:
@@ -70,7 +70,7 @@ def aggregate(
     elif period.startswith("m") and period[1:].isdigit() and int(period[1:]) > 0:
         n = int(period[1:])
     else:
-        raise ValueError(f"不支援的週期 {period!r}：只有 mN 與 d")
+        raise ValueError(f"unsupported period {period!r}: only mN and d")
 
     groups = {}  # (交易日, 視窗的起點) -> [Bar]，照時間順序；日線沒有起點
     for b in bars:

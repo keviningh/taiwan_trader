@@ -48,7 +48,7 @@ class SimGateway:
     ) -> None:
         """`slippage_ticks`：市價單往不利的方向滑幾跳。"""
         if slippage_ticks < 0:
-            raise ValueError(f"滑價不能是負的：{slippage_ticks}")
+            raise ValueError(f"slippage_ticks cannot be negative: {slippage_ticks}")
         self._clock = clock
         self._bus = bus
         self._symbol = instrument.symbol
@@ -123,7 +123,7 @@ class SimGateway:
 
     def _on_request(self, request: Request | AccountQuery) -> None:
         if request.account != self._account.name:
-            raise ValueError(f"不是這個帳戶的請求：{request!r}")
+            raise ValueError(f"request for another account: {request!r}")
         match request:
             case NewOrder():
                 self._new(request)
@@ -134,11 +134,11 @@ class SimGateway:
             case AccountQuery():
                 self._publish_snapshot()
             case _:
-                raise TypeError(f"Gateway 不認得的請求：{request!r}")
+                raise TypeError(f"unknown request: {request!r}")
 
     def _new(self, request: NewOrder) -> None:
         if request.order_id in self._used:
-            reason = "單號重複"
+            reason = "duplicate order id"
         else:
             reason = self._refuse(request.symbol, request.order)
         self._used.add(request.order_id)
@@ -151,11 +151,11 @@ class SimGateway:
     def _replace(self, request: ReplaceOrder) -> None:
         resting = self._book.get(request.order_id)
         if resting is None:
-            reason = "單已不在簿上"
+            reason = "order is no longer in the book"
         else:
             reason = self._refuse(request.symbol, request.order)
             if not reason and not self._only_price_differs(resting, request.order):
-                reason = "改單只能改價"
+                reason = "only the price can be amended"
         if reason:
             self._answer(OrderReplaceRejected, request, reason=reason)
             return
@@ -164,9 +164,9 @@ class SimGateway:
 
     def _cancel(self, request: CancelOrder) -> None:
         if request.order_id not in self._book:
-            reason = "單已不在簿上"
+            reason = "order is no longer in the book"
         elif not self._is_open():
-            reason = "非交易時段"
+            reason = "market is closed"
         else:
             del self._book[request.order_id]
             self._answer(OrderCanceled, request)
@@ -176,26 +176,26 @@ class SimGateway:
     def _refuse(self, symbol: str, order: ExchangeOrder) -> str:
         """新單與改單共用的檢查。回傳拒絕的理由，空字串是通過。"""
         if not isinstance(order, ExchangeOrder):
-            raise TypeError(f"Gateway 不收條件單：{order!r}")
+            raise TypeError(f"conditional orders are not accepted: {order!r}")
         if symbol != self._symbol:
-            return f"沒有這個合約：{symbol}"
+            return f"unknown contract: {symbol}"
         if not self._is_open():
-            return "非交易時段"
+            return "market is closed"
         is_market = order.type is OrderType.MARKET
         if is_market and order.tif is not TimeInForce.IOC:
-            return f"市價單只收 IOC，不收 {order.tif.name}"
+            return f"market orders must be IOC, got {order.tif.name}"
         if not is_market and order.tif is not TimeInForce.ROD:
-            return f"限價單只收 ROD，不收 {order.tif.name}"
+            return f"limit orders must be ROD, got {order.tif.name}"
         spec = self._spec
         if spec.max_order_qty is not None:
             limits = spec.max_order_qty[self._open.section]
             max_qty = limits.market if is_market else limits.limit
             if order.qty > max_qty:
-                return f"一張單 {order.qty} 超過上限 {max_qty}"
+                return f"order qty {order.qty} exceeds the limit {max_qty}"
         if not is_market:
             ticks = spec.tick_sizes
             if ticks.snap(order.price, up=True) != ticks.snap(order.price, up=False):
-                return f"限價 {order.price} 不在跳動網格上"
+                return f"limit price {order.price} is off the tick grid"
         return ""
 
     def _is_open(self) -> bool:

@@ -66,7 +66,9 @@ class Engine:
 
     def run(self) -> RunResult:
         if missing := self._client.market.missing():
-            print(f"還沒湊滿，累積夠了才開始問策略：{missing}")
+            print(
+                f"still short of data, the strategy is asked once it is full: {missing}"
+            )
 
         self._source.start(self._on_data)
         self._clock.run()
@@ -132,8 +134,8 @@ def _check_sections(instrument: Instrument, rules: list[Rule]) -> None:
     for rule in rules:
         if isinstance(rule, FlatBeforeClose) and not rule.sections <= sections:
             raise ValueError(
-                f"規則套用在 {sorted(rule.sections)}，"
-                f"{instrument.symbol} 只有 {sorted(sections)}"
+                f"rule applies to {sorted(rule.sections)}, "
+                f"but {instrument.symbol} only has {sorted(sections)}"
             )
 
 
@@ -143,4 +145,4 @@ def _check_reader(strategy: Strategy, reader: TradeReader) -> None:
         return
     for name, spec in strategy.inputs.items():
         if isinstance(spec, TimeBars) and spec.period != "day":
-            raise ValueError(f"資料只有日 K，合不出 {name}（{spec.period}）")
+            raise ValueError(f"cannot build {name} ({spec.period}) from daily bars")

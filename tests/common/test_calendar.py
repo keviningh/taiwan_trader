@@ -40,7 +40,7 @@ def test_next_and_previous_trading_day_skip_closed_days():
 @pytest.mark.parametrize("d", [date(2026, 6, 30), date(2027, 1, 1)])
 def test_dates_outside_the_calendar_raise(d):
     """日曆涵蓋的範圍之外不知道有沒有開市：報錯，不猜。"""
-    with pytest.raises(ValueError, match="不在日曆涵蓋的範圍"):
+    with pytest.raises(ValueError, match="is outside the calendar"):
         CAL.is_trading_day(d)
 
 
@@ -82,7 +82,7 @@ def test_same_day_session_uses_the_calendar_day():
 
 def test_trading_date_outside_the_calendar_raises():
     """日曆不夠長時報錯，不把休市日表以外的日子當成交易日往後推。"""
-    with pytest.raises(ValueError, match="不在日曆涵蓋的範圍"):
+    with pytest.raises(ValueError, match="is outside the calendar"):
         CAL.trading_date(datetime(2026, 12, 31, 15, 0), FUTURES_DAY_BOUNDARY)  # 隔天 2027-01-01 超出
 
 
@@ -96,7 +96,7 @@ def test_parse_and_dump_round_trip():
 def test_weekdays_are_names():
     """讀進來是 date.weekday()（週一 = 0），寫回去是名稱；不認得的名稱讀檔就擋。"""
     assert CAL.weekdays == frozenset({0, 1, 2, 3, 4})
-    with pytest.raises(ValueError, match="不認得的星期 1"):
+    with pytest.raises(ValueError, match="unknown weekday 1"):
         parse_calendar({**RAW, "weekdays": [1, 2, 3, 4, 5]})
 
 
@@ -113,5 +113,5 @@ def test_load_picks_the_market(tmp_path):
     (tmp_path / "calendar_confirmed.json").write_text('{"TAIWAN": "20261009"}', encoding="utf-8")
     cal = TradingCalendar.load(tmp_path, "TAIWAN")
     assert (cal.name, cal.confirmed_through) == ("TAIWAN", date(2026, 10, 9))
-    with pytest.raises(KeyError, match="calendar.json 沒有 CRYPTO"):
+    with pytest.raises(KeyError, match="calendar.json has no CRYPTO"):
         TradingCalendar.load(tmp_path, "CRYPTO")

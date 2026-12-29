@@ -18,8 +18,8 @@ class Period(ABC):
         if text == "day":
             return DayPeriod()
         if text in ("week", "month"):
-            raise ValueError(f"{text} 還沒做")
-        raise ValueError(f"看不懂的週期 {text!r}（支援 mN 與 day）")
+            raise ValueError(f"period {text} is not supported yet")
+        raise ValueError(f"unknown period {text!r} (mN or day)")
 
     @abstractmethod
     def window(
@@ -32,7 +32,7 @@ class Period(ABC):
         for s in sections:
             if s.opens_at <= dt <= s.closes_at:
                 return s
-        raise ValueError(f"{dt} 不在任何一節裡")
+        raise ValueError(f"{dt} is not in any section")
 
 
 class IntradayPeriod(Period):

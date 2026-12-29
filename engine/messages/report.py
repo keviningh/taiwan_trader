@@ -70,9 +70,9 @@ class OrderFilled(_Report):
 
     def __post_init__(self) -> None:
         if self.qty <= 0:
-            raise ValueError(f"成交口數要為正：{self.qty}")
+            raise ValueError(f"filled qty must be positive: {self.qty}")
         if self.leaves_qty < 0:
-            raise ValueError(f"剩下的口數不能是負的：{self.leaves_qty}")
+            raise ValueError(f"leaves_qty cannot be negative: {self.leaves_qty}")
 
 
 @dataclass(frozen=True, slots=True)

@@ -17,7 +17,7 @@ def kd(bars: Sequence[Bar], n: int) -> KD:
     前面的 K 都有影響，給的根數要比 `n` 多很多才穩定。
     """
     if len(bars) < n:
-        raise ValueError(f"KD({n}) 至少要 {n} 根，只有 {len(bars)} 根")
+        raise ValueError(f"KD({n}) needs at least {n} bars, got {len(bars)}")
     k = d = 50.0
     for end in range(n, len(bars) + 1):
         recent = bars[end - n : end]

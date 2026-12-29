@@ -20,7 +20,7 @@ class MaCrossIntraday(Strategy):
     def __init__(self, fast: int, slow: int, qty: int) -> None:
         """`fast`、`slow` 是均線的根數，`qty` 是一次開倉的口數。"""
         if not 0 < fast < slow:
-            raise ValueError(f"要 0 < fast < slow：fast={fast}、slow={slow}")
+            raise ValueError(f"must be 0 < fast < slow: fast={fast}, slow={slow}")
         self._fast = fast
         self._slow = slow
         self._qty = qty

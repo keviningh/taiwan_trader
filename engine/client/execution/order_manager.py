@@ -93,9 +93,9 @@ class OrderManager:
         self._held = {}  # 之前留著的由這一份取代
         orders = [self._aligned(o) for o in orders]
         if len({self._slot(o) for o in orders}) != len(orders):
-            raise ValueError(f"同一種單、同一個方向只能有一張：{orders}")
+            raise ValueError(f"only one order per type and side: {orders}")
         if not s.is_open:
-            return [Blocked(s.now, o, "非交易時段") for o in orders]
+            return [Blocked(s.now, o, "market is closed") for o in orders]
         declared = {self._slot(o): o for o in orders}
         for w in self._open.values():  # 部位可能跟送出時不同了，照現在的重新認
             order = declared.get(self._slot(w.order))
@@ -181,9 +181,9 @@ class OrderManager:
             self._flat_failures = 0
             return []
         if isinstance(report, OrderCanceled):  # 市價單沒有對手，剩下的被取消
-            why = "沒有對手，被取消"
+            why = "canceled, no counterparty"
         elif isinstance(report, OrderRejected):
-            why = f"被拒：{report.reason}"
+            why = f"rejected: {report.reason}"
         else:
             return []
         if not w.is_partially_filled:
@@ -192,7 +192,7 @@ class OrderManager:
         slow = isinstance(report, OrderRejected) and self._flat_failures >= _STUCK_AFTER
         self._flat_retry_at = s.now + (_STUCK_RETRY_AFTER if slow else _RETRY_AFTER)
         if self._flat_failures == _STUCK_AFTER:
-            reason = f"平倉單連續 {self._flat_failures} 張沒有成交，最近一張{why}"
+            reason = f"{self._flat_failures} flattening orders in a row not filled, last one {why}"
             return [Stuck(s.now, reason)]
         return []
 
@@ -384,7 +384,7 @@ class OrderManager:
         for o in order.may_send:
             max_qty = self._max_qty(o, s)
             if max_qty is not None and o.qty > max_qty:
-                return f"一張單 {o.qty} 超過上限 {max_qty}"
+                return f"order qty {o.qty} exceeds the limit {max_qty}"
         others = [w.worst_case for w in self._open.values() if w is not replacing]
         reasons = (rules.refuse(order, others, s) for rules in self._rule_sets)
         return next((r for r in reasons if r), "")

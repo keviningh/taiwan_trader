@@ -82,9 +82,9 @@ def main() -> None:
     result = engine.run()
     account = result.account
     print(
-        f"{len(result.round_trips)} 趟，毛損益 {account.realized:,.0f}，"
-        f"手續費 {account.commission:,.0f}，稅 {account.tax:,.0f}，"
-        f"現金 {account.cash:,.0f}，剩 {account.position} 口"
+        f"{len(result.round_trips)} round trips, gross {account.realized:,.0f}, "
+        f"commission {account.commission:,.0f}, tax {account.tax:,.0f}, "
+        f"cash {account.cash:,.0f}, position {account.position}"
     )
 
 

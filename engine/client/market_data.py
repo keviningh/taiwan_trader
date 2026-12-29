@@ -62,14 +62,16 @@ class MarketData:
     def _check(inputs: dict[str, Input], main: str) -> None:
         kinds = [replace(s, count=1) for s in inputs.values() if isinstance(s, Bars)]
         if len(set(kinds)) != len(kinds):
-            raise ValueError(f"同一種 K 宣告了兩次：{list(inputs)}")
+            raise ValueError(f"the same kind of bars is declared twice: {list(inputs)}")
         for name, spec in inputs.items():
             if isinstance(spec, Indicator) and not isinstance(
                 inputs.get(spec.on), Bars
             ):
-                raise ValueError(f"{name} 的 on={spec.on!r} 不是宣告過的 K")
+                raise ValueError(
+                    f"{name}: on={spec.on!r} is not a declared kind of bars"
+                )
         if not isinstance(inputs.get(main), Bars):
-            raise ValueError(f"main={main!r} 不是宣告過的 K")
+            raise ValueError(f"main={main!r} is not a declared kind of bars")
 
     # ---- 啟動期 ----
 
@@ -83,7 +85,9 @@ class MarketData:
     def load(self, name: str, items: list[Any]) -> None:
         """放進開始之前的資料：收完的，從舊到新。比要求的少可以，順序不對報錯。"""
         if name not in self._bars:
-            raise ValueError(f"{name!r} 不用從外面拿，要的是 {list(self._bars)}")
+            raise ValueError(
+                f"{name!r} is not loaded from outside, only {list(self._bars)} are"
+            )
         for item in items:
             self._bars[name].append(item)
             self._calculate(name, is_new=True)
@@ -102,7 +106,7 @@ class MarketData:
     def on_trade(self, trade: Trade) -> list[str]:
         """每種 K 各處理一次。回傳時間不對的地方，平常是空的。"""
         issues = {name: bars.on_trade(trade) for name, bars in self._bars.items()}
-        return [f"{name}：{issue}" for name, issue in issues.items() if issue]
+        return [f"{name}: {issue}" for name, issue in issues.items() if issue]
 
     def _on_bar(self, name: str, is_new: bool) -> None:
         """`name` 這種 K 收完一根，或剛收掉的那一根補了晚到的成交（`is_new` 是 False，不重新叫策略）。"""
@@ -134,5 +138,5 @@ class MarketData:
     def series(self, name: str) -> list[Any]:
         """這個名字最近 `count` 筆，最新的在最後。K 是 `Bar`，指標是函式算出來的值。"""
         if name not in self._inputs:
-            raise KeyError(f"沒有宣告 {name!r}，宣告過的是 {list(self._inputs)}")
+            raise KeyError(f"{name!r} is not declared, only {list(self._inputs)} are")
         return list(self._items[name])[-self._inputs[name].count :]

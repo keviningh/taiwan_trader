@@ -57,7 +57,7 @@ class Calendars:
 
     def get(self, name: str) -> TradingCalendar:
         if name not in self._data:
-            raise KeyError(f"{CALENDAR_FILE} 沒有 {name}")
+            raise KeyError(f"{CALENDAR_FILE} has no {name}")
         return TradingCalendar(
             name, parse_calendar(self._data[name]), self._confirmed.get(name)
         )
@@ -162,11 +162,13 @@ class Calendars:
 
             for d in traded:
                 if d.weekday() not in weekdays:
-                    logging.error(f"[Calendar] {d} 是週末卻有開市，weekdays 表達不了")
+                    logging.error(
+                        f"[Calendar] {d} is a weekend but the market opened, weekdays cannot express it"
+                    )
                     return confirmed
                 if d in entry["holidays"]:
                     logging.warning(
-                        f"[Calendar] {d} 在休市日表（{entry['holidays'][d]}）但實際有開市，以實際為準"
+                        f"[Calendar] {d} is listed as a holiday ({entry['holidays'][d]}) but the market opened, keeping it open"
                     )
                     del entry["holidays"][d]
                 entry["closures"].pop(d, None)

@@ -32,7 +32,7 @@ class ConditionalBook:
                 self._armed[order_id] = order
             case Replace(order_id, ConditionalOrder() as order):
                 if order_id not in self._armed:
-                    raise ValueError(f"{order_id} 已經觸發或撤掉，不能改")
+                    raise ValueError(f"{order_id} is already triggered or canceled")
                 self._check(order)
                 self._armed[order_id] = order  # 先後不變
             case Cancel(order_id) if order_id in self._armed:
@@ -65,4 +65,4 @@ class ConditionalBook:
     @staticmethod
     def _check(order: ConditionalOrder) -> None:
         if any(isinstance(leg.when, NextOpen) for leg in order.legs):
-            raise NotImplementedError(f"還不支援預約單：{order}")
+            raise NotImplementedError(f"NextOpen orders are not supported yet: {order}")
