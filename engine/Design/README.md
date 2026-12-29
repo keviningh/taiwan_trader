@@ -260,27 +260,29 @@ CSV、即時合的 K、歷史 K 都照這一套。
 
 ## 紀錄
 
-帳戶只管「現在」（狀態）；發生過的事另外記，只往後加，發布到 `log` 頻道。發的人不知道有沒有人在記；報表、交易明細都從
-紀錄算。
+帳戶只管「現在」（狀態）；發生過的事另外記，只往後加，發布到 `log` 頻道。發的人不知道有沒有人在記，由獨立的紀錄器收下來存檔，
+不影響交易；報表、交易明細都從紀錄算。
 
-| 紀錄 | 內容 |
-|---|---|
-| 決策 | 當時的價格、部位、想要的單；想要的單有變才記 |
-| 委託 | 送出的請求、收到的回報、被擋下的單和理由 |
-| 成交 | 價格、口數、手續費、稅、送單當下的價格（算滑價用） |
-| 權益 | 每分鐘一筆 |
-| 通知 | 停下來、解除、平不掉、對帳不符 |
+| 紀錄 | 內容 | 現在有的 |
+|---|---|---|
+| 決策 | 當時的價格、部位、想要的單；想要的單有變才記 | — |
+| 委託 | 送出的請求、收到的回報、被擋下的單和理由 | 被擋下的單（`Blocked`） |
+| 成交 | 價格、口數、手續費、稅、送單當下的價格（算滑價用） | 平掉的來回（`RoundTrip`） |
+| 權益 | 每分鐘一筆 | — |
+| 通知 | 停下來、解除、平不掉、對帳不符 | 平不掉（`Stuck`） |
+
+紀錄器還沒做，現在由 `Engine` 收成一串，跟結果一起交出去。
 
 ## 目錄與相依
 
 ```
 engine/
   __init__      對外的入口
-  messages/     行情、委託、回報、帳戶快照、紀錄
+  messages/     行情、委託、回報、帳戶快照
   runtime/      clock：事件佇列、時鐘、計時器；transport：匯流排
   reference/    instrument：一個合約的規格；fees：照帳戶的收費方案算手續費與稅
-  protocols     會換的零件的介面：行情來源、Gateway、啟動期的歷史資料
-  source/       行情來源、啟動期的歷史資料
+  protocols     （之後）會換的零件要有哪些方法：行情來源、Gateway、啟動期的歷史資料。有第二種版本時再寫
+  source/       行情來源；啟動期的歷史資料（之後）
     historical/ 回測用：照日曆播放、讀 tick 檔和 K 棒檔
     live/       （之後）券商的即時行情
   gateway/
@@ -296,14 +298,16 @@ engine/
 
 | 誰 | 可以 import | 不可以 import |
 |---|---|---|
-| `source/` | `messages`、`clock`、`protocols`、`instrument` | `gateway/`、`client/` |
+| `source/` | `messages`、`clock`、`instrument` | `gateway/`、`client/` |
 | `gateway/` | `messages`、`clock`、`transport`、`instrument`、`fees` | `source/`、`client/` |
-| `client/` 的 `Client`、`MarketData` | `messages`、`clock`、`transport`、`protocols`、`instrument`、`fees`，和 `client/` 的其他元件 | `source/`、`gateway/` |
-| `client/` 的零件 | `messages`、`instrument`、`fees`；`execution/` 另外可以用 `rules/`，反過來不行 | `clock`、`transport`、其他零件、`source/`、`gateway/` |
+| `client/` | `messages`、`clock`、`transport`、`instrument`、`fees` | `source/`、`gateway/` |
 | `assembly`、`__init__` | 全部 | — |
 | 外面的 `trading/` | 只從 `engine` 這個入口 | `engine/` 裡面的檔 |
 
 - `engine/` 可以用 `common/`，不可以用 `market_updater/`、`backtest/`、`trading/`。
+- **大模組之間不能互相用**：`source/`、`gateway/`、`client/` 只透過匯流排往來，或由 `Engine` 轉交（行情先給 Gateway），才能單獨換掉。
+- **`client/` 裡面可以，但只能單向**：`Client` 認得全部；策略用 `market/` 和策略帳戶；`execution/` 用 `rules/`。反過來都不行，
+  OMS 和規則不認得策略。`clock` 只有 `Client` 和 `MarketData` 用，`transport` 只有 `Client` 用。
 - 能不能拆開看依賴方向，不看資料夾。元件要多認得一個元件，先討論。
 
 ## 驗證
