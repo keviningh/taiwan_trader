@@ -9,13 +9,13 @@ from common.products import ProductCatalog
 from engine.assembly import BacktestConfig, build_backtest
 from engine.client.client import AccountConfig, StrategyConfig
 from engine.client.market_data import MarketData
-from engine.client.order import (
+from engine.client.order_intent import (
     ConditionalOrder,
     Cross,
     Leg,
     LimitOrder,
     MarketOrder,
-    Order,
+    OrderIntent,
     PriceTouch,
 )
 from engine.client.rules.risk_rules import DailyLossLimit, MarginRule, MaxPosition
@@ -45,7 +45,7 @@ __all__ = [
     "MarketData",
     "Bar",
     "StrategyAccount",
-    "Order",
+    "OrderIntent",
     "MarketOrder",
     "LimitOrder",
     "ConditionalOrder",

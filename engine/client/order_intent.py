@@ -1,6 +1,6 @@
 """
-策略端的委託：策略、規則、OMS、條件單看到的都是這裡的型別。上匯流排的是 `messages/order/order.py` 的 `Order`，
-由執行器轉過去。
+策略想要的單，還沒送出去：策略、規則、OMS、條件單看到的都是這裡的型別，統稱 `OrderIntent`。上匯流排的是
+`messages/order/order.py` 的 `Order`，由執行器轉過去。
 
     MarketOrder        市價
     LimitOrder         限價
@@ -114,48 +114,11 @@ class ConditionalOrder:
         return replace(self, legs=legs)
 
 
-Order = MarketOrder | LimitOrder | ConditionalOrder
+OrderIntent = MarketOrder | LimitOrder | ConditionalOrder
 
 
-def only_reduces(order: Order, position: int) -> bool:
+def only_reduces(order: OrderIntent, position: int) -> bool:
     """全部成交也只會減少部位，不會反向。"""
     return all(
         o.signed_qty * position < 0 and o.qty <= abs(position) for o in order.may_send
     )
-
-
-# ---- OMS 要對一張單做的事：OMS → 條件單 → 執行器，只在策略端裡面用 ----
-
-
-@dataclass(frozen=True, slots=True)
-class Submit:
-    """送出一張新單。"""
-
-    order_id: str
-    order: Order
-
-
-@dataclass(frozen=True, slots=True)
-class Replace:
-    """換成 `order` 的內容，口數是原本的，不是剩下的。"""
-
-    order_id: str
-    order: Order
-
-
-@dataclass(frozen=True, slots=True)
-class Cancel:
-    """撤掉。"""
-
-    order_id: str
-
-
-Action = Submit | Replace | Cancel
-
-
-@dataclass(frozen=True, slots=True)
-class Triggered:
-    """條件單碰到價格了：`order` 是放出來的那一腳。條件單 → OMS。"""
-
-    order_id: str
-    order: MarketOrder | LimitOrder

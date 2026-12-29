@@ -1,7 +1,7 @@
 """
 交易所收的委託，市價或限價。送到 Gateway 的只有這一種。
 
-策略端自己的單（市價、限價、條件單）在 `engine/client/order.py`，由執行器轉成這一種才送出。
+策略想要的單（市價、限價、條件單）在 `engine/client/order_intent.py`，由執行器轉成這一種才送出。
 """
 
 from dataclasses import dataclass

@@ -13,19 +13,15 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
-from engine.client.execution.client_order import ClientOrder, OrderStatus
-from engine.client.order import (
-    Action,
-    Cancel,
+from engine.client.execution.action import Action, Cancel, Replace, Submit, Triggered
+from engine.client.execution.parent_order import OrderStatus, ParentOrder
+from engine.client.order_intent import (
     ConditionalOrder,
     Cross,
     LimitOrder,
     MarketOrder,
-    Order,
+    OrderIntent,
     PriceTouch,
-    Replace,
-    Submit,
-    Triggered,
     only_reduces,
 )
 from engine.client.rules.rule import Limit, Restriction, RuleSet
@@ -50,7 +46,7 @@ class Blocked(NamedTuple):
     """沒有送出的單。"""
 
     dt: datetime
-    order: Order
+    order: OrderIntent
     reason: str
 
 
@@ -74,10 +70,10 @@ class OrderManager:
         self._instrument = instrument
         self._rule_sets = (strategy_rules, risk_rules)  # 一樣嚴時，策略的規則在前
         self._numbers = itertools.count(1)
-        self._open: dict[str, ClientOrder] = {}  # 還沒結束的，照送出先後
+        self._open: dict[str, ParentOrder] = {}  # 還沒結束的，照送出先後
         self._unwanted: set[str] = set()  # 不要了、還沒結束的單號：撤單被拒就再撤
         # 留著的要求：槽位 -> 單。因為有請求還在路上，現在不能送的
-        self._held: dict[tuple, Order] = {}
+        self._held: dict[tuple, OrderIntent] = {}
         self._held_position = 0  # 留著的要求是看著哪個部位講的
         self._cancel_retries: dict[str, datetime] = {}  # 撤單被拒的單 -> 什麼時候再撤
         # 平倉單
@@ -88,7 +84,7 @@ class OrderManager:
 
     # ---- 外面呼叫的 ----
 
-    def declare(self, orders: list[Order], s: Situation) -> list[Output]:
+    def declare(self, orders: list[OrderIntent], s: Situation) -> list[Output]:
         """策略這一刻想要在外面的單，整份重講：沒講到的撤掉。"""
         self._held = {}  # 之前留著的由這一份取代
         orders = [self._aligned(o) for o in orders]
@@ -198,7 +194,7 @@ class OrderManager:
 
     # ---- 留著的要求 ----
 
-    def _hold(self, order: Order, position: int) -> None:
+    def _hold(self, order: OrderIntent, position: int) -> None:
         self._held[self._slot(order)] = order
         self._held_position = position
 
@@ -221,7 +217,7 @@ class OrderManager:
         self._held = {slot: order for slot, order in exits.items() if order is not None}
         self._held_position = position
 
-    def _exit_for(self, order: Order, position: int) -> Order | None:
+    def _exit_for(self, order: OrderIntent, position: int) -> OrderIntent | None:
         """出場單照現在的部位該是什麼：口數不超過部位；沒有部位可以出了是 None。"""
         if not only_reduces(order.capped(1), position):
             return None
@@ -229,7 +225,7 @@ class OrderManager:
 
     # ---- 照限制改寫意圖 ----
 
-    def _apply(self, intent: list[Order], s: Situation) -> list[Output]:
+    def _apply(self, intent: list[OrderIntent], s: Situation) -> list[Output]:
         restriction = self.restriction(s)
         if restriction is None:
             return self._dispatch(intent, s)
@@ -248,8 +244,8 @@ class OrderManager:
         return blocked + out
 
     def _reduce_only(
-        self, intent: list[Order], position: int
-    ) -> tuple[list[Order], list[Order]]:
+        self, intent: list[OrderIntent], position: int
+    ) -> tuple[list[OrderIntent], list[OrderIntent]]:
         """
         只留減倉的單，每張各自不超過部位，停損和停利才會都留著。其中一張成交後，另一張會跟著部位縮小。
         回傳（留下的, 拿掉的）。
@@ -264,8 +260,8 @@ class OrderManager:
         return kept, dropped
 
     def _flatten(
-        self, intent: list[Order], tag: str, s: Situation
-    ) -> tuple[list[Order], list[Order]]:
+        self, intent: list[OrderIntent], tag: str, s: Situation
+    ) -> tuple[list[OrderIntent], list[OrderIntent]]:
         """
         先撤、後平：還有別的單在外面就只撤不平。它們可能在路上成交，平倉單一起送會變成反向開倉。
         回傳（改寫後的意圖, 拿掉的）。
@@ -286,7 +282,7 @@ class OrderManager:
 
     # ---- 跟在外的單比對 ----
 
-    def _dispatch(self, intent: list[Order], s: Situation) -> list[Output]:
+    def _dispatch(self, intent: list[OrderIntent], s: Situation) -> list[Output]:
         """
         同一個槽位：沒有在外的 → 新單；內容不同 → 改單；內容相同 → 不動。在外而沒被宣告的 → 撤單。
 
@@ -299,8 +295,8 @@ class OrderManager:
         replaces: list[Output] = []
         news: list[Output] = []
         leftover = {self._slot(w.order): w for w in self._open.values()}
-        to_replace: list[tuple[ClientOrder, Order]] = []
-        to_open: list[Order] = []
+        to_replace: list[tuple[ParentOrder, OrderIntent]] = []
+        to_open: list[OrderIntent] = []
         for order in intent:
             slot = self._slot(order)
             w = leftover.get(slot)
@@ -350,20 +346,22 @@ class OrderManager:
                 continue
             order_id = str(next(self._numbers))
             is_exit = only_reduces(order, s.position)
-            w = ClientOrder(order_id, order, is_exit=is_exit)
+            w = ParentOrder(order_id, order, is_exit=is_exit)
             self._open[w.id] = w
             news.append(Submit(w.id, order))
         return blocked + cancels + replaces + news
 
-    def _all_armed(self) -> list[ClientOrder]:
+    def _all_armed(self) -> list[ParentOrder]:
         return [w for w in self._open.values() if w.is_armed]
 
-    def _cancel_armed(self, w: ClientOrder) -> Cancel:
+    def _cancel_armed(self, w: ParentOrder) -> Cancel:
         """撤掉待觸發的條件單：馬上就結束，不會有回報。"""
         del self._open[w.id]
         return Cancel(w.id)
 
-    def _block_or_hold(self, order: Order, why: str, s: Situation) -> list[Output]:
+    def _block_or_hold(
+        self, order: OrderIntent, why: str, s: Situation
+    ) -> list[Output]:
         """過不了規則：還有請求在路上就留著，有結果再判斷一次；都沒有就是真的擋下。"""
         if self._is_waiting():
             self._hold(order, s.position)
@@ -371,7 +369,7 @@ class OrderManager:
         return [Blocked(s.now, order, why)]
 
     @staticmethod
-    def _needs_new_order(w: ClientOrder, order: Order) -> bool:
+    def _needs_new_order(w: ParentOrder, order: OrderIntent) -> bool:
         """
         不能改單，要撤掉重送。市價、限價只能改價；條件單放出去的限價單還掛著時，策略改了內容也要重來。
         """
@@ -379,7 +377,9 @@ class OrderManager:
             return isinstance(w.triggered, LimitOrder) and order != w.remaining
         return order.qty != w.remaining.qty
 
-    def _refuse(self, order: Order, s: Situation, replacing: ClientOrder | None) -> str:
+    def _refuse(
+        self, order: OrderIntent, s: Situation, replacing: ParentOrder | None
+    ) -> str:
         """不送這張新單或改單的理由，空字串是可以送。"""
         for o in order.may_send:
             max_qty = self._max_qty(o, s)
@@ -400,7 +400,7 @@ class OrderManager:
     # ---- 看單的內容 ----
 
     @staticmethod
-    def _slot(order: Order) -> tuple:
+    def _slot(order: OrderIntent) -> tuple:
         """
         槽位：比對時用來認「同一張」。市價、限價是種類加方向；條件單是每一腳的條件加方向，
         所以同一個方向的停損和停利是兩張。
@@ -416,7 +416,7 @@ class OrderManager:
             for g in order.legs
         )
 
-    def _aligned(self, order: Order) -> Order:
+    def _aligned(self, order: OrderIntent) -> OrderIntent:
         """
         價格貼到跳動網格上，取對自己不利的那邊：限價買往下、賣往上；往上碰的觸發價往上、往下碰的往下。
         """

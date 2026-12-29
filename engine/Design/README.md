@@ -302,9 +302,9 @@ engine/
   gateway/
     simulation/ 模擬 Gateway：收單、撮合、實際帳戶
     live/       （之後）券商的 Gateway
-  client/       策略端。大家都用的（策略端的委託、這一刻的狀況、市場資料）放在外層
+  client/       策略端。大家都用的（策略想要的單、這一刻的狀況、市場資料）放在外層
     strategy/   策略的基底、策略帳戶
-    execution/  OMS、一張委託的狀態、條件單、執行器
+    execution/  OMS、它手上的單（母單）、要做的動作、條件單、執行器
     rules/      規則的基底、策略的交易規則、風控
   assembly      組裝：每種模式選哪些零件、啟動的順序
 ```

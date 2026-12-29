@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from common.sessions import DatedSection
-from engine.client.order import Order, only_reduces
+from engine.client.order_intent import OrderIntent, only_reduces
 from engine.client.rules.rule import BeforeClose, Limit, Restriction, Rule
 from engine.client.situation import Situation
 
@@ -33,7 +33,9 @@ class MaxPosition(Rule):
         if self.max_position <= 0:
             raise ValueError(f"max_position must be positive: {self.max_position}")
 
-    def refuse(self, order: Order, others: list[Order], s: Situation) -> str:
+    def refuse(
+        self, order: OrderIntent, others: list[OrderIntent], s: Situation
+    ) -> str:
         worst = _worst_position(order, others, s.position)
         if worst is not None and worst > self.max_position:
             return f"worst-case position {worst} exceeds the limit {self.max_position}"
@@ -75,7 +77,9 @@ class MarginRule(Rule):
             return Restriction(Limit.REDUCE_ONLY, "margin", reason)
         return None
 
-    def refuse(self, order: Order, others: list[Order], s: Situation) -> str:
+    def refuse(
+        self, order: OrderIntent, others: list[OrderIntent], s: Situation
+    ) -> str:
         if only_reduces(order, s.position):  # 保證金越不夠，越不能擋停損
             return ""
         worst = _worst_position(order, others, s.position)
@@ -121,7 +125,9 @@ class DailyLossLimit(Rule):
         return Restriction(limit, "daily_loss", reason)
 
 
-def _worst_position(order: Order, others: list[Order], position: int) -> int | None:
+def _worst_position(
+    order: OrderIntent, others: list[OrderIntent], position: int
+) -> int | None:
     """
     加上這張單之後最壞的部位（口數，不帶方向）；沒有比不加更糟就是 None。
 

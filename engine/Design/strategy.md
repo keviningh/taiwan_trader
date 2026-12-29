@@ -14,7 +14,9 @@
 繼承 `Strategy`，在 `__init__` 收參數、填好 `inputs` 和 `main`，再寫 `decide`。要用的都從 `engine` import：
 
 ```python
-from engine import MarketData, MarketOrder, Order, Side, Strategy, StrategyAccount, TimeBars
+from engine import (
+    MarketData, MarketOrder, OrderIntent, Side, Strategy, StrategyAccount, TimeBars,
+)
 
 
 class MaCrossIntraday(Strategy):
@@ -22,7 +24,7 @@ class MaCrossIntraday(Strategy):
         self.inputs = {"m1": TimeBars("m1", count=slow + 1)}   # 要哪些資料
         self.main = "m1"                                       # 哪條 K 收完要問它
 
-    def decide(self, market: MarketData, account: StrategyAccount) -> list[Order]:
+    def decide(self, market: MarketData, account: StrategyAccount) -> list[OrderIntent]:
         closes = [b.close for b in market.series("m1")]
         ...
         return [MarketOrder(Side.BUY, 1)]

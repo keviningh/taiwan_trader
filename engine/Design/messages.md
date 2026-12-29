@@ -42,7 +42,7 @@ account.py        帳戶的查詢和快照
 
 `Order`：市價／限價、買賣、口數、價格（限價才有）、有效期間。送到 Gateway 的只有這一種。
 
-策略端用的是另一組，在 `client/order.py`，不上匯流排，由執行器轉成上面的 `Order`。那邊也有一個 `Order`，是下面三種的統稱：
+策略端用的是另一組，在 `client/order_intent.py`，統稱 `OrderIntent`，不上匯流排，由執行器轉成上面的 `Order`：
 
 | 型別 | 是什麼 | 欄位 |
 |---|---|---|

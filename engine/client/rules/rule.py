@@ -16,7 +16,7 @@ from enum import IntEnum
 from typing import NamedTuple
 
 from common.sessions import DatedSection
-from engine.client.order import Order
+from engine.client.order_intent import OrderIntent
 from engine.client.situation import Situation
 
 
@@ -43,7 +43,9 @@ class Rule:
         """這一刻的限制，沒有是 None。同一刻可能問好幾次，答案要一樣。"""
         return None
 
-    def refuse(self, order: Order, others: list[Order], s: Situation) -> str:
+    def refuse(
+        self, order: OrderIntent, others: list[OrderIntent], s: Situation
+    ) -> str:
         """不收這張新單或改單的理由，空字串是收。`others` 是其他在外的單，照最壞的內容。"""
         return ""
 
@@ -99,7 +101,9 @@ class RuleSet:
         found = [r for rule in self._rules if (r := rule.limit(s)) is not None]
         return max(found, key=lambda r: r.limit, default=None)
 
-    def refuse(self, order: Order, others: list[Order], s: Situation) -> str:
+    def refuse(
+        self, order: OrderIntent, others: list[OrderIntent], s: Situation
+    ) -> str:
         """第一個不收的理由，空字串是都收。"""
         reasons = (rule.refuse(order, others, s) for rule in self._rules)
         return next((r for r in reasons if r), "")

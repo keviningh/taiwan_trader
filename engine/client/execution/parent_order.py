@@ -1,5 +1,5 @@
 """
-OMS 手上的一張委託：內容加上單號和狀態。只有 OMS 改它：送出請求時標成在路上，之後照回報更新。
+OMS 手上的一張委託（母單）：內容加上單號和狀態。只有 OMS 改它：送出請求時標成在路上，之後照回報更新。
 
 條件單從待觸發開始，還在自己的程式裡，改和撤馬上生效；觸發之後跟一般的單一樣。
 
@@ -8,7 +8,12 @@ OMS 手上的一張委託：內容加上單號和狀態。只有 OMS 改它：�
 
 from enum import Enum
 
-from engine.client.order import ConditionalOrder, LimitOrder, MarketOrder, Order
+from engine.client.order_intent import (
+    ConditionalOrder,
+    LimitOrder,
+    MarketOrder,
+    OrderIntent,
+)
 from engine.messages.order.report import (
     OrderAccepted,
     OrderCanceled,
@@ -51,8 +56,8 @@ _ENDED = frozenset(
 )
 
 
-class ClientOrder:
-    def __init__(self, order_id: str, order: Order, is_exit: bool) -> None:
+class ParentOrder:
+    def __init__(self, order_id: str, order: OrderIntent, is_exit: bool) -> None:
         self.id = order_id
         self.order = (
             order  # 目前生效的內容，口數是原本的；條件單觸發後還是當初宣告的那張
@@ -66,23 +71,23 @@ class ClientOrder:
         # 出場單：宣告時只會減少部位。部位變了，口數要跟著縮小，不然會變成反向開倉。策略重新宣告時 OMS 會重認
         self.is_exit = is_exit
         self._leaves_qty: int | None = None  # 還沒成交的口數；沒成交過是 None
-        self._replacement: Order | None = None  # 在路上的改單要換成的內容
+        self._replacement: OrderIntent | None = None  # 在路上的改單要換成的內容
 
     @property
-    def remaining(self) -> Order:
+    def remaining(self) -> OrderIntent:
         """還沒成交的部分：口數是剩下的。策略看著部位宣告，要跟這個比。"""
         return self._unfilled(self.order)
 
     @property
-    def target(self) -> Order:
+    def target(self) -> OrderIntent:
         """請求都成功的話會是什麼內容：改單在路上就是新的，不然就是現在的。口數是剩下的。"""
         return self._unfilled(self._replacement or self.order)
 
-    def _unfilled(self, order: Order) -> Order:
+    def _unfilled(self, order: OrderIntent) -> OrderIntent:
         return order if self._leaves_qty is None else order.capped(self._leaves_qty)
 
     @property
-    def worst_case(self) -> Order:
+    def worst_case(self) -> OrderIntent:
         """算最壞部位用的內容：還可能成交的部分。條件單觸發後只剩放出去的那一腳。"""
         return self._unfilled(self.triggered or self.order)
 
@@ -129,7 +134,7 @@ class ClientOrder:
 
     # ---- 送出請求 ----
 
-    def request_replace(self, order: Order) -> None:
+    def request_replace(self, order: OrderIntent) -> None:
         self._request(OrderStatus.PENDING_REPLACE)
         self._replacement = order
 
@@ -185,4 +190,4 @@ class ClientOrder:
         )
 
     def __repr__(self) -> str:
-        return f"ClientOrder({self.id} {self.status.name} {self.remaining})"
+        return f"ParentOrder({self.id} {self.status.name} {self.remaining})"
