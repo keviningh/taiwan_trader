@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from common.sessions import DatedSection
-from engine.messages.market import Trade
+from engine.messages.market import Bar, Trade
 
 _BEFORE_END = timedelta(seconds=1)
 
@@ -96,16 +96,22 @@ class BarReader(TradeReader):
         self, symbol: str, day: date, sections: list[DatedSection]
     ) -> list[Trade]:
         """這一天的 K 棒拆成的 tick；沒有那天的 K 棒就是沒有成交。"""
-        trades = []
+        bars = self.bars(symbol, day, sections)
+        return [trade for bar in bars for trade in self._split(symbol, bar)]
+
+    def bars(self, symbol: str, day: date, sections: list[DatedSection]) -> list[Bar]:
+        """檔案裡這一天的 K，從舊到新。沒有成交的分鐘檔案裡沒有，這裡也不補。"""
+        bars = []
         for row in self._rows_of(symbol).get(day, []):
             if self.period == "m1":
-                end = datetime.strptime(
+                dt = datetime.strptime(
                     f"{row['date']} {row['time']}", "%Y%m%d %H:%M:%S"
                 )
             else:
-                end = sections[-1].closes_at
-            trades += self._split(symbol, day, end - _BEFORE_END, row)
-        return trades
+                dt = sections[-1].closes_at
+            values = (float(row[k]) for k in ("open", "high", "low", "close", "volume"))
+            bars.append(Bar(dt, day, *values))
+        return bars
 
     def days(self, symbol: str) -> list[date]:
         return sorted(self._rows_of(symbol)) if self._path(symbol).exists() else []
@@ -130,21 +136,22 @@ class BarReader(TradeReader):
         return self._rows[symbol]
 
     @staticmethod
-    def _split(symbol: str, day: date, at: datetime, row: dict) -> list[Trade]:
-        o, h, low, c = (float(row[k]) for k in ("open", "high", "low", "close"))
-        volume = float(row["volume"])
+    def _split(symbol: str, bar: Bar) -> list[Trade]:
+        """一根 K 裡面怎麼走是假設的：檔案只有開高低收，不知道真的順序。"""
+        o, h, low, c = bar.open, bar.high, bar.low, bar.close
         path = [o, low, h, c] if c > o else [o, h, low, c]
         prices = [path[0]]
         for p in path[1:]:
             if p != prices[-1]:
                 prices.append(p)
         n = len(prices)
-        if volume < n:
+        if bar.volume < n:
             raise ValueError(
-                f"{symbol} {row['date']} {row['time']} 的量 {volume} 少於拆出的 {n} 筆"
+                f"{symbol} {bar.dt}: volume {bar.volume} is less than its {n} trades"
             )
-        each, extra = divmod(volume, n)
+        each, extra = divmod(bar.volume, n)
+        at = bar.dt - _BEFORE_END
         return [
-            Trade(at, symbol, day, p, each + 1 if i < extra else each)
+            Trade(at, symbol, bar.trading_date, p, each + 1 if i < extra else each)
             for i, p in enumerate(prices)
         ]
