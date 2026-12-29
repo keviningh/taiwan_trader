@@ -9,12 +9,15 @@
 3. 收完一根，吃它的指標跟著算。
 4. 同一刻要收的都收完，`main` 有收、而且全部湊滿了，才叫策略。
 
-整段沒有成交就沒有那根 K，也不叫策略。
+分鐘 K 整根沒有成交時補一根平盤：用上一根的收盤價，量 0，照樣叫策略。日 K 不補。
+晚到的成交補回剛收掉的那一根；時間不對的不報錯，丟掉並回傳說明。
 """
 
 from collections import deque
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import date, datetime
+from functools import partial
 from typing import Any
 
 from common.sessions import DatedSection
@@ -56,8 +59,9 @@ class MarketData:
             n: deque(maxlen=k) for n, k in keep.items()
         }
 
+        self._trading_date: date | None = None  # 第一節開盤前是 None
         self._sections: list[DatedSection] = []  # 這個交易日的每一節
-        self._section: DatedSection | None = None  # 現在開著的；收著是 None
+        self._closes_at: datetime | None = None  # 現在這一節幾點收；收著是 None
 
     @staticmethod
     def _check(inputs: dict[str, Input], main: str) -> None:
@@ -97,28 +101,100 @@ class MarketData:
 
     def on_status(self, status: Status) -> None:
         if status.kind is StatusKind.OPEN:
+            self._trading_date = status.trading_date
             self._sections = self._instrument.sections_on(status.trading_date)
-            self._section = next(s for s in self._sections if s.name == status.section)
+            self._closes_at = status.closes_at
+            # 盤中才收到開盤，就從現在這一根開始
+            dt = max(status.dt, self._clock.now())
+            for name in self._builders:
+                self._begin(name, dt)
         elif status.kind is StatusKind.CLOSE:
-            self._section = None
+            self._closes_at = None
             for name, builder in self._builders.items():
                 if builder.ends_at is not None and builder.ends_at <= status.dt:
-                    self._close(name)
+                    # 各自排一個，一種 K 的指標算錯不影響其他種
+                    add = partial(self._add, name, self._finish(name))
+                    self._clock.set_timer(self._clock.now(), add)
 
-    def on_trade(self, trade: Trade) -> None:
-        if self._section is None:
-            raise ValueError(f"{trade.symbol} {trade.dt} 的成交不在開盤中")
+    def on_trade(self, trade: Trade) -> list[str]:
+        """最近開盤的那一節裡的一筆成交，收盤後才到的也可以。回傳時間不對的地方，平常是空的。"""
+        issues = []
         for name, builder in self._builders.items():
-            started = builder.add(trade, self._sections)
+            ends_at = builder.ends_at
+            label = builder.label(trade.dt, self._sections)
+            if ends_at is None:
+                is_late = self._closes_at is None  # 開盤中是量 K 在等第一筆
+            else:
+                is_late = label < ends_at
+            if is_late:
+                issues.append(self._correct(name, label, trade))
+                continue
+            if ends_at is not None and label > ends_at:
+                if label > builder.label(ends_at, self._sections):
+                    issues.append(f"{name}：時間超前不只一根，丟掉")
+                    continue
+                self._on_time(name, ends_at)  # 已經是下一根的成交，不等時鐘
+            builder.add(trade, self._sections)
             if builder.is_full:
-                self._close(name)
-            elif started and builder.ends_at < self._section.closes_at:
-                self._clock.set_timer(builder.ends_at, lambda n=name: self._close(n))
+                self._add(name, self._finish(name))
+        return issues
 
-    def _close(self, name: str) -> None:
-        self._append(name, self._builders[name].finish())
+    def _correct(self, name: str, label: datetime, trade: Trade) -> str:
+        """晚到的成交：補回剛收掉的那一根，指標重算，不重新叫策略。更早的不改。"""
+        bars = self._items[name]
+        if not bars or bars[-1].dt != label:
+            return f"{name}：補不回標 {label} 的 K，丟掉"
+        bar, price = bars[-1], trade.price
+        if bar.volume == 0:  # 補的平盤，換成真的
+            bar = replace(bar, open=price, high=price, low=price)
+        bars[-1] = replace(
+            bar,
+            high=max(bar.high, price),
+            low=min(bar.low, price),
+            close=price,
+            volume=bar.volume + trade.volume,
+        )
+        for key, value in self._indicators(name):
+            self._items[key][-1] = value
+        return f"{name}：補回標 {label} 的 K"
+
+    def _begin(self, name: str, dt: datetime) -> None:
+        """從 `dt` 開始下一根。收在一節中間的排計時器；收在收盤的等收盤狀態，那一刻的成交要先併進來。"""
+        builder = self._builders[name]
+        builder.begin(dt, self._trading_date, self._sections)
+        if builder.ends_at is not None and builder.ends_at < self._closes_at:
+            ends_at = builder.ends_at
+            self._clock.set_timer(ends_at, lambda: self._on_time(name, ends_at))
+
+    def _on_time(self, name: str, ends_at: datetime) -> None:
+        """收掉 `ends_at` 的那一根，開始下一根。"""
+        if self._builders[name].ends_at != ends_at:  # 下一根的成交先到，已經收了
+            return
+        bar = self._finish(name)
+        self._begin(name, ends_at)  # 排在算指標前面，算錯了下一根也已經開始
+        self._add(name, bar)
+
+    def _finish(self, name: str) -> Bar | None:
+        """收掉進行中的那一根，沒有成交就補平盤；不用補的是 None。"""
+        builder = self._builders[name]
+        ends_at = builder.ends_at
+        return builder.finish() or self._flat_bar(name, ends_at)
+
+    def _add(self, name: str, bar: Bar | None) -> None:
+        """盤中收完的一根：放進去，是 `main` 就排叫策略。"""
+        if bar is None:
+            return
+        self._append(name, bar)
         if name == self._main:  # 排在這一刻其他要收的 K 後面
             self._clock.set_timer(self._clock.now(), self._notify)
+
+    def _flat_bar(self, name: str, dt: datetime) -> Bar | None:
+        """整根沒有成交：用上一根的收盤價補平盤。日 K 不補；還沒有過任何一根時，沒有價格可以補。"""
+        bars = self._items[name]
+        if self._inputs[name].period == "day" or not bars:
+            return None
+        price = bars[-1].close
+        return Bar(dt, self._trading_date, price, price, price, price, volume=0.0)
 
     def _append(self, name: str, bar: Bar) -> None:
         """放進收完的一根，吃它的指標跟著算。"""
@@ -130,13 +206,19 @@ class MarketData:
         ):
             raise ValueError(f"{name}：{bars[-1].dt} 之後又來了 {bar.dt} 的")
         bars.append(bar)
-        for key, spec in self._inputs.items():
-            if (
-                isinstance(spec, Indicator)
-                and spec.on == name
-                and len(bars) >= spec.window
-            ):
-                self._items[key].append(spec.fn(list(bars)[-spec.window :]))
+        for key, value in self._indicators(name):
+            self._items[key].append(value)
+
+    def _indicators(self, name: str) -> list[tuple[str, Any]]:
+        """吃這種 K 的指標，用現在的 K 各算一個值。"""
+        bars = self._items[name]
+        return [
+            (key, spec.fn(list(bars)[-spec.window :]))
+            for key, spec in self._inputs.items()
+            if isinstance(spec, Indicator)
+            and spec.on == name
+            and len(bars) >= spec.window
+        ]
 
     def _notify(self) -> None:
         if not self.missing():

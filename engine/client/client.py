@@ -4,9 +4,11 @@
 - 成交：條件單有沒有碰到 → 照新的價格再看一次規則 → 合 K，K 收完了問策略。
 - 回報：先記帳 → 再給 OMS，它才看得到新的部位。
 - OMS 要做的事經過條件單、執行器變成請求，送去 Gateway；平掉的來回、擋下的單、平不掉的通知發到 `log`。
+- 行情有問題不停：重複的開盤不理，漏掉的收盤補上，用不了的成交丟掉；成交的問題發到 `log`。
 - 每次都照 `next_check` 排計時器：到了時間，沒有行情也會再看一次規則。
 """
 
+from dataclasses import replace
 from datetime import date
 from typing import NamedTuple
 
@@ -35,7 +37,15 @@ from engine.runtime.transport import (
     trade_topic,
 )
 
-LogItem = RoundTrip | Blocked | Stuck  # 發到 `log` 的
+
+class TradeIssue(NamedTuple):
+    """有問題的成交，和怎麼處理的。"""
+
+    trade: Trade
+    reason: str
+
+
+LogItem = RoundTrip | Blocked | Stuck | TradeIssue  # 發到 `log` 的
 
 
 class AccountConfig(NamedTuple):
@@ -84,7 +94,8 @@ class Client:
         )
 
         self._trading_date: date | None = None  # 第一節開盤前是 None
-        self._section: DatedSection | None = None  # 現在開著的；收著是 None
+        self._section: DatedSection | None = None  # 最近開盤的那一節，收盤後還留著
+        self._is_open = False
         self._price: float | None = None  # 最新成交價
         self._tags: dict[str, str] = {}  # 這一節送出的單號 -> 標記，成交回報沒有帶
         self._timer: Timer | None = None  # 下一次再看規則
@@ -100,19 +111,45 @@ class Client:
         if status.kind is StatusKind.DAY_CHANGE:
             self._trading_date = status.trading_date
         elif status.kind is StatusKind.OPEN:
+            if self._is_open:
+                if status.closes_at == self._section.closes_at:  # 重複的
+                    return
+                self._on_status(  # 上一節的收盤漏了，先補
+                    replace(
+                        status,
+                        dt=self._section.closes_at,
+                        kind=StatusKind.CLOSE,
+                        section=self._section.name,
+                        closes_at=None,
+                    )
+                )
             self._section = DatedSection(status.section, status.dt, status.closes_at)
+            self._is_open = True
             self._tags.clear()  # 上一節的單都結束了
         elif status.kind is StatusKind.CLOSE:
-            self._section = None
+            self._is_open = False
         self._review()
         self.market.on_status(status)
 
     def _on_trade(self, trade: Trade) -> None:
+        if reason := self._reject(trade):
+            self._bus.publish(LOG, TradeIssue(trade, reason))
+            return
         self._price = trade.price
         for triggered in self._book.on_trade(trade, self._situation()):
             self._send(self._oms.on_triggered(triggered))
         self._review()
-        self.market.on_trade(trade)
+        for issue in self.market.on_trade(trade):
+            self._bus.publish(LOG, TradeIssue(trade, issue))
+
+    def _reject(self, trade: Trade) -> str:
+        """這一筆不能用的理由，空字串是可以用。擋在這裡，條件單、帳戶、K 都不會看到。"""
+        if trade.price <= 0 or trade.volume <= 0:
+            return "價或量不是正的，丟掉"
+        s = self._section
+        if s is None or not s.opens_at <= trade.dt <= s.closes_at:
+            return "不在這一節的時間內，丟掉"
+        return ""
 
     def _on_report(self, report: Report) -> None:
         if isinstance(report, OrderFilled):
@@ -155,7 +192,7 @@ class Client:
         return Situation(
             now=self._clock.now(),
             trading_date=self._trading_date,
-            section=self._section,
+            section=self._section if self._is_open else None,
             position=account.position,
             equity=account.cash if self._price is None else account.equity(self._price),
         )
