@@ -1,17 +1,20 @@
 """
-跑回測：要跑什麼都在這裡改。在專案根目錄執行：
+跑回測：要跑什麼都在這裡改。直接執行這個檔就好；第一次要先在專案根目錄裝 engine：
 
-    python -m trading.run_backtest
+    pip install -e .
 """
 
 from datetime import date, timedelta
 from pathlib import Path
+
+from strategies.ma_cross_intraday import MaCrossIntraday
 
 from engine import (
     AccountConfig,
     BacktestConfig,
     FeePlans,
     FlatBeforeClose,
+    HistoryBars,
     HistoryTicks,
     Instrument,
     MarginRule,
@@ -21,7 +24,6 @@ from engine import (
     TradingCalendar,
     build_backtest,
 )
-from trading.strategies.ma_cross_intraday import MaCrossIntraday
 
 STORAGE = Path(__file__).resolve().parent.parent / "storage"
 REFERENCE = STORAGE / "reference"
@@ -58,9 +60,8 @@ RISK_RULES = [
 ]
 
 BACKTEST = BacktestConfig(
-    reader=HistoryTicks(
-        STORAGE / "bin" / "ticks"
-    ),  # HistoryBars(STORAGE / "csv", "m1")
+    # reader=HistoryTicks(STORAGE / "bin" / "ticks"),
+    reader=HistoryBars(STORAGE / "csv", "m1"),
     first_day=date(2026, 11, 2),
     last_day=date(2026, 11, 18),
     slippage_ticks=1,

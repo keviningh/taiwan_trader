@@ -11,8 +11,12 @@
 # 版本下限寫的是「開發當下實測可用的版本」，不是查證過的最低相容版本。真的需要往下
 # 相容時再逐一驗，不要憑印象放寬。
 #
-# 沒有 [build-system]：這個 repo 不是要打包發佈的套件，只是要宣告依賴與讓 pytest
-# 找得到 backtest。若哪天要 pip install -e . 再補。
+# `pip install -e .` 只裝 engine 和 common，裝好後在哪裡都能 import，改程式馬上生效、不用重裝。
+# 其他資料夾是拿來執行的，不裝。只裝在自己的環境，不發佈：這兩個名字太通用，要發佈得先改名。
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "taiwan-trader"
@@ -25,6 +29,9 @@ dependencies = []
 plot = ["matplotlib>=3.11", "numpy>=2.5"]
 wt = ["wtpy>=0.9.10", "requests>=2.34"]
 dev = ["pytest>=9", "hypothesis>=6"]
+
+[tool.setuptools.packages.find]
+include = ["engine*", "common*"]
 
 [tool.pytest.ini_options]
 # backtest 用的是平坦模組（from account import ...），不是套件，所以要把

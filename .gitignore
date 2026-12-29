@@ -16,6 +16,7 @@ backtest/outputs/
 
 # Python
 __pycache__/
+*.egg-info/
 *.pyc
 .pytest_cache/
 .hypothesis/

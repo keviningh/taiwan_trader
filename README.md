@@ -78,6 +78,7 @@ source ~/python-envs/wonder-env/bin/activate
 git clone https://github.com/wondertrader/wtpy.git
 pip install -e wtpy                               # 讀寫 tick、market_updater、backtest_wt
 pip install requests matplotlib numpy pytest hypothesis
+pip install -e .                                  # 在這個專案的根目錄執行；新引擎 engine/ 才需要
 ```
 
 只跑 1 分 K 的回測與測試可以不裝 wtpy：引擎要讀 tick 時才 import 它。

@@ -70,11 +70,12 @@ trading/
   run_backtest.py          跑回測：這次要跑的全部設定
 ```
 
+- **裝一次就能用**：在專案根目錄 `pip install -e .`，`engine` 和 `common` 就跟其他套件一樣，在哪裡都能 import；改程式馬上生效，不用重裝。
 - **入口是 `engine/__init__.py`**：寫策略、跑回測要用的都從 `engine` import，不用知道在裡面哪個檔，裡面搬家外面也不用改。`engine/` 裡面
   互相用時，照樣寫完整的路徑。
 - **組裝留在裡面**：時鐘、匯流排、Gateway 怎麼接，使用的人不用懂。
 - **`common/` 不搬進來**：`market_updater` 建 K 棒和這裡切 K 要用同一套開收盤規則，分成兩份只改一邊就會算錯。它不依賴任何人，
-  要打包時兩個一起帶走。
+  兩個一起安裝。
 
 ## 組裝與啟動
 
@@ -95,8 +96,8 @@ trading/
 | `trading/run_backtest.py` | 要跑什麼：上面五份設定。平常只改這個檔 |
 | `assembly` | `build_backtest` 檢查設定、選回測的零件，接成 `Engine`。之後的實盤多一個 `build_live` |
 
-`Engine.run` 的順序每種模式都一樣：啟動期補歷史（之後做）→ 列出還沒湊滿的 → 接上行情開始跑。在專案根目錄執行
-`python -m trading.run_backtest`。
+`Engine.run` 的順序每種模式都一樣：啟動期補歷史（之後做）→ 列出還沒湊滿的 → 接上行情開始跑。安裝之後直接執行
+`python trading/run_backtest.py`，或按編輯器的執行按鈕。
 
 - **設定對不上就在開跑前報錯**：規則套用的節這個商品沒有、資料合不出策略要的 K（只有日 K 卻要 m5）。不擋的話會跑完，結果卻是錯的。
 - **設定檔只在最前面讀**：合約的規格、日曆、費用在 `run_backtest` 查好，`build_backtest` 以下只收查好的東西，不收路徑。代價是費用
