@@ -60,6 +60,22 @@
 
 **加功能是多一個類別，不是改舊的**：多一條風控規則、多一種匯聚方法、多一家券商的 Gateway，都不用動其他元件。
 
+## engine 是一個套件
+
+`engine/` 不認得任何一支策略，也不知道資料放在哪；策略、合約、資料、風控都由使用的人給。使用的人放在外面，現在是 `trading/`：
+
+```
+trading/
+  strategies/              策略，回測和之後的實盤共用，一支一個檔
+  run_backtest.py          跑回測：這次要跑的全部設定
+```
+
+- **入口是 `engine/__init__.py`**：寫策略、跑回測要用的都從 `engine` import，不用知道在裡面哪個檔，裡面搬家外面也不用改。`engine/` 裡面
+  互相用時，照樣寫完整的路徑。
+- **組裝留在裡面**：時鐘、匯流排、Gateway 怎麼接，使用的人不用懂。
+- **`common/` 不搬進來**：`market_updater` 建 K 棒和這裡切 K 要用同一套開收盤規則，分成兩份只改一邊就會算錯。它不依賴任何人，
+  要打包時兩個一起帶走。
+
 ## 組裝與啟動
 
 **一次跑一個帳戶、一支策略、一個合約**；要跑好幾個商品就分開跑，結果在外面合併或比較。
@@ -76,11 +92,11 @@
 
 | 檔案 | 做什麼 |
 |---|---|
-| `run_backtest` | 要跑什麼：上面五份設定。平常只改這個檔 |
+| `trading/run_backtest.py` | 要跑什麼：上面五份設定。平常只改這個檔 |
 | `assembly` | `build_backtest` 檢查設定、選回測的零件，接成 `Engine`。之後的實盤多一個 `build_live` |
 
 `Engine.run` 的順序每種模式都一樣：啟動期補歷史（之後做）→ 列出還沒湊滿的 → 接上行情開始跑。在專案根目錄執行
-`python -m engine.run_backtest`。
+`python -m trading.run_backtest`。
 
 - **設定對不上就在開跑前報錯**：規則套用的節這個商品沒有、資料合不出策略要的 K（只有日 K 卻要 m5）。不擋的話會跑完，結果卻是錯的。
 - **設定檔只在最前面讀**：合約的規格、日曆、費用在 `run_backtest` 查好，`build_backtest` 以下只收查好的東西，不收路徑。代價是費用
@@ -258,6 +274,7 @@ CSV、即時合的 K、歷史 K 都照這一套。
 
 ```
 engine/
+  __init__      對外的入口
   messages/     行情、委託、回報、帳戶快照、紀錄
   runtime/      clock：事件佇列、時鐘、計時器；transport：匯流排
   reference/    instrument：一個合約的規格；fees：照帳戶的收費方案算手續費與稅
@@ -273,21 +290,19 @@ engine/
     market/     市場資料：策略的宣告、合 K、算指標
     execution/  OMS、一張委託的狀態、條件單、執行器
     rules/      規則的基底、策略的交易規則、風控
-  strategies/   實際的策略，一支一個檔
   assembly      組裝：每種模式選哪些零件、啟動的順序
-  run_backtest  跑回測的設定
 ```
 
 | 誰 | 可以 import | 不可以 import |
 |---|---|---|
 | `source/` | `messages`、`clock`、`protocols`、`instrument` | `gateway/`、`client/` |
 | `gateway/` | `messages`、`clock`、`transport`、`instrument`、`fees` | `source/`、`client/` |
-| `client/` 的 `Client`、`MarketData` | `messages`、`clock`、`transport`、`protocols`、`instrument`、`fees`，和 `client/` 的其他元件 | `source/`、`gateway/`、`strategies/` |
+| `client/` 的 `Client`、`MarketData` | `messages`、`clock`、`transport`、`protocols`、`instrument`、`fees`，和 `client/` 的其他元件 | `source/`、`gateway/` |
 | `client/` 的零件 | `messages`、`instrument`、`fees`；`execution/` 另外可以用 `rules/`，反過來不行 | `clock`、`transport`、其他零件、`source/`、`gateway/` |
-| `strategies/` | `messages`，和 `client/` 的策略基底、宣告、委託、策略帳戶 | `clock`、`transport`、`source/`、`gateway/` |
-| `assembly`、`run_backtest` | 全部 | — |
+| `assembly`、`__init__` | 全部 | — |
+| 外面的 `trading/` | 只從 `engine` 這個入口 | `engine/` 裡面的檔 |
 
-- `engine/` 可以用 `common/`，不可以用 `market_updater/`、`backtest/`。
+- `engine/` 可以用 `common/`，不可以用 `market_updater/`、`backtest/`、`trading/`。
 - 能不能拆開看依賴方向，不看資料夾。元件要多認得一個元件，先討論。
 
 ## 驗證

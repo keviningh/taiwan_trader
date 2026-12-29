@@ -1,19 +1,22 @@
 # 策略
 
-框架在 `engine/client/strategy/`，實際的策略在 `engine/strategies/`，一支一個檔。總覽見 [README.md](README.md)。
+基底在 `engine/client/strategy/`，實際的策略在 engine 外面的 `trading/strategies/`，一支一個檔。總覽見 [README.md](README.md)。
 
 | 檔案 | 內容 |
 |---|---|
 | `strategy.py` | `Strategy`：每支策略的基底，寫策略只要看這個檔 |
 | `strategy_account.py` | `StrategyAccount`：這支策略自己的部位、損益、費用 |
 
-`strategies/` 用到 `client/`，反過來不行：框架只認得基底，不認得任何一支策略。
+策略用到 engine，反過來不行：engine 只認得基底，不認得任何一支策略。
 
 ## 寫一支策略
 
-繼承 `Strategy`，在 `__init__` 收參數、填好 `inputs` 和 `main`，再寫 `decide`：
+繼承 `Strategy`，在 `__init__` 收參數、填好 `inputs` 和 `main`，再寫 `decide`。要用的都從 `engine` import：
 
 ```python
+from engine import MarketData, MarketOrder, Order, Side, Strategy, StrategyAccount, TimeBars
+
+
 class MaCrossIntraday(Strategy):
     def __init__(self, fast: int, slow: int, qty: int) -> None:
         self.inputs = {"m1": TimeBars("m1", count=slow + 1)}   # 要哪些資料

@@ -1,22 +1,27 @@
 """
 跑回測：要跑什麼都在這裡改。在專案根目錄執行：
 
-    python -m engine.run_backtest
+    python -m trading.run_backtest
 """
 
 from datetime import date, timedelta
 from pathlib import Path
 
-from common.calendar import TradingCalendar
-from common.products import ProductCatalog
-from engine.assembly import BacktestConfig, build_backtest
-from engine.client.client import AccountConfig, StrategyConfig
-from engine.client.rules.risk_rules import MarginRule, MaxPosition
-from engine.client.rules.strategy_rules import FlatBeforeClose
-from engine.reference.fees import FeePlans
-from engine.reference.instrument import Instrument
-from engine.source.historical.trade_reader import HistoryTicks
-from engine.strategies.ma_cross_intraday import MaCrossIntraday
+from engine import (
+    AccountConfig,
+    BacktestConfig,
+    FeePlans,
+    FlatBeforeClose,
+    HistoryTicks,
+    Instrument,
+    MarginRule,
+    MaxPosition,
+    ProductCatalog,
+    StrategyConfig,
+    TradingCalendar,
+    build_backtest,
+)
+from trading.strategies.ma_cross_intraday import MaCrossIntraday
 
 STORAGE = Path(__file__).resolve().parent.parent / "storage"
 REFERENCE = STORAGE / "reference"
