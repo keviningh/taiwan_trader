@@ -48,7 +48,12 @@ class Stuck(NamedTuple):
     reason: str
 
 
-ExecutorOutput = OrderRequest | OrderReport | Stuck
+class ExecutorResult(NamedTuple):
+    """執行器交出來的。"""
+
+    requests: list[OrderRequest]  # 送去 Gateway
+    reports: list[OrderReport]  # 往上報的，單號是母單的
+    stuck: list[Stuck]  # 要通知人的
 
 
 @dataclass(slots=True)
@@ -72,92 +77,104 @@ class Executor:
 
     # ---- 外面呼叫的 ----
 
-    def on_action(self, action: Action, s: Situation) -> list[ExecutorOutput]:
-        """OMS 要做的事。"""
-        order_id = action.order_id
-        match action:
-            case Submit(keep_trying=True):
-                work = _Work(action.order, sent=0, unfilled=0, retry_at=None)
-                self._works[order_id] = work
-                # 接手了：從這裡開始 OMS 隨時可以撤
-                accepted = OrderAccepted(*self._head(order_id, s))
-                return [self._send_child(order_id, work, s), accepted]
-            case Submit():
-                order = self._to_exchange(action.order)
-                return [NewOrder(*self._head(order_id, s), order)]
-            case Replace():
-                order = self._to_exchange(action.order)
-                return [ReplaceOrder(*self._head(order_id, s), order)]
-            case Cancel():
-                work = self._works.get(order_id)
-                if work is None:
-                    return [self._cancel(order_id, s)]
-                if work.retry_at is None:
-                    return [self._cancel(self._child_id(order_id, work), s)]
-                del self._works[order_id]  # 等著再送，外面沒有單
-                return [OrderCanceled(*self._head(order_id, s))]
+    def on_actions(self, actions: list[Action], s: Situation) -> ExecutorResult:
+        """OMS 要做的事，照順序。"""
+        result = ExecutorResult(requests=[], reports=[], stuck=[])
+        for action in actions:
+            order_id = action.order_id
+            match action:
+                case Submit(keep_trying=True):
+                    work = _Work(action.order, sent=0, unfilled=0, retry_at=None)
+                    self._works[order_id] = work
+                    result.requests.append(self._send_child(order_id, work, s))
+                    # 接手了：從這裡開始 OMS 隨時可以撤
+                    result.reports.append(OrderAccepted(*self._head(order_id, s)))
+                case Submit():
+                    order = self._to_exchange(action.order)
+                    result.requests.append(NewOrder(*self._head(order_id, s), order))
+                case Replace():
+                    order = self._to_exchange(action.order)
+                    request = ReplaceOrder(*self._head(order_id, s), order)
+                    result.requests.append(request)
+                case Cancel():
+                    work = self._works.get(order_id)
+                    if work is None:
+                        result.requests.append(self._cancel(order_id, s))
+                    elif work.retry_at is None:
+                        child_id = self._child_id(order_id, work)
+                        result.requests.append(self._cancel(child_id, s))
+                    else:  # 等著再送，外面沒有單
+                        del self._works[order_id]
+                        result.reports.append(OrderCanceled(*self._head(order_id, s)))
+        return result
 
-    def on_report(self, report: OrderReport, s: Situation) -> list[ExecutorOutput]:
+    def on_report(self, report: OrderReport, s: Situation) -> ExecutorResult:
         """Gateway 的回報：一般的單原樣往上報，子單換回母單。"""
+        result = ExecutorResult(requests=[], reports=[], stuck=[])
         order_id = report.order_id
         if isinstance(report, OrderCancelRejected):
             if order_id in self._canceling:  # 不在的是已經結束了
                 self._canceling[order_id] = s.now + _RETRY_AFTER
-            return []
+            return result
         is_canceling = order_id in self._canceling
         if self._has_ended(report):
             self._canceling.pop(order_id, None)
 
         parent_id, _, number = order_id.partition("-")
         if not number:
-            return [report]
+            result.reports.append(report)
+            return result
         work = self._works.get(parent_id)
         if work is None:  # 母單已經結束，晚到的成交還是要記帳
-            late = isinstance(report, OrderFilled)
-            return [replace(report, order_id=parent_id)] if late else []
+            if isinstance(report, OrderFilled):
+                result.reports.append(replace(report, order_id=parent_id))
+            return result
 
-        out: list[ExecutorOutput] = []
         if isinstance(report, OrderFilled):
             left = max(work.order.qty - report.qty, 0)
-            out.append(replace(report, order_id=parent_id, leaves_qty=left))
+            filled = replace(report, order_id=parent_id, leaves_qty=left)
+            result.reports.append(filled)
             work.unfilled = 0
             if not left:
                 del self._works[parent_id]
-                return out
+                return result
             work.order = replace(work.order, qty=left)
         if order_id != self._child_id(parent_id, work) or not self._has_ended(report):
-            return out
+            return result
 
         # 最近一張子單結束了，母單還沒做完
         if not s.is_open or isinstance(report, OrderExpired):
             del self._works[parent_id]
-            out.append(OrderExpired(*self._head(parent_id, s)))
+            result.reports.append(OrderExpired(*self._head(parent_id, s)))
         elif is_canceling:
             del self._works[parent_id]
-            out.append(OrderCanceled(*self._head(parent_id, s)))
+            result.reports.append(OrderCanceled(*self._head(parent_id, s)))
         elif isinstance(report, OrderFilled):
-            out.append(self._send_child(parent_id, work, s))
+            result.requests.append(self._send_child(parent_id, work, s))
         else:
-            out += self._retry_later(work, report, s)
-        return out
+            result.stuck.extend(self._retry_later(work, report, s))
+        return result
 
-    def review(self, s: Situation) -> list[ExecutorOutput]:
+    def review(self, s: Situation) -> ExecutorResult:
         """時間到了：該再撤的、該再送的。收盤時一定要叫：等著再送的在這裡結束，在外面的由 Gateway 回報失效。"""
         if not s.is_open:
             self._canceling.clear()
             waiting = [i for i, work in self._works.items() if work.retry_at]
             for order_id in waiting:
                 del self._works[order_id]
-            return [OrderExpired(*self._head(i, s)) for i in waiting]
-        return [
+            expired = [OrderExpired(*self._head(i, s)) for i in waiting]
+            return ExecutorResult(requests=[], reports=expired, stuck=[])
+        cancels = [
             self._cancel(order_id, s)
             for order_id, at in self._canceling.items()
             if at is not None and at <= s.now
-        ] + [
+        ]
+        news = [
             self._send_child(order_id, work, s)
             for order_id, work in self._works.items()
             if work.retry_at is not None and work.retry_at <= s.now
         ]
+        return ExecutorResult(requests=cancels + news, reports=[], stuck=[])
 
     def next_check(self, s: Situation) -> datetime | None:
         """不靠行情和回報，什麼時候要再叫一次 `review`。"""

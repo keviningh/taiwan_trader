@@ -29,7 +29,7 @@ oms.next_check(s)          # 不靠行情和回報，什麼時候要再叫 revie
 oms.restriction(s)         # 現在最嚴的限制；是「停」就不問策略
 ```
 
-- 前四個回傳要做的動作（`Submit`、`Replace`、`Cancel`，只有單號和內容，在 `shared/action.py`），加上 `Blocked`（擋下的單和理由）。
+- 前四個回傳 `OmsResult`：`actions` 是要做的動作（`Submit`、`Replace`、`Cancel`，只有單號和內容，在 `shared/action.py`），`blocked` 是擋下的單和理由。去處不同的分欄位放，收的人不用再判斷是哪一種。
 - `s` 是 `Situation`：現在時間、交易日、哪一節、部位、權益。OMS 和規則只看這份，不認得時鐘、行情、帳戶。
 
 ## 規則
@@ -114,13 +114,13 @@ oms.restriction(s)         # 現在最嚴的限制；是「停」就不問策略
 ```python
 Executor(account, instrument)
 
-executor.on_action(action, s)   # OMS 要做的事
-executor.on_report(report, s)   # Gateway 的回報
-executor.review(s)              # 時間到了、收盤了：該再送、該再撤的；收盤時一定要叫
-executor.next_check(s)          # 不靠行情和回報，什麼時候要再叫 review
+executor.on_actions(actions, s)  # OMS 要做的事，照順序
+executor.on_report(report, s)    # Gateway 的回報
+executor.review(s)               # 時間到了、收盤了：該再送、該再撤的；收盤時一定要叫
+executor.next_check(s)           # 不靠行情和回報，什麼時候要再叫 review
 ```
 
-前三個回傳給 Gateway 的請求、往上報的回報、`Stuck`（連續沒有成交，要通知人）。
+前三個回傳 `ExecutorResult`：`requests` 送去 Gateway，`reports` 往上報，`stuck` 是連續沒有成交、要通知人的。
 
 ### 要做到完的單
 

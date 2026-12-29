@@ -15,22 +15,24 @@ class ConditionalBook:
     def __init__(self) -> None:
         self._armed: dict[str, ConditionalOrder] = {}  # 單號 -> 待觸發的單，照送來先後
 
-    def on_action(self, action: Action) -> list[Action]:
+    def on_actions(self, actions: list[Action]) -> list[Action]:
         """OMS 要做的事。條件單在這裡處理完，其他的原樣交出去。"""
-        match action:
-            case Submit(order_id, ConditionalOrder() as order):
-                self._check(order)
-                self._armed[order_id] = order
-            case Replace(order_id, ConditionalOrder() as order):
-                if order_id not in self._armed:
-                    raise ValueError(f"{order_id} is already triggered or canceled")
-                self._check(order)
-                self._armed[order_id] = order  # 先後不變
-            case Cancel(order_id) if order_id in self._armed:
-                del self._armed[order_id]
-            case _:
-                return [action]
-        return []
+        others = []
+        for action in actions:
+            match action:
+                case Submit(order_id, ConditionalOrder() as order):
+                    self._check(order)
+                    self._armed[order_id] = order
+                case Replace(order_id, ConditionalOrder() as order):
+                    if order_id not in self._armed:
+                        raise ValueError(f"{order_id} is already triggered or canceled")
+                    self._check(order)
+                    self._armed[order_id] = order  # 先後不變
+                case Cancel(order_id) if order_id in self._armed:
+                    del self._armed[order_id]
+                case _:
+                    others.append(action)
+        return others
 
     def on_trade(self, trade: Trade, s: Situation) -> list[Triggered]:
         """這一筆讓哪些單觸發。收盤那一刻的成交不算，Gateway 那時已經不收單了。"""

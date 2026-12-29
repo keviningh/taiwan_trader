@@ -40,7 +40,11 @@ class Blocked(NamedTuple):
     reason: str
 
 
-Output = Action | Blocked
+class OmsResult(NamedTuple):
+    """OMS 交出來的。"""
+
+    actions: list[Action]  # 要做的，照順序；給條件單和執行器
+    blocked: list[Blocked]  # 擋下的，拿去記
 
 
 class OrderManager:
@@ -62,45 +66,51 @@ class OrderManager:
 
     # ---- 外面呼叫的 ----
 
-    def declare(self, orders: list[OrderIntent], s: Situation) -> list[Output]:
+    def declare(self, orders: list[OrderIntent], s: Situation) -> OmsResult:
         """策略這一刻想要在外面的單，整份重講：沒講到的撤掉。"""
         self._held = {}  # 之前留著的由這一份取代
         orders = [self._aligned(o) for o in orders]
         if len({self._slot(o) for o in orders}) != len(orders):
             raise ValueError(f"only one order per type and side: {orders}")
         if not s.is_open:
-            return [Blocked(s.now, o, "market is closed") for o in orders]
+            blocked = [Blocked(s.now, o, "market is closed") for o in orders]
+            return OmsResult(actions=[], blocked=blocked)
         declared = {self._slot(o): o for o in orders}
-        for w in self._open.values():  # 部位可能跟送出時不同了，照現在的重新認
-            order = declared.get(self._slot(w.order))
-            w.is_exit = order is not None and only_reduces(order, s.position)
+        for parent in self._open.values():  # 部位可能跟送出時不同了，照現在的重新認
+            order = declared.get(self._slot(parent.order))
+            parent.is_exit = order is not None and only_reduces(order, s.position)
         return self._apply(orders, s)
 
-    def on_report(self, report: OrderReport, s: Situation) -> list[Output]:
+    def on_report(self, report: OrderReport, s: Situation) -> OmsResult:
         """收到回報。`s` 的部位要已經算進這次成交。"""
         self._update(report)
         return self.review(s)
 
-    def on_triggered(self, triggered: Triggered) -> list[Output]:
+    def on_triggered(self, triggered: Triggered) -> OmsResult:
         """條件單碰到價格了：記下來，把放出來的那張送出去。"""
         self._open[triggered.order_id].trigger(triggered.order)
-        return [Submit(triggered.order_id, triggered.order, keep_trying=False)]
+        submit = Submit(triggered.order_id, triggered.order, keep_trying=False)
+        return OmsResult(actions=[submit], blocked=[])
 
-    def review(self, s: Situation) -> list[Output]:
+    def review(self, s: Situation) -> OmsResult:
         """
         狀況變了（成交、時間到、開收盤）：拿在外的單當意圖再走一次，限制才會隨時生效。
         收盤時一定要叫：待觸發的條件單在這裡撤掉，其他掛著的由 Gateway 回報失效。
         """
         if not s.is_open:
             self._held = {}  # 不留到下一節
-            return [self._cancel_armed(w) for w in self._all_armed()]
+            cancels = [self._cancel_armed(parent) for parent in self._all_armed()]
+            return OmsResult(actions=cancels, blocked=[])
         self._update_held(s.position)
         intent = {}
-        for w in self._open.values():
-            if w.id in self._unwanted or w.status is OrderStatus.PENDING_CANCEL:
+        for parent in self._open.values():
+            if (
+                parent.id in self._unwanted
+                or parent.status is OrderStatus.PENDING_CANCEL
+            ):
                 continue
-            order = w.target
-            if w.is_exit:
+            order = parent.target
+            if parent.is_exit:
                 order = self._exit_for(order, s.position)
                 if order is None:
                     continue  # 沒有部位可以出了：不放進意圖就會被撤掉
@@ -122,21 +132,21 @@ class OrderManager:
     # ---- 回報 ----
 
     def _update(self, report: OrderReport) -> None:
-        w = self._open.get(report.order_id)
-        if w is None:
+        parent = self._open.get(report.order_id)
+        if parent is None:
             return  # 已經結束的單
-        was_replacing = w.status is OrderStatus.PENDING_REPLACE
-        w.apply(report)
-        if not w.is_open:
-            del self._open[w.id]
+        was_replacing = parent.status is OrderStatus.PENDING_REPLACE
+        parent.apply(report)
+        if not parent.is_open:
+            del self._open[parent.id]
             if (
                 was_replacing
-                and w.id not in self._unwanted
+                and parent.id not in self._unwanted
                 and not isinstance(report, OrderFilled)
             ):
                 # 改單還在路上，單就先結束了：新的內容留著重送
-                self._held.setdefault(self._slot(w.target), w.target)
-            self._unwanted.discard(w.id)
+                self._held.setdefault(self._slot(parent.target), parent.target)
+            self._unwanted.discard(parent.id)
 
     # ---- 留著的要求 ----
 
@@ -146,7 +156,9 @@ class OrderManager:
 
     def _is_waiting(self) -> bool:
         """還有改單、撤單沒有結果，或不要的單還沒結束。"""
-        return bool(self._unwanted) or any(w.is_changing for w in self._open.values())
+        return bool(self._unwanted) or any(
+            parent.is_changing for parent in self._open.values()
+        )
 
     def _update_held(self, position: int) -> None:
         """
@@ -171,7 +183,7 @@ class OrderManager:
 
     # ---- 照限制改寫意圖 ----
 
-    def _apply(self, intent: list[OrderIntent], s: Situation) -> list[Output]:
+    def _apply(self, intent: list[OrderIntent], s: Situation) -> OmsResult:
         restriction = self.restriction(s)
         if restriction is None:
             return self._dispatch(intent, s, is_flat=False)
@@ -183,7 +195,8 @@ class OrderManager:
         else:
             kept, dropped = self._reduce_only(intent, s.position)
         blocked = [Blocked(s.now, o, restriction.reason) for o in dropped]
-        return blocked + self._dispatch(kept, s, is_flat)
+        result = self._dispatch(kept, s, is_flat)
+        return OmsResult(result.actions, blocked + result.blocked)
 
     def _reduce_only(
         self, intent: list[OrderIntent], position: int
@@ -222,7 +235,7 @@ class OrderManager:
 
     def _dispatch(
         self, intent: list[OrderIntent], s: Situation, is_flat: bool
-    ) -> list[Output]:
+    ) -> OmsResult:
         """
         同一個槽位：沒有在外的 → 新單；內容不同 → 改單；內容相同 → 不動。在外而沒被宣告的 → 撤單。
         `is_flat`：正在平倉，這時候的新單只會是平倉單，交代執行器做到完。
@@ -231,52 +244,54 @@ class OrderManager:
         條件單觸發後放出去的是市價單，馬上就會有結果：策略還要它就不動，改了價也不管。
         這張單自己有請求在路上，或因為別的請求在路上才過不了規則，也先留著。
         """
-        blocked: list[Output] = []
-        cancels: list[Output] = []
-        replaces: list[Output] = []
-        news: list[Output] = []
-        leftover = {self._slot(w.order): w for w in self._open.values()}
+        blocked: list[Blocked] = []
+        cancels: list[Action] = []
+        replaces: list[Action] = []
+        news: list[Action] = []
+        leftover = {self._slot(parent.order): parent for parent in self._open.values()}
         to_replace: list[tuple[ParentOrder, OrderIntent]] = []
         to_open: list[OrderIntent] = []
         for order in intent:
             slot = self._slot(order)
-            w = leftover.get(slot)
-            if w is None:
+            parent = leftover.get(slot)
+            if parent is None:
                 to_open.append(order)
                 continue
-            if w.can_amend and self._needs_new_order(w, order):
+            if parent.can_amend and self._needs_new_order(parent, order):
                 to_open.append(order)  # 舊的留在 leftover 裡，會被撤掉
                 continue
             del leftover[slot]
-            self._unwanted.discard(w.id)
-            if w.status is OrderStatus.PENDING_CANCEL:
+            self._unwanted.discard(parent.id)
+            if parent.status is OrderStatus.PENDING_CANCEL:
                 self._hold(order, s.position)  # 又要它了：看撤單的結果再決定
-            elif w.target == order or isinstance(w.triggered, MarketOrder):
+            elif parent.target == order or isinstance(parent.triggered, MarketOrder):
                 continue
-            elif w.is_armed or w.can_amend:
-                to_replace.append((w, order))
+            elif parent.is_armed or parent.can_amend:
+                to_replace.append((parent, order))
             else:
                 self._hold(order, s.position)
 
-        for w in leftover.values():
-            if w.is_armed:
-                cancels.append(self._cancel_armed(w))
+        for parent in leftover.values():
+            if parent.is_armed:
+                cancels.append(self._cancel_armed(parent))
                 continue
-            if w.can_amend:
-                w.request_cancel()
-                cancels.append(Cancel(w.id))
-            self._unwanted.add(w.id)
+            if parent.can_amend:
+                parent.request_cancel()
+                cancels.append(Cancel(parent.id))
+            self._unwanted.add(parent.id)
 
-        for w, order in to_replace:
-            if why := self._too_big(order, s) or self._refuse(order, s, replacing=w):
+        for parent, order in to_replace:
+            if why := self._too_big(order, s) or self._refuse(
+                order, s, replacing=parent
+            ):
                 blocked += self._block_or_hold(order, why, s)
                 continue
-            if w.is_armed:
-                w.amend(order)
+            if parent.is_armed:
+                parent.amend(order)
             else:
-                order = replace(order, qty=w.order.qty)  # 口數是原本的，不是剩下的
-                w.request_replace(order)
-            replaces.append(Replace(w.id, order))
+                order = replace(order, qty=parent.order.qty)  # 口數是原本的，不是剩下的
+                parent.request_replace(order)
+            replaces.append(Replace(parent.id, order))
 
         for order in to_open:
             if self._unwanted:
@@ -288,24 +303,24 @@ class OrderManager:
                 continue
             order_id = str(next(self._numbers))
             is_exit = only_reduces(order, s.position)
-            w = ParentOrder(order_id, order, is_exit=is_exit)
-            self._open[w.id] = w
+            parent = ParentOrder(order_id, order, is_exit=is_exit)
+            self._open[parent.id] = parent
             if is_flat:
-                self._flat_id = w.id
-            news.append(Submit(w.id, order, keep_trying=is_flat))
-        return blocked + cancels + replaces + news
+                self._flat_id = parent.id
+            news.append(Submit(parent.id, order, keep_trying=is_flat))
+        return OmsResult(cancels + replaces + news, blocked)
 
     def _all_armed(self) -> list[ParentOrder]:
-        return [w for w in self._open.values() if w.is_armed]
+        return [parent for parent in self._open.values() if parent.is_armed]
 
-    def _cancel_armed(self, w: ParentOrder) -> Cancel:
+    def _cancel_armed(self, parent: ParentOrder) -> Cancel:
         """撤掉待觸發的條件單：馬上就結束，不會有回報。"""
-        del self._open[w.id]
-        return Cancel(w.id)
+        del self._open[parent.id]
+        return Cancel(parent.id)
 
     def _block_or_hold(
         self, order: OrderIntent, why: str, s: Situation
-    ) -> list[Output]:
+    ) -> list[Blocked]:
         """過不了規則：還有請求在路上就留著，有結果再判斷一次；都沒有就是真的擋下。"""
         if self._is_waiting():
             self._hold(order, s.position)
@@ -313,19 +328,25 @@ class OrderManager:
         return [Blocked(s.now, order, why)]
 
     @staticmethod
-    def _needs_new_order(w: ParentOrder, order: OrderIntent) -> bool:
+    def _needs_new_order(parent: ParentOrder, order: OrderIntent) -> bool:
         """
         不能改單，要撤掉重送。市價、限價只能改價；條件單放出去的限價單還掛著時，策略改了內容也要重來。
         """
         if isinstance(order, ConditionalOrder):
-            return isinstance(w.triggered, LimitOrder) and order != w.remaining
-        return order.qty != w.remaining.qty
+            return (
+                isinstance(parent.triggered, LimitOrder) and order != parent.remaining
+            )
+        return order.qty != parent.remaining.qty
 
     def _refuse(
         self, order: OrderIntent, s: Situation, replacing: ParentOrder | None
     ) -> str:
         """規則不收這張新單或改單的理由，空字串是可以送。"""
-        others = [w.worst_case for w in self._open.values() if w is not replacing]
+        others = [
+            parent.worst_case
+            for parent in self._open.values()
+            if parent is not replacing
+        ]
         reasons = (rules.refuse(order, others, s) for rules in self._rule_sets)
         return next((r for r in reasons if r), "")
 
