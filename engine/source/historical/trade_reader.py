@@ -22,7 +22,7 @@ class TradeReader(ABC):
     def trades(
         self, symbol: str, day: date, sections: list[DatedSection]
     ) -> list[Trade]:
-        """照時間排；沒有資料就是沒有成交。`sections` 是那天的每一節，用不到的忽略。"""
+        """照時間排；沒有成交就是空的，檔案不存在要報錯。`sections` 是那天的每一節，用不到的忽略。"""
 
 
 class HistoryTicks(TradeReader):
@@ -37,16 +37,17 @@ class HistoryTicks(TradeReader):
     def trades(
         self, symbol: str, day: date, sections: list[DatedSection]
     ) -> list[Trade]:
-        """這個合約這一天的成交，照檔案順序（同一秒的先後就是檔案順序）；沒有檔就是沒有成交。"""
+        """這個合約這一天的成交，照檔案順序（同一秒的先後就是檔案順序）。沒有檔、讀不出來都報錯。"""
         path = self._tick_dir / symbol / f"{symbol}_tick_{day:%Y%m%d}.dsb"
         if not path.exists():
-            return []
+            raise FileNotFoundError(f"{path.name} 不存在（先跑 market_updater）")
         # 用到才 import：只跑 1 分 K 的環境不用裝 wtpy
         from wtpy.wrapper.WtDtHelper import WtDataHelper  # noqa: PLC0415
 
         data = WtDataHelper().read_dsb_ticks(str(path))
+        # 檔案壞掉時 wtpy 不報錯，只回 None；market_updater 不會寫空檔
         if data is None or len(data) == 0:
-            return []
+            raise ValueError(f"{path} 讀不出成交：檔案壞了，或是空的")
         df = data.to_df()
         # `time` 是完整的 YYYYMMDDHHMMSSmmm；資料只到秒，毫秒恆為 000
         return [
