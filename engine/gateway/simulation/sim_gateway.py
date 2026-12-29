@@ -155,7 +155,7 @@ class SimGateway:
         else:
             reason = self._refuse(request.symbol, request.order)
             if not reason and not self._only_price_differs(resting, request.order):
-                reason = "only the price can be amended"
+                reason = "only the price can be changed"
         if reason:
             self._answer(OrderReplaceRejected, request, reason=reason)
             return

@@ -4,7 +4,7 @@
 不認得時鐘、匯流排、行情、帳戶：狀況由外面傳進來，要送的東西放在回傳值裡，要晚一點再看的用 `next_check` 說。
 該不該有哪張單只在這裡決定，策略的規則和風控都只給限制，所以不會重複平倉。一張單怎麼做完（分批、重試）是執行器的事。
 
-條件單還沒觸發時（`ARMED`）就在自己的程式裡，改和撤馬上生效，下面說的等待都跟它無關。
+條件單還沒觸發時（`UNTRIGGERED`）就在自己的程式裡，改和撤馬上生效，下面說的等待都跟它無關。
 改單、撤單還沒有結果時，策略的新要求先留著（`_held`），等回報到了再做；策略又講一次就整份換掉。
 """
 
@@ -99,7 +99,9 @@ class OrderManager:
         """
         if not s.is_open:
             self._held = {}  # 不留到下一節
-            cancels = [self._cancel_armed(parent) for parent in self._all_armed()]
+            cancels = [
+                self._cancel_untriggered(parent) for parent in self._all_untriggered()
+            ]
             return OmsResult(actions=cancels, blocked=[])
         self._update_held(s.position)
         intent = {}
@@ -225,7 +227,7 @@ class OrderManager:
         if flat is not None:  # 平倉單還在外面：留著它
             return [flat.target], [o for o in intent if o != flat.target]
         # 待觸發的條件單馬上就撤掉，不用等
-        others = len(self._open) > len(self._all_armed())
+        others = len(self._open) > len(self._all_untriggered())
         if others or not s.position:
             return [], intent
         side = Side.SELL if s.position > 0 else Side.BUY
@@ -257,7 +259,7 @@ class OrderManager:
             if parent is None:
                 to_open.append(order)
                 continue
-            if parent.can_amend and self._needs_new_order(parent, order):
+            if parent.can_change and self._needs_new_order(parent, order):
                 to_open.append(order)  # 舊的留在 leftover 裡，會被撤掉
                 continue
             del leftover[slot]
@@ -266,16 +268,16 @@ class OrderManager:
                 self._hold(order, s.position)  # 又要它了：看撤單的結果再決定
             elif parent.target == order or isinstance(parent.triggered, MarketOrder):
                 continue
-            elif parent.is_armed or parent.can_amend:
+            elif parent.is_untriggered or parent.can_change:
                 to_replace.append((parent, order))
             else:
                 self._hold(order, s.position)
 
         for parent in leftover.values():
-            if parent.is_armed:
-                cancels.append(self._cancel_armed(parent))
+            if parent.is_untriggered:
+                cancels.append(self._cancel_untriggered(parent))
                 continue
-            if parent.can_amend:
+            if parent.can_change:
                 parent.request_cancel()
                 cancels.append(Cancel(parent.id))
             self._unwanted.add(parent.id)
@@ -286,8 +288,8 @@ class OrderManager:
             ):
                 blocked += self._block_or_hold(order, why, s)
                 continue
-            if parent.is_armed:
-                parent.amend(order)
+            if parent.is_untriggered:
+                parent.replace_untriggered(order)
             else:
                 order = replace(order, qty=parent.order.qty)  # 口數是原本的，不是剩下的
                 parent.request_replace(order)
@@ -310,10 +312,10 @@ class OrderManager:
             news.append(Submit(parent.id, order, keep_trying=is_flat))
         return OmsResult(cancels + replaces + news, blocked)
 
-    def _all_armed(self) -> list[ParentOrder]:
-        return [parent for parent in self._open.values() if parent.is_armed]
+    def _all_untriggered(self) -> list[ParentOrder]:
+        return [parent for parent in self._open.values() if parent.is_untriggered]
 
-    def _cancel_armed(self, parent: ParentOrder) -> Cancel:
+    def _cancel_untriggered(self, parent: ParentOrder) -> Cancel:
         """撤掉待觸發的條件單：馬上就結束，不會有回報。"""
         del self._open[parent.id]
         return Cancel(parent.id)

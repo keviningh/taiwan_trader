@@ -13,7 +13,7 @@ from engine.messages.market import Trade
 
 class ConditionalBook:
     def __init__(self) -> None:
-        self._armed: dict[str, ConditionalOrder] = {}  # 單號 -> 待觸發的單，照送來先後
+        self._orders: dict[str, ConditionalOrder] = {}  # 單號 -> 待觸發的單，照送來先後
 
     def on_actions(self, actions: list[Action]) -> list[Action]:
         """OMS 要做的事。條件單在這裡處理完，其他的原樣交出去。"""
@@ -22,14 +22,14 @@ class ConditionalBook:
             match action:
                 case Submit(order_id, ConditionalOrder() as order):
                     self._check(order)
-                    self._armed[order_id] = order
+                    self._orders[order_id] = order
                 case Replace(order_id, ConditionalOrder() as order):
-                    if order_id not in self._armed:
+                    if order_id not in self._orders:
                         raise ValueError(f"{order_id} is already triggered or canceled")
                     self._check(order)
-                    self._armed[order_id] = order  # 先後不變
-                case Cancel(order_id) if order_id in self._armed:
-                    del self._armed[order_id]
+                    self._orders[order_id] = order  # 先後不變
+                case Cancel(order_id) if order_id in self._orders:
+                    del self._orders[order_id]
                 case _:
                     others.append(action)
         return others
@@ -39,10 +39,10 @@ class ConditionalBook:
         if not s.is_open:
             return []
         triggered = []
-        for order_id, order in list(self._armed.items()):
+        for order_id, order in list(self._orders.items()):
             leg = self._touched(order, trade.price)
             if leg is not None:
-                del self._armed[order_id]
+                del self._orders[order_id]
                 triggered.append(Triggered(order_id, leg.order))
         return triggered
 

@@ -29,7 +29,7 @@ from engine.messages.order.report import (
 class OrderStatus(Enum):
     """委託狀態，取 FIX `OrdStatus` 的子集。"""
 
-    ARMED = "armed"  # 條件單扣在策略端，還沒觸發
+    UNTRIGGERED = "untriggered"  # 條件單扣在策略端，還沒觸發
     # 請求在路上
     PENDING_NEW = "pending_new"
     PENDING_REPLACE = "pending_replace"
@@ -44,7 +44,7 @@ class OrderStatus(Enum):
     EXPIRED = "expired"
 
 
-_AMENDABLE = frozenset({OrderStatus.NEW, OrderStatus.PARTIALLY_FILLED})
+_CHANGEABLE = frozenset({OrderStatus.NEW, OrderStatus.PARTIALLY_FILLED})
 _CHANGING = frozenset({OrderStatus.PENDING_REPLACE, OrderStatus.PENDING_CANCEL})
 _ENDED = frozenset(
     {
@@ -64,7 +64,7 @@ class ParentOrder:
         )
         self.triggered: MarketOrder | LimitOrder | None = None  # 條件單放出去的那一腳
         self.status = (
-            OrderStatus.ARMED
+            OrderStatus.UNTRIGGERED
             if isinstance(order, ConditionalOrder)
             else OrderStatus.PENDING_NEW
         )
@@ -97,9 +97,9 @@ class ParentOrder:
         return self.status not in _ENDED
 
     @property
-    def is_armed(self) -> bool:
+    def is_untriggered(self) -> bool:
         """條件單還沒觸發：改和撤馬上生效，不用等回報。"""
-        return self.status is OrderStatus.ARMED
+        return self.status is OrderStatus.UNTRIGGERED
 
     @property
     def is_changing(self) -> bool:
@@ -107,26 +107,26 @@ class ParentOrder:
         return self.status in _CHANGING
 
     @property
-    def can_amend(self) -> bool:
+    def can_change(self) -> bool:
         """在 Gateway 那邊，沒有請求在路上：可以改單、撤單。"""
-        return self.status in _AMENDABLE
+        return self.status in _CHANGEABLE
 
     # ---- 待觸發的條件單 ----
 
-    def amend(self, order: ConditionalOrder) -> None:
+    def replace_untriggered(self, order: ConditionalOrder) -> None:
         """換成新的內容，馬上生效。"""
-        self._require_armed()
+        self._require_untriggered()
         self.order = order
 
     def trigger(self, order: MarketOrder | LimitOrder) -> None:
         """碰到價格了，放出去的是 `order`：從這裡開始要等 Gateway 的回報。"""
-        self._require_armed()
+        self._require_untriggered()
         self.triggered = order
         self.status = OrderStatus.PENDING_NEW
 
-    def _require_armed(self) -> None:
-        if not self.is_armed:
-            raise ValueError(f"order {self.id} is {self.status.name}, not armed")
+    def _require_untriggered(self) -> None:
+        if not self.is_untriggered:
+            raise ValueError(f"order {self.id} is {self.status.name}, not untriggered")
 
     # ---- 送出請求 ----
 
@@ -138,9 +138,9 @@ class ParentOrder:
         self._request(OrderStatus.PENDING_CANCEL)
 
     def _request(self, status: OrderStatus) -> None:
-        if not self.can_amend:
+        if not self.can_change:
             raise ValueError(
-                f"order {self.id} is {self.status.name}, cannot be amended or canceled"
+                f"order {self.id} is {self.status.name}, cannot be replaced or canceled"
             )
         self.status = status
 
@@ -150,6 +150,7 @@ class ParentOrder:
         """照回報更新。已經結束的不再變。撤單被拒不會到這裡，執行器會再撤。"""
         if not self.is_open:
             return
+        is_replacing = self.status is OrderStatus.PENDING_REPLACE
         match report:
             case OrderFilled():
                 self._leaves_qty = report.leaves_qty
@@ -160,6 +161,8 @@ class ParentOrder:
             case OrderAccepted():
                 if self.status is OrderStatus.PENDING_NEW:
                     self.status = OrderStatus.NEW
+            case OrderReplaced() | OrderReplaceRejected() if not is_replacing:
+                pass  # 沒有改單在路上，例如券商重複送的
             case OrderReplaced():
                 self.order = self._replacement
                 self._settle()

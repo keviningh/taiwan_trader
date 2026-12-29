@@ -90,10 +90,10 @@ class Executor:
                     # 接手了：從這裡開始 OMS 隨時可以撤
                     result.reports.append(OrderAccepted(*self._head(order_id, s)))
                 case Submit():
-                    order = self._to_exchange(action.order)
+                    order = self._to_order(action.order)
                     result.requests.append(NewOrder(*self._head(order_id, s), order))
                 case Replace():
-                    order = self._to_exchange(action.order)
+                    order = self._to_order(action.order)
                     request = ReplaceOrder(*self._head(order_id, s), order)
                     result.requests.append(request)
                 case Cancel():
@@ -198,7 +198,7 @@ class Executor:
         if self._max_order_qty is not None:
             order = order.capped(self._max_order_qty[s.section.name].market)
         child_id = self._child_id(parent_id, work)
-        return NewOrder(*self._head(child_id, s), self._to_exchange(order))
+        return NewOrder(*self._head(child_id, s), self._to_order(order))
 
     @staticmethod
     def _retry_later(
@@ -236,15 +236,15 @@ class Executor:
         return isinstance(report, OrderCanceled | OrderRejected | OrderExpired)
 
     @staticmethod
-    def _to_exchange(order: MarketOrder | LimitOrder) -> Order:
-        """有效期間照期交所的規定：市價單 IOC、限價單 ROD。"""
-        match order:
+    def _to_order(intent: MarketOrder | LimitOrder) -> Order:
+        """轉成匯流排上的單。有效期間照期交所的規定：市價單 IOC、限價單 ROD。"""
+        match intent:
             case MarketOrder():
                 kind, price, tif = OrderType.MARKET, None, TimeInForce.IOC
             case LimitOrder():
-                kind, price, tif = OrderType.LIMIT, order.price, TimeInForce.ROD
+                kind, price, tif = OrderType.LIMIT, intent.price, TimeInForce.ROD
             case _:
                 raise TypeError(
-                    f"a conditional order must be released by ConditionalBook first: {order!r}"
+                    f"a conditional order must be released by ConditionalBook first: {intent!r}"
                 )
-        return Order(kind, order.side, order.qty, price, tif)
+        return Order(kind, intent.side, intent.qty, price, tif)
