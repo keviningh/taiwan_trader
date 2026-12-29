@@ -198,7 +198,7 @@ trading/
 | 紀錄 | 見下面「紀錄」 | 發布到 `log` |
 
 - 行情以 tick 為本：只有 K 棒的時段，在行情來源拆成近似的 tick，後面的元件只看到成交。
-- 匯流排上的委託只有 `ExchangeOrder`（市價、限價）。策略端用自己的單，多了條件單，由執行器轉成 `ExchangeOrder` 才送出。
+- 匯流排上的委託只有 `messages/order/order.py` 的 `Order`（市價、限價）。策略端用自己的單，多了條件單，由執行器轉過去才送出。
 
 ## 合約與價格
 
@@ -289,7 +289,7 @@ CSV、即時合的 K、歷史 K 都照這一套。
 ```
 engine/
   __init__      對外的入口
-  messages/     行情、委託、回報、帳戶快照
+  messages/     行情、委託（單本身、請求、回報）、帳戶
   runtime/      clock：事件佇列、時鐘、計時器；transport：匯流排
   reference/    instrument：一個合約的規格；fees：照帳戶的收費方案算手續費與稅
   protocols     （之後）會換的零件要有哪些方法：行情來源、Gateway。有第二種版本時再寫

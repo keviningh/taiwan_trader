@@ -8,8 +8,13 @@
 from datetime import datetime
 
 from engine.client.order import Action, Cancel, LimitOrder, MarketOrder, Replace, Submit
-from engine.messages.exchange_order import ExchangeOrder, OrderType, TimeInForce
-from engine.messages.request import CancelOrder, NewOrder, ReplaceOrder, Request
+from engine.messages.order.order import Order, OrderType, TimeInForce
+from engine.messages.order.request import (
+    CancelOrder,
+    NewOrder,
+    OrderRequest,
+    ReplaceOrder,
+)
 
 
 class Executor:
@@ -17,7 +22,7 @@ class Executor:
         self._account = account
         self._symbol = symbol
 
-    def on_action(self, action: Action, now: datetime) -> list[Request]:
+    def on_action(self, action: Action, now: datetime) -> list[OrderRequest]:
         """要送去 Gateway 的請求。之後會切單，所以回傳一串。"""
         head = now, action.order_id, self._account, self._symbol
         match action:
@@ -29,7 +34,7 @@ class Executor:
                 return [CancelOrder(*head)]
 
     @staticmethod
-    def _to_exchange(order: MarketOrder | LimitOrder) -> ExchangeOrder:
+    def _to_exchange(order: MarketOrder | LimitOrder) -> Order:
         """有效期間照期交所的規定：市價單 IOC、限價單 ROD。"""
         match order:
             case MarketOrder():
@@ -40,4 +45,4 @@ class Executor:
                 raise TypeError(
                     f"a conditional order must be released by ConditionalBook first: {order!r}"
                 )
-        return ExchangeOrder(kind, order.side, order.qty, price, tif)
+        return Order(kind, order.side, order.qty, price, tif)

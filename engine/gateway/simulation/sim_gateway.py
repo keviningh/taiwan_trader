@@ -12,9 +12,10 @@
 from datetime import date
 
 from engine.gateway.simulation.sim_account import SimAccount
+from engine.messages.account import AccountQuery
 from engine.messages.market import Status, StatusKind, Trade
-from engine.messages.exchange_order import ExchangeOrder, OrderType, Side, TimeInForce
-from engine.messages.report import (
+from engine.messages.order.order import Order, OrderType, Side, TimeInForce
+from engine.messages.order.report import (
     OrderAccepted,
     OrderCanceled,
     OrderCancelRejected,
@@ -23,14 +24,13 @@ from engine.messages.report import (
     OrderRejected,
     OrderReplaced,
     OrderReplaceRejected,
-    Report,
+    OrderReport,
 )
-from engine.messages.request import (
-    AccountQuery,
+from engine.messages.order.request import (
     CancelOrder,
     NewOrder,
+    OrderRequest,
     ReplaceOrder,
-    Request,
 )
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import Clock
@@ -55,7 +55,7 @@ class SimGateway:
         self._spec = instrument.spec
         self._account = account
         self._slippage_ticks = slippage_ticks
-        self._book: dict[str, ExchangeOrder] = {}  # 單號 -> 掛著的單，照接單先後
+        self._book: dict[str, Order] = {}  # 單號 -> 掛著的單，照接單先後
         self._used: set[str] = set()  # 用過的單號，被拒的也算
         self._open: Status | None = None  # 現在這一節的開盤狀態；收著是 None
         self._last_price: float | None = None  # 最新成交價
@@ -82,7 +82,7 @@ class SimGateway:
             if price is not None:
                 self._fill(order_id, order, price, trade.trading_date)
 
-    def _fill_price(self, order: ExchangeOrder, trade: Trade) -> float | None:
+    def _fill_price(self, order: Order, trade: Trade) -> float | None:
         """這張單遇到這一筆，成交在什麼價；不成交回 None。"""
         if order.type is OrderType.MARKET:
             ticks = self._spec.tick_sizes
@@ -92,7 +92,7 @@ class SimGateway:
         return trade.price if trade.price >= order.price else None
 
     def _fill(
-        self, order_id: str, order: ExchangeOrder, price: float, trading_date: date
+        self, order_id: str, order: Order, price: float, trading_date: date
     ) -> None:
         del self._book[order_id]
         fill = OrderFilled(
@@ -121,7 +121,7 @@ class SimGateway:
 
     # ---- 委託 ----
 
-    def _on_request(self, request: Request | AccountQuery) -> None:
+    def _on_request(self, request: OrderRequest | AccountQuery) -> None:
         if request.account != self._account.name:
             raise ValueError(f"request for another account: {request!r}")
         match request:
@@ -173,9 +173,9 @@ class SimGateway:
             return
         self._answer(OrderCancelRejected, request, reason=reason)
 
-    def _refuse(self, symbol: str, order: ExchangeOrder) -> str:
+    def _refuse(self, symbol: str, order: Order) -> str:
         """新單與改單共用的檢查。回傳拒絕的理由，空字串是通過。"""
-        if not isinstance(order, ExchangeOrder):
+        if not isinstance(order, Order):
             raise TypeError(f"conditional orders are not accepted: {order!r}")
         if symbol != self._symbol:
             return f"unknown contract: {symbol}"
@@ -203,12 +203,12 @@ class SimGateway:
         return self._open is not None and self._clock.now() < self._open.closes_at
 
     @staticmethod
-    def _only_price_differs(old: ExchangeOrder, new: ExchangeOrder) -> bool:
+    def _only_price_differs(old: Order, new: Order) -> bool:
         return (old.type, old.side, old.qty) == (new.type, new.side, new.qty)
 
     # ---- 發出去 ----
 
-    def _answer(self, kind: type[Report], request: Request, **fields) -> None:
+    def _answer(self, kind: type[OrderReport], request: OrderRequest, **fields) -> None:
         self._publish_report(
             kind(
                 self._clock.now(),
@@ -219,7 +219,7 @@ class SimGateway:
             )
         )
 
-    def _publish_report(self, report: Report) -> None:
+    def _publish_report(self, report: OrderReport) -> None:
         self._bus.publish(report_topic(report.account), report)
 
     def _publish_snapshot(self) -> None:

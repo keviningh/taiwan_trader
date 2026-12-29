@@ -22,8 +22,9 @@ from engine.client.rules.rule import Limit, Rule, RuleSet
 from engine.client.situation import Situation
 from engine.client.strategy.strategy import Strategy
 from engine.client.strategy.strategy_account import RoundTrip, StrategyAccount
+from engine.messages.account import AccountSnapshot
 from engine.messages.market import Status, StatusKind, Trade
-from engine.messages.report import AccountSnapshot, OrderFilled, Report
+from engine.messages.order.report import OrderFilled, OrderReport
 from engine.reference.fees import Fees
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import Clock, Timer
@@ -151,7 +152,7 @@ class Client:
             return "outside the section, dropped"
         return ""
 
-    def _on_report(self, report: Report) -> None:
+    def _on_report(self, report: OrderReport) -> None:
         if isinstance(report, OrderFilled):
             tag = self._tags[report.order_id]
             for closed in self.account.apply_fill(report, self._trading_date, tag):

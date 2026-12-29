@@ -30,13 +30,13 @@ from engine.client.order import (
 )
 from engine.client.rules.rule import Limit, Restriction, RuleSet
 from engine.client.situation import Situation
-from engine.messages.exchange_order import Side
-from engine.messages.report import (
+from engine.messages.order.order import Side
+from engine.messages.order.report import (
     OrderCanceled,
     OrderCancelRejected,
     OrderFilled,
     OrderRejected,
-    Report,
+    OrderReport,
 )
 from engine.reference.instrument import Instrument
 
@@ -102,7 +102,7 @@ class OrderManager:
             w.is_exit = order is not None and only_reduces(order, s.position)
         return self._apply(orders, s)
 
-    def on_report(self, report: Report, s: Situation) -> list[Output]:
+    def on_report(self, report: OrderReport, s: Situation) -> list[Output]:
         """收到回報。`s` 的部位要已經算進這次成交。"""
         out = self._update(report, s)
         return out + self.review(s)
@@ -156,7 +156,7 @@ class OrderManager:
 
     # ---- 回報 ----
 
-    def _update(self, report: Report, s: Situation) -> list[Output]:
+    def _update(self, report: OrderReport, s: Situation) -> list[Output]:
         w = self._open.get(report.order_id)
         if w is None:
             return []  # 已經結束的單，例如先成交了、撤單後到被拒

@@ -1,5 +1,6 @@
 """
-策略端的委託：策略、規則、OMS、條件單看到的都是這裡的型別，由執行器轉成 `ExchangeOrder` 才上匯流排。
+策略端的委託：策略、規則、OMS、條件單看到的都是這裡的型別。上匯流排的是 `messages/order/order.py` 的 `Order`，
+由執行器轉過去。
 
     MarketOrder        市價
     LimitOrder         限價
@@ -15,7 +16,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Self
 
-from engine.messages.exchange_order import Side
+from engine.messages.order.order import Side
 
 
 @dataclass(frozen=True, slots=True)

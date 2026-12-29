@@ -29,7 +29,7 @@ class TimeInForce(Enum):
 
 
 @dataclass(frozen=True, slots=True)
-class ExchangeOrder:
+class Order:
     type: OrderType
     side: Side
     qty: int  # 恆為正；方向由 side 表示

@@ -1,6 +1,5 @@
 """
-回報與帳戶快照：Gateway → 策略端，發布到 `exec.report.<帳戶>`、`account.<帳戶>`。一種回報一個型別，
-各自只帶需要的欄位。
+委託回報：Gateway → 策略端，發布到 `exec.report.<帳戶>`。一種回報一個型別，各自只帶需要的欄位。
 
 單號是策略端當初送出時的單號。不帶策略，策略端用單號自己對回去。價格一律是真實合約的價格，沒有復權。
 """
@@ -8,7 +7,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from engine.messages.exchange_order import Side
+from engine.messages.order.order import Side
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,7 +79,7 @@ class OrderExpired(_Report):
     """當節有效的單到收盤失效。"""
 
 
-Report = (
+OrderReport = (
     OrderAccepted
     | OrderRejected
     | OrderReplaced
@@ -90,24 +89,3 @@ Report = (
     | OrderFilled
     | OrderExpired
 )
-
-
-@dataclass(frozen=True, slots=True)
-class Position:
-    """一個合約的部位。"""
-
-    symbol: str
-    qty: int  # 正多負空
-
-
-@dataclass(frozen=True, slots=True)
-class AccountSnapshot:
-    """實際帳戶的快照。Gateway 成交後、收盤後主動發，收到查詢也回一份。"""
-
-    dt: datetime
-    account: str
-    positions: tuple[Position, ...]  # 有部位的合約
-    cash: float
-    equity: float
-    margin_used: float
-    margin_available: float

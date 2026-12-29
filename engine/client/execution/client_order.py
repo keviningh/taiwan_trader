@@ -9,7 +9,7 @@ OMS 手上的一張委託：內容加上單號和狀態。只有 OMS 改它：�
 from enum import Enum
 
 from engine.client.order import ConditionalOrder, LimitOrder, MarketOrder, Order
-from engine.messages.report import (
+from engine.messages.order.report import (
     OrderAccepted,
     OrderCanceled,
     OrderExpired,
@@ -17,7 +17,7 @@ from engine.messages.report import (
     OrderRejected,
     OrderReplaced,
     OrderReplaceRejected,
-    Report,
+    OrderReport,
 )
 
 
@@ -145,7 +145,7 @@ class ClientOrder:
 
     # ---- 收到回報 ----
 
-    def apply(self, report: Report) -> None:
+    def apply(self, report: OrderReport) -> None:
         """照回報更新。已經結束的不再變。撤單被拒不動，由 OMS 決定什麼時候再撤（`cancel_failed`）。"""
         if not self.is_open:
             return

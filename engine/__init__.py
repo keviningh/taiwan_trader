@@ -26,8 +26,8 @@ from engine.data_series.indicators.kd import kd
 from engine.data_series.indicators.macd import macd
 from engine.data_series.indicators.rsi import rsi
 from engine.data_series.inputs import Indicator, TimeBars, VolumeBars
-from engine.messages.exchange_order import Side
 from engine.messages.market import Bar
+from engine.messages.order.order import Side
 from engine.reference.fees import FeePlans
 from engine.reference.instrument import Instrument
 from engine.source.history_loader import HistoryLoader
