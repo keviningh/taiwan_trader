@@ -7,8 +7,8 @@
 
 from datetime import datetime
 
-from engine.client.execution.action import Action, Cancel, Replace, Submit
-from engine.client.order_intent import LimitOrder, MarketOrder
+from engine.client.shared.action import Action, Cancel, Replace, Submit
+from engine.client.shared.order_intent import LimitOrder, MarketOrder
 from engine.messages.order.order import Order, OrderType, TimeInForce
 from engine.messages.order.request import (
     CancelOrder,

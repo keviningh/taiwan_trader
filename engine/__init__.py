@@ -8,8 +8,11 @@ from common.calendar import TradingCalendar
 from common.products import ProductCatalog
 from engine.assembly import BacktestConfig, build_backtest
 from engine.client.client import AccountConfig, StrategyConfig
+from engine.client.client_account import ClientAccount
 from engine.client.market_data import MarketData
-from engine.client.order_intent import (
+from engine.client.rules.risk_rules import DailyLossLimit, MarginRule, MaxPosition
+from engine.client.rules.strategy_rules import FlatBeforeClose
+from engine.client.shared.order_intent import (
     ConditionalOrder,
     Cross,
     Leg,
@@ -18,10 +21,7 @@ from engine.client.order_intent import (
     OrderIntent,
     PriceTouch,
 )
-from engine.client.rules.risk_rules import DailyLossLimit, MarginRule, MaxPosition
-from engine.client.rules.strategy_rules import FlatBeforeClose
-from engine.client.strategy.strategy import Strategy
-from engine.client.strategy.strategy_account import StrategyAccount
+from engine.client.strategy import Strategy
 from engine.data_series.indicators.kd import kd
 from engine.data_series.indicators.macd import macd
 from engine.data_series.indicators.rsi import rsi
@@ -44,7 +44,7 @@ __all__ = [
     "rsi",
     "MarketData",
     "Bar",
-    "StrategyAccount",
+    "ClientAccount",
     "OrderIntent",
     "MarketOrder",
     "LimitOrder",

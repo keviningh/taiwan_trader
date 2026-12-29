@@ -8,7 +8,7 @@ OMS 手上的一張委託（母單）：內容加上單號和狀態。只有 OMS
 
 from enum import Enum
 
-from engine.client.order_intent import (
+from engine.client.shared.order_intent import (
     ConditionalOrder,
     LimitOrder,
     MarketOrder,

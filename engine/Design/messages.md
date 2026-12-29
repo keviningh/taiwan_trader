@@ -42,7 +42,7 @@ account.py        帳戶的查詢和快照
 
 `Order`：市價／限價、買賣、口數、價格（限價才有）、有效期間。送到 Gateway 的只有這一種。
 
-策略端用的是另一組，在 `client/order_intent.py`，統稱 `OrderIntent`，不上匯流排，由執行器轉成上面的 `Order`：
+策略端用的是另一組，在 `client/shared/order_intent.py`，統稱 `OrderIntent`，不上匯流排，由執行器轉成上面的 `Order`：
 
 | 型別 | 是什麼 | 欄位 |
 |---|---|---|
@@ -90,7 +90,7 @@ account.py        帳戶的查詢和快照
 `AccountQuery`：時間、帳戶。Gateway 回一份帳戶快照。
 
 `AccountSnapshot`：時間、帳戶、各合約的部位（`Position(商品, 口數)`，正多負空）、現金、權益、已用與可用保證金。
-Gateway 成交後、收盤後主動發，收到查詢也回一份；策略端拿來跟策略帳戶對帳。
+Gateway 成交後、收盤後主動發，收到查詢也回一份；策略端拿來跟自己的帳戶對帳。
 
 ## 不在這裡
 

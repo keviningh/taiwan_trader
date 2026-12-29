@@ -2,9 +2,9 @@
 
 from abc import ABC, abstractmethod
 
+from engine.client.client_account import ClientAccount
 from engine.client.market_data import MarketData
-from engine.client.order_intent import OrderIntent
-from engine.client.strategy.strategy_account import StrategyAccount
+from engine.client.shared.order_intent import OrderIntent
 from engine.data_series.inputs import Input
 
 
@@ -15,7 +15,7 @@ class Strategy(ABC):
     main: str  # 哪個名字的 K 收完要問它
 
     @abstractmethod
-    def decide(self, market: MarketData, account: StrategyAccount) -> list[OrderIntent]:
+    def decide(self, market: MarketData, account: ClientAccount) -> list[OrderIntent]:
         """
         這一刻想要在外面的單，整份重講；沒講到的就撤掉。`market` 只用 `series`，兩個參數都只讀不改。
         """

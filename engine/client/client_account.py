@@ -1,5 +1,5 @@
 """
-策略帳戶：一支策略自己的部位、損益、費用，從它自己的成交回報算出來。策略、OMS、規則看的部位和權益都是這一份。
+Client 自己的帳戶：部位、損益、費用，從成交回報算出來，由 `Client` 記。策略、OMS、規則看的部位和權益都是這一份。
 
 - 先進先出配對；反向的成交先平最早的那一批，平完還有剩就是反手。
 - 每一批記著開倉的費用，平倉時照口數比例攤給那一趟，每趟才有完整的費用。
@@ -46,7 +46,7 @@ class _Lot(NamedTuple):
     order_id: str
 
 
-class StrategyAccount:
+class ClientAccount:
     def __init__(
         self, initial_capital: float, instrument: Instrument, fees: Fees
     ) -> None:

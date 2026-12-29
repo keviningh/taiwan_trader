@@ -4,7 +4,7 @@ OMS 要對一張單做的事（`Action`）：OMS → 條件單 → 執行器。�
 
 from dataclasses import dataclass
 
-from engine.client.order_intent import LimitOrder, MarketOrder, OrderIntent
+from engine.client.shared.order_intent import LimitOrder, MarketOrder, OrderIntent
 
 
 @dataclass(frozen=True, slots=True)

@@ -2,9 +2,10 @@
 
 ## 接下來，照順序
 
-- [x] Client 的單改名：`OrderIntent`、`ParentOrder`，要做的動作搬到 `execution/action.py`
+- [x] Client 的單改名：`OrderIntent`、`ParentOrder`，要做的動作拆成 `action.py`
+- [x] `client/` 照元件分資料夾，元件之間傳的資訊放 `shared/`
 - [ ] OMS 裡「怎麼把單做完」的部分搬進執行器，行為不變：平倉單的重試、分批、平不掉通知，撤單被拒的重試
-- [ ] 模擬券商帳戶：名字跟 `StrategyAccount` 一致，`snapshot()` 只負責組起來。對帳加上現金，回測要完全一樣；實盤怎麼比，接券商時再定
+- [ ] 模擬券商帳戶：名字跟 `ClientAccount` 一致，`snapshot()` 只負責組起來。對帳加上現金，回測要完全一樣；實盤怎麼比，接券商時再定
 - [ ] 限價單的成交價：看上一筆價格，送到時就能成交的，成交在下一筆的價格；掛著等的，成交在限價
 - [ ] 行情先整理一次，再分給 Gateway 和 Client：價或量不是正的丟掉、漏掉的收盤補上。放哪裡、叫什麼，做之前再定
 - [ ] 模擬 Gateway 部分成交，加上執行器的補送和切單，細節在「之後」
@@ -21,7 +22,7 @@
 - [x] 模擬 Gateway
 - [x] OMS、策略的交易規則、風控
 - [ ] `OrderQuery`：查一張單還在不在外面，帳戶快照看不出來。先做訊息和模擬 Gateway 的回答；等多久去查、OMS 怎麼處理答案，跟實盤 Gateway 一起做
-- [x] 條件單、策略帳戶
+- [x] 條件單、Client 的帳戶
 - [x] MarketData：時間 K、量 K、指標
 - [x] 指標的公式：KD、MACD、RSI
 - [x] 啟動期補歷史（`HistoryLoader`）

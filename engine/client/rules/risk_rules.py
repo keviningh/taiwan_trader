@@ -6,9 +6,10 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from common.sessions import DatedSection
-from engine.client.order_intent import OrderIntent, only_reduces
-from engine.client.rules.rule import BeforeClose, Limit, Restriction, Rule
-from engine.client.situation import Situation
+from engine.client.rules.rule import BeforeClose, Rule
+from engine.client.shared.order_intent import OrderIntent, only_reduces
+from engine.client.shared.restriction import Limit, Restriction
+from engine.client.shared.situation import Situation
 
 
 @dataclass(kw_only=True)

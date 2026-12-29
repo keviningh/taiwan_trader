@@ -13,9 +13,10 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
-from engine.client.execution.action import Action, Cancel, Replace, Submit, Triggered
-from engine.client.execution.parent_order import OrderStatus, ParentOrder
-from engine.client.order_intent import (
+from engine.client.oms.parent_order import OrderStatus, ParentOrder
+from engine.client.rules.rule import RuleSet
+from engine.client.shared.action import Action, Cancel, Replace, Submit, Triggered
+from engine.client.shared.order_intent import (
     ConditionalOrder,
     Cross,
     LimitOrder,
@@ -24,8 +25,8 @@ from engine.client.order_intent import (
     PriceTouch,
     only_reduces,
 )
-from engine.client.rules.rule import Limit, Restriction, RuleSet
-from engine.client.situation import Situation
+from engine.client.shared.restriction import Limit, Restriction
+from engine.client.shared.situation import Situation
 from engine.messages.order.order import Side
 from engine.messages.order.report import (
     OrderCanceled,

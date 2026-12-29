@@ -7,11 +7,11 @@ from datetime import date, timedelta
 from typing import NamedTuple
 
 from engine.client.client import AccountConfig, Client, LogItem, StrategyConfig
+from engine.client.client_account import ClientAccount, RoundTrip
 from engine.client.rules.risk_rules import FlatAtExpiry
 from engine.client.rules.rule import Rule
 from engine.client.rules.strategy_rules import FlatBeforeClose
-from engine.client.strategy.strategy import Strategy
-from engine.client.strategy.strategy_account import RoundTrip, StrategyAccount
+from engine.client.strategy import Strategy
 from engine.data_series.inputs import TimeBars
 from engine.gateway.simulation.sim_account import SimAccount
 from engine.gateway.simulation.sim_gateway import SimGateway
@@ -36,7 +36,7 @@ class BacktestConfig(NamedTuple):
 
 
 class RunResult(NamedTuple):
-    account: StrategyAccount  # 跑完時的帳戶
+    account: ClientAccount  # 跑完時的帳戶
     log: list[LogItem]
 
     @property

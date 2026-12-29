@@ -1,11 +1,11 @@
 # 策略
 
-基底在 `engine/client/strategy/`，實際的策略在 engine 外面的 `trading/strategies/`，一支一個檔。總覽見 [README.md](README.md)。
+基底在 `engine/client/strategy.py`，實際的策略在 engine 外面的 `trading/strategies/`，一支一個檔。總覽見 [README.md](README.md)。
 
 | 檔案 | 內容 |
 |---|---|
 | `strategy.py` | `Strategy`：每支策略的基底，寫策略只要看這個檔 |
-| `strategy_account.py` | `StrategyAccount`：這支策略自己的部位、損益、費用 |
+| `client_account.py` | `ClientAccount`：`Client` 自己的部位、損益、費用，策略只能看 |
 
 策略用到 engine，反過來不行：engine 只認得基底，不認得任何一支策略。
 
@@ -15,7 +15,7 @@
 
 ```python
 from engine import (
-    MarketData, MarketOrder, OrderIntent, Side, Strategy, StrategyAccount, TimeBars,
+    ClientAccount, MarketData, MarketOrder, OrderIntent, Side, Strategy, TimeBars,
 )
 
 
@@ -24,7 +24,7 @@ class MaCrossIntraday(Strategy):
         self.inputs = {"m1": TimeBars("m1", count=slow + 1)}   # 要哪些資料
         self.main = "m1"                                       # 哪條 K 收完要問它
 
-    def decide(self, market: MarketData, account: StrategyAccount) -> list[OrderIntent]:
+    def decide(self, market: MarketData, account: ClientAccount) -> list[OrderIntent]:
         closes = [b.close for b in market.series("m1")]
         ...
         return [MarketOrder(Side.BUY, 1)]
@@ -56,7 +56,7 @@ StrategyConfig(
 | K 收完了 | `_decide` | 問策略 → 交給 OMS |
 | 來一個回報 | `_on_report` | 先記帳 → 再給 OMS，它才看得到新的部位 |
 | 時間到了 | `_on_time` | 規則和在外的單再看一次；什麼時候要叫由 OMS 的 `next_check` 說 |
-| 來一份帳戶快照 | `_on_account` | 跟策略帳戶的部位核對 |
+| 來一份帳戶快照 | `_on_account` | 跟自己帳戶的部位核對 |
 
 要送的都走 `_send`：條件單 → 執行器 → 送去 Gateway。平掉的來回、擋下的單、平不掉的通知、有問題的成交發到 `log`。
 

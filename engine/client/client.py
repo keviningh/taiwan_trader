@@ -1,5 +1,5 @@
 """
-策略端：一支策略，和它的 OMS、條件單、執行器、策略帳戶、市場資料。零件之間互不認得，執行順序都寫在這裡。
+策略端：一支策略，和它的 OMS、條件單、執行器、帳戶、市場資料。零件之間互不認得，執行順序都寫在這裡。
 
 - 成交：條件單有沒有碰到 → 照新的價格再看一次規則 → 合 K，K 收完了問策略。
 - 回報：先記帳 → 再給 OMS，它才看得到新的部位。
@@ -13,15 +13,16 @@ from datetime import date
 from typing import NamedTuple
 
 from common.sessions import DatedSection
-from engine.client.execution.action import Submit
-from engine.client.execution.conditional_book import ConditionalBook
-from engine.client.execution.executor import Executor
-from engine.client.execution.order_manager import Blocked, OrderManager, Output, Stuck
+from engine.client.client_account import ClientAccount, RoundTrip
+from engine.client.executor.conditional_book import ConditionalBook
+from engine.client.executor.executor import Executor
 from engine.client.market_data import MarketData
-from engine.client.rules.rule import Limit, Rule, RuleSet
-from engine.client.situation import Situation
-from engine.client.strategy.strategy import Strategy
-from engine.client.strategy.strategy_account import RoundTrip, StrategyAccount
+from engine.client.oms.order_manager import Blocked, OrderManager, Output, Stuck
+from engine.client.rules.rule import Rule, RuleSet
+from engine.client.shared.action import Submit
+from engine.client.shared.restriction import Limit
+from engine.client.shared.situation import Situation
+from engine.client.strategy import Strategy
 from engine.messages.account import AccountSnapshot
 from engine.messages.market import Status, StatusKind, Trade
 from engine.messages.order.report import OrderFilled, OrderReport
@@ -83,9 +84,7 @@ class Client:
         )
         self._book = ConditionalBook()
         self._executor = Executor(account.name, instrument.symbol)
-        self.account = StrategyAccount(
-            account.initial_capital, instrument, account.fees
-        )
+        self.account = ClientAccount(account.initial_capital, instrument, account.fees)
         self.market = MarketData(
             clock,
             instrument,
