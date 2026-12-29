@@ -4,9 +4,10 @@
     inputs = {
         "m5": TimeBars("m5", count=60),
         "v500": VolumeBars(size=500, count=20),
-        "kd": Indicator(kd, on="m5", window=39, count=2),
+        "kd": Indicator(partial(kd, n=9), on="m5", window=60, count=2),
     }
 
+指標的公式在 `indicators/`，參數用 `partial` 先填好；只有一支策略用的公式寫在那支策略自己的檔。
 K 是從外面來的，啟動期可以先補；指標是從 K 算出來的，由 `MarketData` 算。
 """
 
@@ -58,7 +59,7 @@ class VolumeBars:
 class Indicator:
     """`on` 每收一根，就拿它最近 `window` 根算一次，留最近 `count` 個值。"""
 
-    fn: Callable[[Sequence[Bar]], Any]  # 純函式，K 從舊到新
+    fn: Callable[[Sequence[Bar]], Any]  # 純函式，K 從舊到新，回傳最後一根的值
     on: str  # 吃哪個名字的 K
     window: int
     count: int

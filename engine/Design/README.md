@@ -295,6 +295,7 @@ engine/
   protocols     （之後）會換的零件要有哪些方法：行情來源、Gateway、啟動期的歷史資料。有第二種版本時再寫
   data_series/  策略看得到的資料：inputs 是宣告；怎麼合出來在下面
     bars/       K：怎麼切、正在合的一根、整條
+    indicators/ 指標的公式：KD、MACD、RSI
   source/       行情來源；啟動期的歷史資料（之後）
     replay/     回測用：照日曆播放、讀 tick 檔和 K 棒檔
     live/       （之後）券商的即時行情

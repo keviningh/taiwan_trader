@@ -9,6 +9,7 @@
 | `data_series/bars/bar_series.py` | `BarSeries`：一種 K 的整條。什麼時候開始、收掉，補平盤、補晚到的成交，留最近幾根 |
 | `data_series/bars/bar_builder.py` | `BarBuilder`：正在合的那一根。時間 K、量 K 各一種；不知道現在幾點 |
 | `data_series/bars/period.py` | `Period`：時間 K 怎麼切 |
+| `data_series/indicators/` | 指標的公式：`kd`、`macd`、`rsi`，一個一檔 |
 | `messages/market.py` | `Bar`：收完的一根，純資料 |
 
 **合 K 跟給策略看分開**：`data_series/` 是共用的，不認得策略，行情來源、之後的 UI 也能用同一套規則合 K。`MarketData` 只給一支策略用，
@@ -22,7 +23,7 @@
 inputs = {
     "m5":   TimeBars("m5", count=60),                    # 時間 K：mN 或 day
     "v500": VolumeBars(size=500, count=20),              # 量 K
-    "kd":   Indicator(kd, on="m5", window=39, count=2),  # m5 每收一根，拿最近 39 根算一次，留 2 個值
+    "kd":   Indicator(partial(kd, n=9), on="m5", window=60, count=2),  # m5 每收一根，拿最近 60 根算一次，留 2 個值
 }
 main = "m5"
 ```
@@ -110,6 +111,23 @@ md.series(name)        # 策略讀：最近 count 筆，最新的在最後
 - **用 1 分 K 跑只是近似**：拆出來的一筆量很大（同樣的條件平均 545 口、最大 1,184 口），時間也都在每分鐘最後一秒。不擋。
 - 不跨交易日；夜盤和日盤之間接著累積。沒滿就收的那一根，標籤是當天收盤，那時才看得到它。
 - 同一秒可能收好幾根。
+
+## 指標
+
+公式是單純的函式：給一串 K，回傳最後一根的值。不知道策略、時間，參數不給預設；`Indicator` 說它吃哪種 K、每次給幾根。
+
+| 公式 | 回傳 | `window` 建議 |
+|---|---|---|
+| `kd(bars, n)` | `KD(k, d)`，K、D 每根佔 1/3 | `n=9`：40 |
+| `macd(bars, fast, slow, signal)` | `MACD(dif, signal, histogram)`；有的軟體 `histogram` 畫兩倍 | `12, 26, 9`：150 |
+| `rsi(bars, n)` | 0～100，Wilder 的平滑法 | `n=14`：150 |
+
+- **`window` 要比參數大很多**：這三種每一根歷史都有影響，給太少值就不準。台指期 m5 的 MACD 給 60 根，會跟用全部歷史算的差到 19 點，
+  150 根只差 0.02。照上表給，跟 TA-Lib 一樣。根數比最低需要的還少就報錯。
+- **每收一根就重算整段，不接著上一次的值算**：同一根 K 不管從哪天開始跑，值都一樣；補了晚到的成交也只要再算一次。代價是比較慢：
+  三種一起算、各 150 根，13 個交易日的 m5 多約 0.4 秒。
+- **全部是平盤時**：KD 的 K 不動，RSI 是 50。
+- 只有一支策略用的公式，寫在那支策略自己的檔。
 
 ## 加一種資料
 

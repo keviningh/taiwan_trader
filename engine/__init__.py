@@ -22,6 +22,9 @@ from engine.client.rules.risk_rules import DailyLossLimit, MarginRule, MaxPositi
 from engine.client.rules.strategy_rules import FlatBeforeClose
 from engine.client.strategy.strategy import Strategy
 from engine.client.strategy.strategy_account import StrategyAccount
+from engine.data_series.indicators.kd import kd
+from engine.data_series.indicators.macd import macd
+from engine.data_series.indicators.rsi import rsi
 from engine.data_series.inputs import Indicator, TimeBars, VolumeBars
 from engine.messages.exchange_order import Side
 from engine.messages.market import Bar
@@ -35,6 +38,9 @@ __all__ = [
     "TimeBars",
     "VolumeBars",
     "Indicator",
+    "kd",
+    "macd",
+    "rsi",
     "MarketData",
     "Bar",
     "StrategyAccount",
