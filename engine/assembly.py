@@ -19,6 +19,7 @@ from engine.messages.market import Status, Trade
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import SimulatedClock
 from engine.runtime.transport import LOG, Bus, status_topic, trade_topic
+from engine.source.history_loader import HistoryLoader
 from engine.source.replay.replay_source import ReplaySource
 from engine.source.replay.trade_reader import BarReader, TradeReader
 
@@ -26,7 +27,8 @@ from engine.source.replay.trade_reader import BarReader, TradeReader
 class BacktestConfig(NamedTuple):
     """只有回測才有的設定：播哪些資料、成交怎麼假設。"""
 
-    reader: TradeReader  # 成交從哪讀
+    reader: TradeReader  # 播放的成交從哪讀
+    history: HistoryLoader  # 開始之前的 K 從哪拿
     first_day: date  # 交易日，兩端都含
     last_day: date
     slippage_ticks: int  # 市價單往不利的方向滑幾跳
@@ -63,7 +65,6 @@ class Engine:
         bus.subscribe(LOG, self._log.append)
 
     def run(self) -> RunResult:
-        # 啟動期補歷史接在這裡；還沒做，所以從第一天開始累積
         if missing := self._client.market.missing():
             print(f"還沒湊滿，累積夠了才開始問策略：{missing}")
 
@@ -100,6 +101,12 @@ def build_backtest(
     gateway = SimGateway(clock, bus, instrument, sim_account, backtest.slippage_ticks)
     risk_rules = [*risk_rules, *_expiry_rules(instrument)]
     client = Client(clock, bus, instrument, account, strategy, risk_rules)
+
+    history = backtest.history.fetch(
+        instrument, client.market.required(), before=backtest.first_day
+    )
+    for name, bars in history.items():
+        client.market.load(name, bars)
     return Engine(clock, bus, source, gateway, client)
 
 

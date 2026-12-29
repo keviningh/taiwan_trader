@@ -24,6 +24,10 @@ class TradeReader(ABC):
     ) -> list[Trade]:
         """照時間排；沒有成交就是空的，檔案不存在要報錯。`sections` 是那天的每一節，用不到的忽略。"""
 
+    @abstractmethod
+    def days(self, symbol: str) -> list[date]:
+        """有資料的交易日，從舊到新；沒有檔就是空的。"""
+
 
 class TickReader(TradeReader):
     """
@@ -60,6 +64,10 @@ class TickReader(TradeReader):
             )
             for t, p, v in zip(df["time"], df["price"], df["volume"])
         ]
+
+    def days(self, symbol: str) -> list[date]:
+        files = (self._tick_dir / symbol).glob(f"{symbol}_tick_*.dsb")
+        return sorted(datetime.strptime(f.stem[-8:], "%Y%m%d").date() for f in files)
 
 
 class BarReader(TradeReader):
@@ -99,10 +107,16 @@ class BarReader(TradeReader):
             trades += self._split(symbol, day, end - _BEFORE_END, row)
         return trades
 
+    def days(self, symbol: str) -> list[date]:
+        return sorted(self._rows_of(symbol)) if self._path(symbol).exists() else []
+
+    def _path(self, symbol: str) -> Path:
+        return self._csv_dir / f"{symbol}_{self.period}.csv"
+
     def _rows_of(self, symbol: str) -> dict[date, list[dict]]:
         """一個代號的 CSV 照交易日分好；一個代號讀一次。"""
         if symbol not in self._rows:
-            path = self._csv_dir / f"{symbol}_{self.period}.csv"
+            path = self._path(symbol)
             if not path.exists():
                 raise FileNotFoundError(f"{path.name} 不存在（先跑 market_updater）")
             by_day: dict[date, list[dict]] = {}

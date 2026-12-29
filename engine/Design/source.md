@@ -1,11 +1,12 @@
 # 資料源
 
-程式在 `engine/source/replay/`，總覽見 [README.md](README.md)。
+程式在 `engine/source/`，總覽見 [README.md](README.md)。
 
 | 檔案 | 做什麼 |
 |---|---|
-| `replay_source.py` | `ReplaySource`：播放。加上開收盤、排好順序，照時間一筆一筆放出去；不知道檔案格式 |
-| `trade_reader.py` | `TradeReader`（基底）、`TickReader`、`BarReader`：讀檔，給某一天的成交；不知道時鐘 |
+| `history_loader.py` | `HistoryLoader`：開始之前的 K。看 `MarketData` 要什麼，挑檔案、合出來 |
+| `replay/replay_source.py` | `ReplaySource`：播放。加上開收盤、排好順序，照時間一筆一筆放出去；不知道檔案格式 |
+| `replay/trade_reader.py` | `TradeReader`（基底）、`TickReader`、`BarReader`：讀檔，給某一天的成交；不知道時鐘 |
 
 ## 以 tick 為本
 
@@ -54,6 +55,8 @@ K 棒拆出的 tick 在收完前 1 秒，所以開盤前、收盤後多出來的
 class TradeReader(ABC):
     @abstractmethod
     def trades(self, symbol, day, sections) -> list[Trade]: ...   # sections：那天的每一節（DatedSection）
+    @abstractmethod
+    def days(self, symbol) -> list[date]: ...                     # 有資料的交易日；沒有檔是空的
 ```
 
 | 讀取器 | 讀什麼 | 成交的時間 |
@@ -77,6 +80,32 @@ class TradeReader(ABC):
 
 日 K 一整天只有收盤前那幾筆：策略收 K 時決定的單，一般單到 Gateway 就遇到收盤失效，要用預約單隔天開盤放出。
 
+## 開始之前的 K：`HistoryLoader`
+
+均線、指標要先有前面的 K。開跑前由它補好，第一根收完就能問策略；策略看到的，跟從更早就開始跑一樣。
+
+```python
+HistoryLoader(storage).fetch(instrument, required, before)   # 名字 -> before 這個交易日之前最近的幾根
+```
+
+`required` 是 `MarketData.required()`：只有 K，指標要的根數已經算進去，所以它不知道有指標。用哪種檔由它判斷：
+
+| 要的 K | 先找 | 沒有再找 |
+|---|---|---|
+| 日 K | 日 K 檔 | 1 分 K 檔 → tick 檔 |
+| 分鐘 K | 1 分 K 檔 | tick 檔 |
+| 量 K | tick 檔 | 不補 |
+
+- **檔案要有開始日的前一個交易日才用**：沒更新到的檔接上去，中間會被平盤填滿，全是假的。
+- **1 分 K 檔和 tick 檔合出來的時間 K 一樣**，所以可以自己挑；量 K 不一樣，只用 tick。播放用的讀取器照樣要自己指定，因為它決定成交在
+  什麼價。
+- **一律重新合，不直接拿檔案裡的 K**：檔案沒有平盤，跟盤中的不一致。合的是同一個 `BarSeries`，配自己的時鐘把前幾天播一遍。
+- **先播 1 天，不夠就照差的比例加天數**，到夠了或資料用完為止。
+- **不夠就有幾根給幾根**，開始後由 `MarketData` 累積。每種 K 用了哪個檔、拿到幾根都會印出來。
+- `storage` 裡沒有 `csv/` 也沒有 `bin/ticks/` 就報錯，是位置寫錯了。
+
+接券商時多寫一個 `TradeReader`，加進候選就好。
+
 ## 用法
 
 ```python
@@ -96,3 +125,4 @@ ReplaySource(clock, tsmc, days, first_day, last_day)    # 日 K
 
 - 不檢查掛牌：給一個那時還沒掛牌的合約，也會有開收盤。
 - 即時資料源（`source/live/`，沙盤、實盤用）。
+- 盤中才啟動：`HistoryLoader` 只補到開始日之前，當天已經過去的那一段沒有補。

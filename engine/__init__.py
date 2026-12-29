@@ -30,6 +30,7 @@ from engine.messages.exchange_order import Side
 from engine.messages.market import Bar
 from engine.reference.fees import FeePlans
 from engine.reference.instrument import Instrument
+from engine.source.history_loader import HistoryLoader
 from engine.source.replay.trade_reader import BarReader, TickReader
 
 __all__ = [
@@ -68,5 +69,6 @@ __all__ = [
     "BacktestConfig",
     "TickReader",
     "BarReader",
+    "HistoryLoader",
     "build_backtest",
 ]

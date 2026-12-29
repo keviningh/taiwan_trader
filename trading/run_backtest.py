@@ -15,6 +15,7 @@ from engine import (
     BarReader,
     FeePlans,
     FlatBeforeClose,
+    HistoryLoader,
     Instrument,
     MarginRule,
     MaxPosition,
@@ -62,6 +63,7 @@ RISK_RULES = [
 BACKTEST = BacktestConfig(
     # reader=TickReader(STORAGE / "bin" / "ticks"),
     reader=BarReader(STORAGE / "csv", "m1"),
+    history=HistoryLoader(STORAGE),
     first_day=date(2026, 11, 2),
     last_day=date(2026, 11, 18),
     slippage_ticks=1,

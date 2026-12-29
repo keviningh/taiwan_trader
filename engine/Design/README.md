@@ -89,14 +89,14 @@ trading/
 | `AccountConfig` | 帳戶名字、初始資金、費用 | 一樣 |
 | `StrategyConfig` | 策略、它的交易規則 | 一樣 |
 | `risk_rules` | 風控。不屬於某支策略，換策略也要守 | 一樣 |
-| `BacktestConfig` | 成交從哪讀、開始和結束日、滑價、延遲 | 整份換掉 |
+| `BacktestConfig` | 成交從哪讀、開始之前的 K 從哪拿、開始和結束日、滑價、延遲 | 整份換掉 |
 
 | 檔案 | 做什麼 |
 |---|---|
 | `trading/run_backtest.py` | 要跑什麼：上面五份設定。平常只改這個檔 |
-| `assembly` | `build_backtest` 檢查設定、選回測的零件，接成 `Engine`。之後的實盤多一個 `build_live` |
+| `assembly` | `build_backtest` 檢查設定、選回測的零件、補開始之前的 K，接成 `Engine`。之後的實盤多一個 `build_live` |
 
-`Engine.run` 的順序每種模式都一樣：啟動期補歷史（之後做）→ 列出還沒湊滿的 → 接上行情開始跑。安裝之後直接執行
+順序每種模式都一樣：組裝時補歷史 → `Engine.run` 列出還沒湊滿的 → 接上行情開始跑。安裝之後直接執行
 `python trading/run_backtest.py`，或按編輯器的執行按鈕。
 
 - **設定對不上就在開跑前報錯**：規則套用的節這個商品沒有、資料合不出策略要的 K（只有日 K 卻要 m5）。不擋的話會跑完，結果卻是錯的。
@@ -292,11 +292,11 @@ engine/
   messages/     行情、委託、回報、帳戶快照
   runtime/      clock：事件佇列、時鐘、計時器；transport：匯流排
   reference/    instrument：一個合約的規格；fees：照帳戶的收費方案算手續費與稅
-  protocols     （之後）會換的零件要有哪些方法：行情來源、Gateway、啟動期的歷史資料。有第二種版本時再寫
+  protocols     （之後）會換的零件要有哪些方法：行情來源、Gateway。有第二種版本時再寫
   data_series/  策略看得到的資料：inputs 是宣告；怎麼合出來在下面
     bars/       K：怎麼切、正在合的一根、整條
     indicators/ 指標的公式：KD、MACD、RSI
-  source/       行情來源；啟動期的歷史資料（之後）
+  source/       行情來源；history_loader 補開始之前的 K
     replay/     回測用：照日曆播放、讀 tick 檔和 K 棒檔
     live/       （之後）券商的即時行情
   gateway/
