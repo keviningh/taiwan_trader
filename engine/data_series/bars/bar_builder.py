@@ -1,85 +1,11 @@
-"""K 棒：收完的一根、週期、從成交一筆一筆合出來。不認得時鐘，什麼時候收由用的人決定。"""
+"""正在合的那一根 K：成交一筆一筆加進來，收掉就是一根 `Bar`。不認得時鐘，什麼時候收由 `BarSeries` 決定。"""
 
-import re
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from common.sessions import DatedSection
-from engine.messages.market import Trade
-
-
-@dataclass(frozen=True, slots=True)
-class Bar:
-    """一根收完的 K。"""
-
-    dt: datetime  # 收完的時刻；時間 K 跟 CSV 的標籤一樣
-    trading_date: date
-    open: float
-    high: float
-    low: float
-    close: float
-    volume: float
-
-
-# ---- 週期 ----
-
-
-class Period(ABC):
-    """時間 K 的週期：知道一筆成交屬於哪一根。"""
-
-    @classmethod
-    def parse(cls, text: str) -> "Period":
-        """m1、m5、m60…，或 day。"""
-        if re.fullmatch(r"m[1-9]\d*", text):
-            return IntradayPeriod(timedelta(minutes=int(text[1:])))
-        if text == "day":
-            return DayPeriod()
-        if text in ("week", "month"):
-            raise ValueError(f"{text} 還沒做")
-        raise ValueError(f"看不懂的週期 {text!r}（支援 mN 與 day）")
-
-    @abstractmethod
-    def window(
-        self, dt: datetime, sections: list[DatedSection]
-    ) -> tuple[datetime, datetime]:
-        """`dt` 那筆成交屬於哪一根：（起點, 收完的時刻）。`sections` 是那個交易日的每一節。"""
-
-    @staticmethod
-    def _section_at(dt: datetime, sections: list[DatedSection]) -> DatedSection:
-        for s in sections:
-            if s.opens_at <= dt <= s.closes_at:
-                return s
-        raise ValueError(f"{dt} 不在任何一節裡")
-
-
-class IntradayPeriod(Period):
-    """一節裡面的 K：從開盤起算，每 `length` 一根，最後一根截在收盤。"""
-
-    def __init__(self, length: timedelta) -> None:
-        self._length = length
-
-    def window(
-        self, dt: datetime, sections: list[DatedSection]
-    ) -> tuple[datetime, datetime]:
-        section = self._section_at(dt, sections)
-        start = dt - (dt - section.opens_at) % self._length
-        if start == section.closes_at:  # 收盤那一刻併進最後一根
-            start -= self._length
-        return start, min(start + self._length, section.closes_at)
-
-
-class DayPeriod(Period):
-    """日 K：一個交易日一根，從第一節開盤到最後一節收盤。"""
-
-    def window(
-        self, dt: datetime, sections: list[DatedSection]
-    ) -> tuple[datetime, datetime]:
-        self._section_at(dt, sections)
-        return sections[0].opens_at, sections[-1].closes_at
-
-
-# ---- 合 K ----
+from engine.data_series.bars.period import Period
+from engine.messages.market import Bar, Trade
 
 
 class BarBuilder(ABC):

@@ -7,12 +7,12 @@ from datetime import date, timedelta
 from typing import NamedTuple
 
 from engine.client.client import AccountConfig, Client, LogItem, StrategyConfig
-from engine.client.market.inputs import TimeBars
 from engine.client.rules.risk_rules import FlatAtExpiry
 from engine.client.rules.rule import Rule
 from engine.client.rules.strategy_rules import FlatBeforeClose
 from engine.client.strategy.strategy import Strategy
 from engine.client.strategy.strategy_account import RoundTrip, StrategyAccount
+from engine.data_series.inputs import TimeBars
 from engine.gateway.simulation.sim_account import SimAccount
 from engine.gateway.simulation.sim_gateway import SimGateway
 from engine.messages.market import Status, Trade

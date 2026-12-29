@@ -8,9 +8,7 @@ from common.calendar import TradingCalendar
 from common.products import ProductCatalog
 from engine.assembly import BacktestConfig, build_backtest
 from engine.client.client import AccountConfig, StrategyConfig
-from engine.client.market.bar import Bar
-from engine.client.market.inputs import Indicator, TimeBars, VolumeBars
-from engine.client.market.market_data import MarketData
+from engine.client.market_data import MarketData
 from engine.client.order import (
     ConditionalOrder,
     Cross,
@@ -24,7 +22,9 @@ from engine.client.rules.risk_rules import DailyLossLimit, MarginRule, MaxPositi
 from engine.client.rules.strategy_rules import FlatBeforeClose
 from engine.client.strategy.strategy import Strategy
 from engine.client.strategy.strategy_account import StrategyAccount
+from engine.data_series.inputs import Indicator, TimeBars, VolumeBars
 from engine.messages.exchange_order import Side
+from engine.messages.market import Bar
 from engine.reference.fees import FeePlans
 from engine.reference.instrument import Instrument
 from engine.source.replay.trade_reader import BarReader, TickReader

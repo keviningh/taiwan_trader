@@ -293,15 +293,16 @@ engine/
   runtime/      clock：事件佇列、時鐘、計時器；transport：匯流排
   reference/    instrument：一個合約的規格；fees：照帳戶的收費方案算手續費與稅
   protocols     （之後）會換的零件要有哪些方法：行情來源、Gateway、啟動期的歷史資料。有第二種版本時再寫
+  data_series/  策略看得到的資料：inputs 是宣告；怎麼合出來在下面
+    bars/       K：怎麼切、正在合的一根、整條
   source/       行情來源；啟動期的歷史資料（之後）
     replay/     回測用：照日曆播放、讀 tick 檔和 K 棒檔
     live/       （之後）券商的即時行情
   gateway/
     simulation/ 模擬 Gateway：收單、撮合、實際帳戶
     live/       （之後）券商的 Gateway
-  client/       策略端。大家都用的（策略端的委託、這一刻的狀況）放在外層
+  client/       策略端。大家都用的（策略端的委託、這一刻的狀況、市場資料）放在外層
     strategy/   策略的基底、策略帳戶
-    market/     市場資料：策略的宣告、合 K、算指標
     execution/  OMS、一張委託的狀態、條件單、執行器
     rules/      規則的基底、策略的交易規則、風控
   assembly      組裝：每種模式選哪些零件、啟動的順序
@@ -309,16 +310,18 @@ engine/
 
 | 誰 | 可以 import | 不可以 import |
 |---|---|---|
-| `source/` | `messages`、`clock`、`instrument` | `gateway/`、`client/` |
+| `data_series/` | `messages`、`clock`、`instrument` | `source/`、`gateway/`、`client/` |
+| `source/` | `messages`、`clock`、`instrument`、`data_series` | `gateway/`、`client/` |
 | `gateway/` | `messages`、`clock`、`transport`、`instrument`、`fees` | `source/`、`client/` |
-| `client/` | `messages`、`clock`、`transport`、`instrument`、`fees` | `source/`、`gateway/` |
+| `client/` | `messages`、`clock`、`transport`、`instrument`、`fees`、`data_series` | `source/`、`gateway/` |
 | `assembly`、`__init__` | 全部 | — |
 | 外面的 `trading/` | 只從 `engine` 這個入口 | `engine/` 裡面的檔 |
 
 - `engine/` 可以用 `common/`，不可以用 `market_updater/`、`backtest/`、`trading/`。
 - **大模組之間不能互相用**：`source/`、`gateway/`、`client/` 只透過匯流排往來，或由 `Engine` 轉交（行情先給 Gateway），才能單獨換掉。
-- **`client/` 裡面可以，但只能單向**：`Client` 認得全部；策略用 `market/` 和策略帳戶；`execution/` 用 `rules/`。反過來都不行，
-  OMS 和規則不認得策略。`clock` 只有 `Client` 和 `MarketData` 用，`transport` 只有 `Client` 用。
+  都要用的放在 `messages/`、`runtime/`、`reference/`、`data_series/`。
+- **`client/` 裡面可以，但只能單向**：`Client` 認得全部；策略用 `MarketData` 和策略帳戶；`execution/` 用 `rules/`。反過來都不行，
+  OMS 和規則不認得策略。`clock` 只有 `Client` 和 `MarketData` 用（`MarketData` 也交給 `BarSeries`），`transport` 只有 `Client` 用。
 - 能不能拆開看依賴方向，不看資料夾。元件要多認得一個元件，先討論。
 
 ## 驗證

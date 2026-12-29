@@ -1,12 +1,18 @@
 # 市場資料
 
-程式在 `engine/client/market/`。總覽見 [README.md](README.md)。
+策略看得到的資料有哪些、怎麼合出來，和怎麼交給策略。總覽見 [README.md](README.md)。
 
 | 檔案 | 內容 |
 |---|---|
-| `inputs.py` | 策略的宣告：`TimeBars`、`VolumeBars`、`Indicator` |
-| `market_data.py` | `MarketData`：收行情、收 K、算指標、叫策略 |
-| `bar.py` | `Bar`、週期（`Period`）、把成交合成 K（`BarBuilder`） |
+| `client/market_data.py` | `MarketData`：照宣告建每一種 K，K 收完算指標、叫策略 |
+| `data_series/inputs.py` | 宣告：`TimeBars`、`VolumeBars`、`Indicator` |
+| `data_series/bars/bar_series.py` | `BarSeries`：一種 K 的整條。什麼時候開始、收掉，補平盤、補晚到的成交，留最近幾根 |
+| `data_series/bars/bar_builder.py` | `BarBuilder`：正在合的那一根。時間 K、量 K 各一種；不知道現在幾點 |
+| `data_series/bars/period.py` | `Period`：時間 K 怎麼切 |
+| `messages/market.py` | `Bar`：收完的一根，純資料 |
+
+**合 K 跟給策略看分開**：`data_series/` 是共用的，不認得策略，行情來源、之後的 UI 也能用同一套規則合 K。`MarketData` 只給一支策略用，
+決定要哪幾種、什麼時候叫它。
 
 ## 策略怎麼宣告
 
@@ -53,8 +59,8 @@ md.series(name)        # 策略讀：最近 count 筆，最新的在最後
 
 **盤中**：
 
-1. 成交進來，每條 K 更新進行中的那一根。
-2. 該收就收（見下表），吃它的指標馬上重算。
+1. 成交進來，`MarketData` 交給每一種 K 的 `BarSeries`，更新進行中的那一根。
+2. 該收就收（見下表），`BarSeries` 通知 `MarketData`，吃它的指標馬上重算。
 3. 同一刻要收的都收完，`main` 有收、而且全部湊滿了，才叫一次 `on_ready`。主週期是 m5、另外看 m60 時，兩根都是剛收的。
 
 | K | 什麼時候收 |
@@ -107,4 +113,4 @@ md.series(name)        # 策略讀：最近 count 筆，最新的在最後
 
 ## 加一種資料
 
-加一種宣告和它的處理，`series` 和舊的策略不用改。新的 K 是多一個 `BarBuilder`，`MarketData` 也不用改。
+加一種宣告和它的處理，`series` 和舊的策略不用改。新的 K 是多一個 `BarBuilder`，`BarSeries`、`MarketData` 也不用改。

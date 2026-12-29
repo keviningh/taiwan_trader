@@ -14,11 +14,12 @@
 - [ ] `OrderQuery`：查一張單還在不在外面，帳戶快照看不出來。先做訊息和模擬 Gateway 的回答；等多久去查、OMS 怎麼處理答案，跟實盤 Gateway 一起做
 - [x] 條件單、策略帳戶
 - [x] MarketData：時間 K、量 K、指標
+- [ ] 指標的公式：KD、MACD、RSI，放 `data_series/indicators/`，各跟獨立算的比對
 - [ ] 啟動期補歷史：開始前照 `MarketData.required` 拿資料，用 `load` 放進去，再開始播行情
   - 給宣告和開始的時刻（第一個交易日第一節開盤），回傳那之前最近的幾筆；不夠就有多少給多少
   - 分鐘 K 先讀 1 分 K 檔，沒有就用 tick；日 K 先讀日 K 檔，再來 1 分 K、tick；量 K 用 tick。印出用了哪一種、還差幾筆
   - 實盤是同一個介面，券商有提供歷史就用券商的，先轉成我們的 K 時間規則
-  - 待決定：類別和檔案的名字；`bar.py` 兩邊都要用時搬到哪裡
+  - 放 `source/warm_up.py`，`WarmUp(storage)` 只給位置，用哪個檔由它判斷；用 `BarSeries` 合 K
 
 - [ ] 下單那邊執行中不能停，看 Gateway、Client 時一起做：現在遇到這些會報錯
   - 不認得的單號，或上一節的單晚到的回報

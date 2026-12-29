@@ -3,6 +3,7 @@
 
 每則都帶時間（事件發生的時間）、商品代號（合約，例如 `TAIFEX.TX.202607`）、交易日（夜盤屬於隔天的交易日）。
 交易日是交易所的資料本來就帶的；每則自己就完整，不靠之前收過的交易狀態。
+`Bar` 例外，不帶代號：它還沒有上匯流排，只在程式裡交給要用的人。
 """
 
 from dataclasses import dataclass
@@ -47,6 +48,19 @@ class Book:
                 )
             if len(prices) > _BOOK_DEPTH:
                 raise ValueError(f"{side}方超過 {_BOOK_DEPTH} 檔：{len(prices)}")
+
+
+@dataclass(frozen=True, slots=True)
+class Bar:
+    """一根收完的 K。"""
+
+    dt: datetime  # 收完的時刻；時間 K 跟 CSV 的標籤一樣
+    trading_date: date
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
 
 
 class StatusKind(Enum):

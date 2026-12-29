@@ -16,7 +16,7 @@ from common.sessions import DatedSection
 from engine.client.execution.conditional_book import ConditionalBook
 from engine.client.execution.executor import Executor
 from engine.client.execution.order_manager import Blocked, OrderManager, Output, Stuck
-from engine.client.market.market_data import MarketData
+from engine.client.market_data import MarketData
 from engine.client.order import Submit
 from engine.client.rules.rule import Limit, Rule, RuleSet
 from engine.client.situation import Situation

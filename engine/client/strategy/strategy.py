@@ -2,10 +2,10 @@
 
 from abc import ABC, abstractmethod
 
-from engine.client.market.inputs import Input
-from engine.client.market.market_data import MarketData
+from engine.client.market_data import MarketData
 from engine.client.order import Order
 from engine.client.strategy.strategy_account import StrategyAccount
+from engine.data_series.inputs import Input
 
 
 class Strategy(ABC):

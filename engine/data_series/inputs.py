@@ -14,13 +14,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from engine.client.market.bar import (
-    Bar,
+from engine.data_series.bars.bar_builder import (
     BarBuilder,
-    Period,
     TimeBarBuilder,
     VolumeBarBuilder,
 )
+from engine.data_series.bars.period import Period
+from engine.messages.market import Bar
 
 
 @dataclass(frozen=True)
