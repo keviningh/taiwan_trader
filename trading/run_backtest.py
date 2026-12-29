@@ -12,15 +12,15 @@ from strategies.ma_cross_intraday import MaCrossIntraday
 from engine import (
     AccountConfig,
     BacktestConfig,
+    BarReader,
     FeePlans,
     FlatBeforeClose,
-    HistoryBars,
-    HistoryTicks,
     Instrument,
     MarginRule,
     MaxPosition,
     ProductCatalog,
     StrategyConfig,
+    TickReader,
     TradingCalendar,
     build_backtest,
 )
@@ -60,8 +60,8 @@ RISK_RULES = [
 ]
 
 BACKTEST = BacktestConfig(
-    # reader=HistoryTicks(STORAGE / "bin" / "ticks"),
-    reader=HistoryBars(STORAGE / "csv", "m1"),
+    # reader=TickReader(STORAGE / "bin" / "ticks"),
+    reader=BarReader(STORAGE / "csv", "m1"),
     first_day=date(2026, 11, 2),
     last_day=date(2026, 11, 18),
     slippage_ticks=1,

@@ -1,11 +1,11 @@
 # 資料源
 
-程式在 `engine/source/historical/`，總覽見 [README.md](README.md)。
+程式在 `engine/source/replay/`，總覽見 [README.md](README.md)。
 
 | 檔案 | 做什麼 |
 |---|---|
-| `historical_source.py` | `HistoricalSource`：播放。加上開收盤、排好順序，照時間一筆一筆放出去；不知道檔案格式 |
-| `trade_reader.py` | `TradeReader`（基底）、`HistoryTicks`、`HistoryBars`：讀檔，給某一天的成交；不知道時鐘 |
+| `replay_source.py` | `ReplaySource`：播放。加上開收盤、排好順序，照時間一筆一筆放出去；不知道檔案格式 |
+| `trade_reader.py` | `TradeReader`（基底）、`TickReader`、`BarReader`：讀檔，給某一天的成交；不知道時鐘 |
 
 ## 以 tick 為本
 
@@ -14,10 +14,10 @@
 
 代價：K 棒的時段，一根 K 裡兩張單都觸發時，先後看拆的路徑，不是悲觀規則。真的 tick 不受影響。
 
-## 播放：`HistoricalSource`
+## 播放：`ReplaySource`
 
 ```python
-HistoricalSource(clock, instrument, reader, first_day, last_day)
+ReplaySource(clock, instrument, reader, first_day, last_day)
 source.start(on_data)
 ```
 
@@ -58,14 +58,14 @@ class TradeReader(ABC):
 
 | 讀取器 | 讀什麼 | 成交的時間 |
 |---|---|---|
-| `HistoryTicks(tick_dir)` | `<合約>/<合約>_tick_<交易日>.dsb` | tick 本身的時間；同一秒照檔案順序 |
-| `HistoryBars(csv_dir, "m1")` | `<合約>_m1.csv`，交易日欄 | 這根收完前 1 秒（08:46 那根在 08:45:59） |
-| `HistoryBars(csv_dir, "d")` | `<代號>_d.csv`，交易日欄 | 當天最後一節收盤前 1 秒（股票 13:29:59） |
+| `TickReader(tick_dir)` | `<合約>/<合約>_tick_<交易日>.dsb` | tick 本身的時間；同一秒照檔案順序 |
+| `BarReader(csv_dir, "m1")` | `<合約>_m1.csv`，交易日欄 | 這根收完前 1 秒（08:46 那根在 08:45:59） |
+| `BarReader(csv_dir, "d")` | `<代號>_d.csv`，交易日欄 | 當天最後一節收盤前 1 秒（股票 13:29:59） |
 
 - **檔案不存在、讀不出來就報錯**，播到那一天才會發現。不擋的話照樣跑完，績效卻少了那幾天。只看檔案，不分期貨、股票。代價是
   遠月合約整天沒有成交時，`market_updater` 不會存檔，這裡也會報錯。
 - **檔案在，裡面沒有那天的資料，就是沒有成交**，交易狀態照發：K 棒一個檔放很多天，股票停牌就是這樣。
-- **dsb 要 wtpy**：整個 engine 只有 `HistoryTicks` 用它，用到才 import；只跑 K 棒不用裝。
+- **dsb 要 wtpy**：整個 engine 只有 `TickReader` 用它，用到才 import；只跑 K 棒不用裝。
 - **週期一定要寫**：檔案缺了不會自己改用另一種，不然回測照樣跑完、結果卻完全不同。
 
 ### K 棒怎麼拆
@@ -80,16 +80,16 @@ class TradeReader(ABC):
 ## 用法
 
 ```python
-ticks   = HistoryTicks(ROOT / "storage" / "bin" / "ticks")
-minutes = HistoryBars(ROOT / "storage" / "csv", period="m1")
-days    = HistoryBars(ROOT / "storage" / "csv", period="d")
+ticks   = TickReader(ROOT / "storage" / "bin" / "ticks")
+minutes = BarReader(ROOT / "storage" / "csv", period="m1")
+days    = BarReader(ROOT / "storage" / "csv", period="d")
 
 tx   = Instrument.load("TAIFEX.TX.202608", catalog, calendar)
 tsmc = Instrument.load("TWSE.STK.2330", catalog, calendar)
 
-HistoricalSource(clock, tx, ticks, first_day, last_day)     # 真 tick
-HistoricalSource(clock, tx, minutes, first_day, last_day)   # 1 分 K
-HistoricalSource(clock, tsmc, days, first_day, last_day)    # 日 K
+ReplaySource(clock, tx, ticks, first_day, last_day)     # 真 tick
+ReplaySource(clock, tx, minutes, first_day, last_day)   # 1 分 K
+ReplaySource(clock, tsmc, days, first_day, last_day)    # 日 K
 ```
 
 ## 還沒做

@@ -294,7 +294,7 @@ engine/
   reference/    instrument：一個合約的規格；fees：照帳戶的收費方案算手續費與稅
   protocols     （之後）會換的零件要有哪些方法：行情來源、Gateway、啟動期的歷史資料。有第二種版本時再寫
   source/       行情來源；啟動期的歷史資料（之後）
-    historical/ 回測用：照日曆播放、讀 tick 檔和 K 棒檔
+    replay/     回測用：照日曆播放、讀 tick 檔和 K 棒檔
     live/       （之後）券商的即時行情
   gateway/
     simulation/ 模擬 Gateway：收單、撮合、實際帳戶

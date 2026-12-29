@@ -27,7 +27,7 @@ from engine.client.strategy.strategy_account import StrategyAccount
 from engine.messages.exchange_order import Side
 from engine.reference.fees import FeePlans
 from engine.reference.instrument import Instrument
-from engine.source.historical.trade_reader import HistoryBars, HistoryTicks
+from engine.source.replay.trade_reader import BarReader, TickReader
 
 __all__ = [
     # 寫策略
@@ -60,7 +60,7 @@ __all__ = [
     "AccountConfig",
     "StrategyConfig",
     "BacktestConfig",
-    "HistoryTicks",
-    "HistoryBars",
+    "TickReader",
+    "BarReader",
     "build_backtest",
 ]

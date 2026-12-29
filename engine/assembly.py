@@ -19,8 +19,8 @@ from engine.messages.market import Status, Trade
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import SimulatedClock
 from engine.runtime.transport import LOG, Bus, status_topic, trade_topic
-from engine.source.historical.historical_source import HistoricalSource
-from engine.source.historical.trade_reader import HistoryBars, TradeReader
+from engine.source.replay.replay_source import ReplaySource
+from engine.source.replay.trade_reader import BarReader, TradeReader
 
 
 class BacktestConfig(NamedTuple):
@@ -50,7 +50,7 @@ class Engine:
         self,
         clock: SimulatedClock,
         bus: Bus,
-        source: HistoricalSource,
+        source: ReplaySource,
         gateway: SimGateway,
         client: Client,
     ) -> None:
@@ -91,7 +91,7 @@ def build_backtest(
 
     clock = SimulatedClock()
     bus = Bus(clock, backtest.latency)
-    source = HistoricalSource(
+    source = ReplaySource(
         clock, instrument, backtest.reader, backtest.first_day, backtest.last_day
     )
     sim_account = SimAccount(
@@ -132,7 +132,7 @@ def _check_sections(instrument: Instrument, rules: list[Rule]) -> None:
 
 def _check_reader(strategy: Strategy, reader: TradeReader) -> None:
     """資料合得出策略要的 K。"""
-    if not (isinstance(reader, HistoryBars) and reader.period == "d"):
+    if not (isinstance(reader, BarReader) and reader.period == "d"):
         return
     for name, spec in strategy.inputs.items():
         if isinstance(spec, TimeBars) and spec.period != "day":

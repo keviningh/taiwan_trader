@@ -1,8 +1,8 @@
 """
 歷史資料源：播一個合約，照日曆一天一天播，一次放一筆進 clock；處理完一筆才放下一筆。
 
-- 放出的只有交易狀態（`Status`）與成交（`Trade`）。成交從哪來由讀取器決定（`HistoryTicks`
-  讀真的 tick、`HistoryBars` 把 K 棒拆成近似的 tick），這裡不知道格式，後面的元件也看不出差別。
+- 放出的只有交易狀態（`Status`）與成交（`Trade`）。成交從哪來由讀取器決定（`TickReader`
+  讀真的 tick、`BarReader` 把 K 棒拆成近似的 tick），這裡不知道格式，後面的元件也看不出差別。
 - 只播具體的合約（`TAIFEX.TX.202607`）。連續合約由外面照換月排程，一個月份跑一次。
 - 交易狀態照日曆產生、不看有沒有資料：換交易日與開盤在每一節開盤那一刻，收盤在收盤那一刻。每一節幾點
   開收盤問 `Instrument`；到期的合約播到最後交易日就停。
@@ -18,7 +18,7 @@ from common.sessions import DatedSection
 from engine.messages.market import Status, StatusKind, Trade
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import Clock
-from engine.source.historical.trade_reader import TradeReader
+from engine.source.replay.trade_reader import TradeReader
 
 Item = Status | Trade
 OnData = Callable[[Item], None]
@@ -28,7 +28,7 @@ _Entry = tuple[datetime, int, Item]  # (放出時間, 同一時刻的先後, 訊
 _DAY_CHANGE, _OPEN, _BOOK, _TRADE, _CLOSE = 0, 1, 2, 3, 4
 
 
-class HistoricalSource:
+class ReplaySource:
     def __init__(
         self,
         clock: Clock,

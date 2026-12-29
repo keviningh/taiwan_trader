@@ -1,9 +1,9 @@
 """
-歷史資料怎麼讀：某個合約某個交易日的成交。只管打開檔案，不知道時鐘；什麼時候放出去由 `HistoricalSource` 決定。
+歷史資料怎麼讀：某個合約某個交易日的成交。只管打開檔案，不知道時鐘；什麼時候放出去由 `ReplaySource` 決定。
 
-    TradeReader     基底
-    HistoryTicks    讀真的 tick
-    HistoryBars     讀 K 棒，拆成近似的 tick
+    TradeReader    基底
+    TickReader     讀真的 tick
+    BarReader      讀 K 棒，拆成近似的 tick
 """
 
 import csv
@@ -25,7 +25,7 @@ class TradeReader(ABC):
         """照時間排；沒有成交就是空的，檔案不存在要報錯。`sections` 是那天的每一節，用不到的忽略。"""
 
 
-class HistoryTicks(TradeReader):
+class TickReader(TradeReader):
     """
     真的 tick：WonderTrader 的 dsb 檔，`<合約>/<合約>_tick_<交易日>.dsb`。整個 engine 只有這裡 import wtpy；
     之後換格式只換這個類別。
@@ -62,7 +62,7 @@ class HistoryTicks(TradeReader):
         ]
 
 
-class HistoryBars(TradeReader):
+class BarReader(TradeReader):
     """
     歷史 K 棒（market_updater 建的 CSV），拆成近似的 tick：只有 K 棒的時段用它代替 tick。
 
