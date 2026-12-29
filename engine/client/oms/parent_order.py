@@ -92,10 +92,6 @@ class ParentOrder:
         return self._unfilled(self.triggered or self.order)
 
     @property
-    def is_partially_filled(self) -> bool:
-        return bool(self._leaves_qty)
-
-    @property
     def is_open(self) -> bool:
         """還沒結束，請求在路上的也算。"""
         return self.status not in _ENDED
@@ -151,7 +147,7 @@ class ParentOrder:
     # ---- 收到回報 ----
 
     def apply(self, report: OrderReport) -> None:
-        """照回報更新。已經結束的不再變。撤單被拒不動，由 OMS 決定什麼時候再撤（`cancel_failed`）。"""
+        """照回報更新。已經結束的不再變。撤單被拒不會到這裡，執行器會再撤。"""
         if not self.is_open:
             return
         match report:
@@ -176,12 +172,8 @@ class ParentOrder:
             case OrderExpired():
                 self.status = OrderStatus.EXPIRED
 
-    def cancel_failed(self) -> None:
-        """撤單被拒而單還在外面：當作沒撤過，可以再撤。"""
-        self._settle()
-
     def _settle(self) -> None:
-        """路上的請求有結果了，回到在外面的狀態。"""
+        """路上的改單有結果了，回到在外面的狀態。"""
         self._replacement = None
         self.status = (
             OrderStatus.NEW

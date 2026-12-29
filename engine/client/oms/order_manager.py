@@ -2,7 +2,7 @@
 委託管理（OMS）：策略想要的單 → 照規則的限制改寫 → 跟在外的單比對 → 要送、要改、要撤的單。
 
 不認得時鐘、匯流排、行情、帳戶：狀況由外面傳進來，要送的東西放在回傳值裡，要晚一點再看的用 `next_check` 說。
-撤單和平倉只寫在這裡，策略的規則和風控都只給限制，所以不會重複平倉。
+該不該有哪張單只在這裡決定，策略的規則和風控都只給限制，所以不會重複平倉。一張單怎麼做完（分批、重試）是執行器的事。
 
 條件單還沒觸發時（`ARMED`）就在自己的程式裡，改和撤馬上生效，下面說的等待都跟它無關。
 改單、撤單還沒有結果時，策略的新要求先留著（`_held`），等回報到了再做；策略又講一次就整份換掉。
@@ -10,7 +10,7 @@
 
 import itertools
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import NamedTuple
 
 from engine.client.oms.parent_order import OrderStatus, ParentOrder
@@ -28,19 +28,8 @@ from engine.client.shared.order_intent import (
 from engine.client.shared.restriction import Limit, Restriction
 from engine.client.shared.situation import Situation
 from engine.messages.order.order import Side
-from engine.messages.order.report import (
-    OrderCanceled,
-    OrderCancelRejected,
-    OrderFilled,
-    OrderRejected,
-    OrderReport,
-)
+from engine.messages.order.report import OrderFilled, OrderReport
 from engine.reference.instrument import Instrument
-
-# 平倉單沒成、撤單被拒，隔多久再試；馬上試會停不下來
-_RETRY_AFTER = timedelta(seconds=1)
-_STUCK_AFTER = 3  # 同一節平倉單連續幾張一口都沒成交就通知人
-_STUCK_RETRY_AFTER = timedelta(seconds=10)  # 通知之後還是被拒，改成隔這麼久
 
 
 class Blocked(NamedTuple):
@@ -51,14 +40,7 @@ class Blocked(NamedTuple):
     reason: str
 
 
-class Stuck(NamedTuple):
-    """平倉單連續沒有成交，要通知人。只通知一次，之後還是會繼續試。"""
-
-    dt: datetime
-    reason: str
-
-
-Output = Action | Blocked | Stuck
+Output = Action | Blocked
 
 
 class OrderManager:
@@ -72,16 +54,11 @@ class OrderManager:
         self._rule_sets = (strategy_rules, risk_rules)  # 一樣嚴時，策略的規則在前
         self._numbers = itertools.count(1)
         self._open: dict[str, ParentOrder] = {}  # 還沒結束的，照送出先後
-        self._unwanted: set[str] = set()  # 不要了、還沒結束的單號：撤單被拒就再撤
+        self._unwanted: set[str] = set()  # 不要了、還沒結束的單號
         # 留著的要求：槽位 -> 單。因為有請求還在路上，現在不能送的
         self._held: dict[tuple, OrderIntent] = {}
         self._held_position = 0  # 留著的要求是看著哪個部位講的
-        self._cancel_retries: dict[str, datetime] = {}  # 撤單被拒的單 -> 什麼時候再撤
-        # 平倉單
-        self._flat_id = ""  # 最近一張的單號
-        self._flat_retry_at: datetime | None = None
-        self._flat_failures = 0  # 連續幾張被拒、或一口都沒成交就被取消
-        self._flat_section: datetime | None = None  # 上面兩個是哪一節的（開盤時間）
+        self._flat_id = ""  # 最近一張平倉單的單號
 
     # ---- 外面呼叫的 ----
 
@@ -101,13 +78,13 @@ class OrderManager:
 
     def on_report(self, report: OrderReport, s: Situation) -> list[Output]:
         """收到回報。`s` 的部位要已經算進這次成交。"""
-        out = self._update(report, s)
-        return out + self.review(s)
+        self._update(report)
+        return self.review(s)
 
     def on_triggered(self, triggered: Triggered) -> list[Output]:
         """條件單碰到價格了：記下來，把放出來的那張送出去。"""
         self._open[triggered.order_id].trigger(triggered.order)
-        return [Submit(triggered.order_id, triggered.order)]
+        return [Submit(triggered.order_id, triggered.order, keep_trying=False)]
 
     def review(self, s: Situation) -> list[Output]:
         """
@@ -117,14 +94,6 @@ class OrderManager:
         if not s.is_open:
             self._held = {}  # 不留到下一節
             return [self._cancel_armed(w) for w in self._all_armed()]
-        if s.section.opens_at != self._flat_section:
-            self._flat_section = s.section.opens_at
-            self._flat_retry_at, self._flat_failures = None, 0
-        for order_id, at in list(self._cancel_retries.items()):
-            if at <= s.now:
-                del self._cancel_retries[order_id]
-                if order_id in self._open:
-                    self._open[order_id].cancel_failed()
         self._update_held(s.position)
         intent = {}
         for w in self._open.values():
@@ -148,15 +117,14 @@ class OrderManager:
     def next_check(self, s: Situation) -> datetime | None:
         """不靠行情和回報，什麼時候要再叫一次 `review`。"""
         times = [rules.next_check(s) for rules in self._rule_sets]
-        times += [self._flat_retry_at, *self._cancel_retries.values()]
         return min((t for t in times if t is not None and t > s.now), default=None)
 
     # ---- 回報 ----
 
-    def _update(self, report: OrderReport, s: Situation) -> list[Output]:
+    def _update(self, report: OrderReport) -> None:
         w = self._open.get(report.order_id)
         if w is None:
-            return []  # 已經結束的單，例如先成交了、撤單後到被拒
+            return  # 已經結束的單
         was_replacing = w.status is OrderStatus.PENDING_REPLACE
         w.apply(report)
         if not w.is_open:
@@ -169,29 +137,6 @@ class OrderManager:
                 # 改單還在路上，單就先結束了：新的內容留著重送
                 self._held.setdefault(self._slot(w.target), w.target)
             self._unwanted.discard(w.id)
-        if isinstance(report, OrderCancelRejected):
-            self._cancel_retries[w.id] = s.now + _RETRY_AFTER
-        if w.id != self._flat_id:
-            return []
-
-        if isinstance(report, OrderFilled):
-            self._flat_failures = 0
-            return []
-        if isinstance(report, OrderCanceled):  # 市價單沒有對手，剩下的被取消
-            why = "canceled, no counterparty"
-        elif isinstance(report, OrderRejected):
-            why = f"rejected: {report.reason}"
-        else:
-            return []
-        if not w.is_partially_filled:
-            self._flat_failures += 1
-        # 被取消的維持原本的間隔，對手隨時會回來；一直被拒的，再試多半還是一樣
-        slow = isinstance(report, OrderRejected) and self._flat_failures >= _STUCK_AFTER
-        self._flat_retry_at = s.now + (_STUCK_RETRY_AFTER if slow else _RETRY_AFTER)
-        if self._flat_failures == _STUCK_AFTER:
-            reason = f"{self._flat_failures} flattening orders in a row not filled, last one {why}"
-            return [Stuck(s.now, reason)]
-        return []
 
     # ---- 留著的要求 ----
 
@@ -229,20 +174,16 @@ class OrderManager:
     def _apply(self, intent: list[OrderIntent], s: Situation) -> list[Output]:
         restriction = self.restriction(s)
         if restriction is None:
-            return self._dispatch(intent, s)
-        if restriction.limit is Limit.FLATTEN:
+            return self._dispatch(intent, s, is_flat=False)
+        is_flat = restriction.limit is Limit.FLATTEN
+        if is_flat:
             kept, dropped = self._flatten(intent, restriction.tag, s)
         elif restriction.limit is Limit.HALT:
             kept, dropped = [], intent
         else:
             kept, dropped = self._reduce_only(intent, s.position)
         blocked = [Blocked(s.now, o, restriction.reason) for o in dropped]
-        out = self._dispatch(kept, s)
-        if restriction.limit is Limit.FLATTEN:
-            for r in out:
-                if isinstance(r, Submit):  # 平倉時的新單只會是平倉單
-                    self._flat_id = r.order_id
-        return blocked + out
+        return blocked + self._dispatch(kept, s, is_flat)
 
     def _reduce_only(
         self, intent: list[OrderIntent], position: int
@@ -270,22 +211,21 @@ class OrderManager:
         flat = self._open.get(self._flat_id)
         if flat is not None:  # 平倉單還在外面：留著它
             return [flat.target], [o for o in intent if o != flat.target]
-        waiting = self._flat_retry_at is not None and s.now < self._flat_retry_at
         # 待觸發的條件單馬上就撤掉，不用等
         others = len(self._open) > len(self._all_armed())
-        if others or not s.position or waiting:
+        if others or not s.position:
             return [], intent
         side = Side.SELL if s.position > 0 else Side.BUY
-        # 超過一張單的上限就先送到上限，成交後再送下一張
-        order = MarketOrder(side, abs(s.position), tag)
-        max_qty = self._max_qty(order, s)
-        return [order if max_qty is None else order.capped(max_qty)], intent
+        return [MarketOrder(side, abs(s.position), tag)], intent
 
     # ---- 跟在外的單比對 ----
 
-    def _dispatch(self, intent: list[OrderIntent], s: Situation) -> list[Output]:
+    def _dispatch(
+        self, intent: list[OrderIntent], s: Situation, is_flat: bool
+    ) -> list[Output]:
         """
         同一個槽位：沒有在外的 → 新單；內容不同 → 改單；內容相同 → 不動。在外而沒被宣告的 → 撤單。
+        `is_flat`：正在平倉，這時候的新單只會是平倉單，交代執行器做到完。
 
         先撤、後送：還有不要的單沒結束，新單就留著，一起送會重複成交；改單照送，它只有一張。
         條件單觸發後放出去的是市價單，馬上就會有結果：策略還要它就不動，改了價也不管。
@@ -328,7 +268,7 @@ class OrderManager:
             self._unwanted.add(w.id)
 
         for w, order in to_replace:
-            if why := self._refuse(order, s, replacing=w):
+            if why := self._too_big(order, s) or self._refuse(order, s, replacing=w):
                 blocked += self._block_or_hold(order, why, s)
                 continue
             if w.is_armed:
@@ -342,14 +282,17 @@ class OrderManager:
             if self._unwanted:
                 self._hold(order, s.position)
                 continue
-            if why := self._refuse(order, s, replacing=None):
+            too_big = "" if is_flat else self._too_big(order, s)  # 平倉單會分批
+            if why := too_big or self._refuse(order, s, replacing=None):
                 blocked += self._block_or_hold(order, why, s)
                 continue
             order_id = str(next(self._numbers))
             is_exit = only_reduces(order, s.position)
             w = ParentOrder(order_id, order, is_exit=is_exit)
             self._open[w.id] = w
-            news.append(Submit(w.id, order))
+            if is_flat:
+                self._flat_id = w.id
+            news.append(Submit(w.id, order, keep_trying=is_flat))
         return blocked + cancels + replaces + news
 
     def _all_armed(self) -> list[ParentOrder]:
@@ -381,22 +324,23 @@ class OrderManager:
     def _refuse(
         self, order: OrderIntent, s: Situation, replacing: ParentOrder | None
     ) -> str:
-        """不送這張新單或改單的理由，空字串是可以送。"""
-        for o in order.may_send:
-            max_qty = self._max_qty(o, s)
-            if max_qty is not None and o.qty > max_qty:
-                return f"order qty {o.qty} exceeds the limit {max_qty}"
+        """規則不收這張新單或改單的理由，空字串是可以送。"""
         others = [w.worst_case for w in self._open.values() if w is not replacing]
         reasons = (rules.refuse(order, others, s) for rules in self._rule_sets)
         return next((r for r in reasons if r), "")
 
-    def _max_qty(self, order: MarketOrder | LimitOrder, s: Situation) -> int | None:
-        """這種單這一節一張最多多少，None 是不限。"""
+    def _too_big(self, order: OrderIntent, s: Situation) -> str:
+        """超過這一節一張單的上限的理由，空字串是沒有超過。"""
         limits = self._instrument.spec.max_order_qty
         if limits is None:
-            return None
+            return ""
         of_section = limits[s.section.name]
-        return of_section.market if isinstance(order, MarketOrder) else of_section.limit
+        for o in order.may_send:
+            is_market = isinstance(o, MarketOrder)
+            max_qty = of_section.market if is_market else of_section.limit
+            if o.qty > max_qty:
+                return f"order qty {o.qty} exceeds the limit {max_qty}"
+        return ""
 
     # ---- 看單的內容 ----
 

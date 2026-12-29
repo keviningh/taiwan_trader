@@ -13,6 +13,7 @@ class Submit:
 
     order_id: str
     order: OrderIntent
+    keep_trying: bool  # 沒做完就一直送，直到收盤。現在只有平倉單是 True
 
 
 @dataclass(frozen=True, slots=True)
