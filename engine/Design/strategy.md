@@ -1,6 +1,6 @@
 # 策略
 
-基底在 `engine/client/strategy.py`，實際的策略在 engine 外面的 `trading/strategies/`，一支一個檔。總覽見 [README.md](README.md)。
+基底在 `engine/client/strategy.py`，實際的策略在 engine 外面的 `trading/strategies/`，一支一個檔，寫好後加進對照表 `registry.py`。總覽見 [README.md](README.md)。
 
 | 檔案 | 內容 |
 |---|---|
@@ -40,12 +40,17 @@ class MaCrossIntraday(Strategy):
 
 ## 跑一支策略
 
+在 `registry.py` 加一行，之後用代稱選：
+
 ```python
-strategy = MaCrossIntraday(fast=5, slow=20, qty=1)
-strategy.rules = [...]     # 要換規則才寫，會整個換掉策略自己的
+STRATEGIES = {
+    "MaCrossIntraday": StrategyEntry(MaCrossIntraday, {"fast": 20, "slow": 60, "qty": 1}),
+}
 ```
 
-組裝時規則會複製一份，開跑之後再改沒有作用。
+- **參數要寫齊**：少寫、寫錯名字，開跑前就報錯。只想改這一次的，執行時給 `params`。
+- **要換交易規則**，寫一個子類別換掉 `rules`，另外取一個代稱。
+- 組裝時規則會複製一份，開跑之後再改沒有作用。
 
 合約、資金、風控不在這裡：換策略不用動它們，見 [README.md](README.md) 的「組裝與啟動」。
 
