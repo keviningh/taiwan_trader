@@ -6,9 +6,7 @@
 
 from datetime import timedelta
 
-from runners.backtest import find_spec, run_backtest
-
-from engine import MarginRule, MaxPosition
+from runners.backtest import run_backtest
 
 # TAIFEX.TX 每個合約接著跑；TAIFEX.TX.202611 只跑這個合約；TWSE.STK.2330 一檔股票
 SYMBOL = "TAIFEX.TX"
@@ -20,15 +18,8 @@ if __name__ == "__main__":
         last_day=None,
         strategy="MaCrossIntraday",  # strategies/registry.py 裡的代稱
         params={},  # 只寫要改的，例如 {"slow": 120}；其他用 registry 裡的
-        # 風控：換策略也一樣要守
-        risk_rules=[
-            MaxPosition(max_position=1),
-            MarginRule(
-                per_contract=find_spec(SYMBOL).initial_margin,
-                no_new_below=1.0,
-                flatten_below=0.5,
-            ),
-        ],
+        risk_plan="future",  # risk_plans.py 裡的代稱，股票用 "stock"
+        risk_params={},  # 只寫要改的，例如 {"MaxPosition": {"max_position": 2}}
         initial_capital=2_000_000,
         fee_plan="TW_RETAIL",
         data="m1",  # 成交從哪讀：m1、d 是 K 棒，tick 是逐筆

@@ -1,5 +1,5 @@
 """
-部位能開多大：口數的上限、保證金夠不夠。收新單時都看最壞情況：現有部位加上在外的單全部成交。
+部位能開多大：數量的上限、槓桿、保證金夠不夠。收新單時都看最壞情況：現有部位加上在外的單全部成交。
 """
 
 from dataclasses import dataclass
@@ -30,25 +30,50 @@ class MaxPosition(Rule):
 
 
 @dataclass(kw_only=True)
+class MaxLeverage(Rule):
+    """
+    槓桿上限：部位市值不能超過權益的幾倍，照最新成交價算。股票設 1，就是買的金額不能超過手上的錢。
+    只擋新單，減倉的單照收；價格變動讓槓桿變高時不處理。
+    """
+
+    max_leverage: float
+
+    def __post_init__(self) -> None:
+        if self.max_leverage <= 0:
+            raise ValueError(f"max_leverage must be positive: {self.max_leverage}")
+
+    def refuse(
+        self, order: OrderIntent, others: list[OrderIntent], s: Situation
+    ) -> str:
+        worst = _worst_position(order, others, s.position)
+        if worst is None:
+            return ""
+        if s.price is None:
+            return "no trade yet, the position cannot be valued"
+        value = worst * s.price * s.spec.multiplier
+        if value > self.max_leverage * s.equity:
+            return f"worst-case position {worst} is worth {value:,.0f}, over {self.max_leverage:g}x the equity {s.equity:,.0f}"
+        return ""
+
+
+@dataclass(kw_only=True)
 class MarginRule(Rule):
     """
     保證金的自我紀律，門檻要比券商的代沖銷線嚴。風險指標 = 權益 ÷（口數 × 每口原始保證金）。
 
     空手時權益連一口都開不了就停：空手的權益不會變，之後也不可能再交易。
+    只有期貨能用：每口原始保證金從商品規格拿，股票沒有。
     """
 
-    per_contract: float  # 每口原始保證金
     no_new_below: float  # 風險指標低於這個：只准減倉，新單也不收（1.0 = 100%）
     flatten_below: float  # 風險指標低於這個：平倉
 
     def __post_init__(self) -> None:
-        if self.per_contract <= 0:
-            raise ValueError(f"per_contract must be positive: {self.per_contract}")
         if not 0 < self.flatten_below < self.no_new_below:
             raise ValueError(f"must be 0 < flatten_below < no_new_below: {self}")
 
     def limit(self, s: Situation) -> Restriction | None:
-        level = self._level(s.equity, abs(s.position) or 1)
+        level = self._level(abs(s.position) or 1, s)
         if s.position == 0:
             if level < self.no_new_below:
                 reason = f"flat, margin level with one contract {level:.1%} is below {self.no_new_below:.1%}, halt"
@@ -72,13 +97,14 @@ class MarginRule(Rule):
         worst = _worst_position(order, others, s.position)
         if worst is None:
             return ""
-        level = self._level(s.equity, worst)
+        level = self._level(worst, s)
         if level < self.no_new_below:
             return f"margin level at worst-case position {worst} is {level:.1%}, below {self.no_new_below:.1%}"
         return ""
 
-    def _level(self, equity: float, qty: int) -> float:
-        return equity / (qty * self.per_contract)
+    @staticmethod
+    def _level(qty: int, s: Situation) -> float:
+        return s.equity / (qty * s.spec.initial_margin)
 
 
 def _worst_position(

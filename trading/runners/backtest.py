@@ -15,11 +15,11 @@
 
 import csv
 import json
-from dataclasses import asdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from risk_plans import RISK_PLANS
 from runners.months import split_months
 from strategies.registry import STRATEGIES
 
@@ -56,7 +56,8 @@ def run_backtest(
     last_day: date | None,
     strategy: str,
     params: dict[str, Any],
-    risk_rules: list,
+    risk_plan: str,
+    risk_params: dict[str, dict[str, Any]],
     initial_capital: float,
     fee_plan: str,
     data: str,
@@ -64,8 +65,8 @@ def run_backtest(
     latency: timedelta,
 ) -> Path:
     """
-    回傳這次的輸出資料夾。日期是交易日，None 是有資料的全部；`strategy` 是對照表裡的代稱；`params` 是要改的策略參數，
-    沒給的用對照表裡的；`data` 是成交從哪讀：`m1`、`d` 是 K 棒，`tick` 是逐筆。
+    回傳這次的輸出資料夾。日期是交易日，None 是有資料的全部；`strategy`、`risk_plan` 是對照表裡的代稱，`params`、
+    `risk_params`（規則名字 -> 數字）只寫要改的，沒給的用表裡的；`data` 是成交從哪讀：`m1`、`d` 是 K 棒，`tick` 是逐筆。
     """
     settings = dict(locals())  # 要在第一行，這時候只有參數
     if strategy not in STRATEGIES:
@@ -75,7 +76,10 @@ def run_backtest(
 
     entry = STRATEGIES[strategy]
     params = {**entry.params, **params}
-    settings["params"] = params  # 存補滿之後的，以後改了對照表，這份還是能照樣重跑
+    risk_params = _filled(risk_plan, risk_params)
+    # 存補滿之後的，以後改了對照表，這份還是能照樣重跑
+    settings |= {"params": params, "risk_params": risk_params}
+    risk_rules = [rule(**risk_params[rule.__name__]) for rule in RISK_PLANS[risk_plan]]
 
     spec = find_spec(symbol)
     calendar = TradingCalendar.load(REFERENCE, spec.calendar_name)
@@ -118,6 +122,22 @@ def run_backtest(
     return output
 
 
+def _filled(
+    risk_plan: str, changes: dict[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """這一組風控每條規則的數字：表裡的，加上這次要改的。"""
+    if risk_plan not in RISK_PLANS:
+        raise ValueError(
+            f"unknown risk plan {risk_plan}, choose from {list(RISK_PLANS)}"
+        )
+    defaults = {rule.__name__: kw for rule, kw in RISK_PLANS[risk_plan].items()}
+    if unknown := sorted(changes.keys() - defaults.keys()):
+        raise ValueError(
+            f"risk plan {risk_plan} has no {unknown}, only {list(defaults)}"
+        )
+    return {name: {**kw, **changes.get(name, {})} for name, kw in defaults.items()}
+
+
 def _split(
     symbol: str,
     spec,
@@ -147,9 +167,8 @@ def _folder(output: Path, contract: str) -> Path:
 
 
 def _save(settings: dict[str, Any], output: Path) -> None:
-    """存這次填的參數；風控的規則存成名字和它的數字。"""
-    rules = [{"name": type(r).__name__, **asdict(r)} for r in settings["risk_rules"]]
-    text = json.dumps({**settings, "risk_rules": rules}, indent=2, default=_plain)
+    """存這次填的參數。"""
+    text = json.dumps(settings, indent=2, default=_plain)
     (output / "settings.json").write_text(text + "\n", encoding="utf-8")
 
 

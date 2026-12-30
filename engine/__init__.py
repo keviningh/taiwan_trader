@@ -13,7 +13,7 @@ from engine.client.client import AccountConfig
 from engine.client.market_data import MarketData
 from engine.client.rules.before_close import FlatBeforeClose
 from engine.client.rules.daily_loss import DailyLossLimit
-from engine.client.rules.position import MarginRule, MaxPosition
+from engine.client.rules.position import MarginRule, MaxLeverage, MaxPosition
 from engine.client.shared.order_intent import (
     ConditionalOrder,
     Cross,
@@ -60,6 +60,7 @@ __all__ = [
     # 交易規則、風控
     "FlatBeforeClose",
     "MaxPosition",
+    "MaxLeverage",
     "MarginRule",
     "DailyLossLimit",
     # 合約與費用

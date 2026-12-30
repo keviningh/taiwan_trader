@@ -12,6 +12,7 @@
 - [x] 策略的交易規則寫在 `Strategy.rules`，由 OMS 執行
 - [x] 到期結算：最後一天收盤時，Gateway 用最後成交價把剩下的部位結掉，發 `PositionSettled`
 - [x] 預約單、股票日線策略
+- [x] 風控對照表、槓桿上限
 - [ ] 連續合約 HOT
 - [ ] 對帳，用真的策略逐筆比。細節開始做時再討論
   - 市價單跟 WonderTrader 比，限價、停損跟 `backtest/` 比；先查 WonderTrader 的限價、停損在 K 棒裡怎麼成交，可以的話也跟它比

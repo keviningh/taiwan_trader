@@ -87,6 +87,7 @@ class Client:
         self._clock = clock
         self._bus = bus
         self._symbol = instrument.symbol
+        self._spec = instrument.spec
         self._strategy = strategy
         self._oms = OrderManager(
             instrument,
@@ -189,6 +190,8 @@ class Client:
             section=self._section if self._is_open else None,
             position=account.position,
             equity=account.cash if self._price is None else account.equity(self._price),
+            price=self._price,
+            spec=self._spec,
         )
 
     # ---- 處理 OMS 和執行器的結果、排計時器 ----

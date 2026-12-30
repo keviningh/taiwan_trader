@@ -10,6 +10,7 @@ from engine.account import Account
 from engine.assembly.engine import Engine
 from engine.client.client import AccountConfig, Client
 from engine.client.rules.before_close import FlatBeforeClose
+from engine.client.rules.position import MarginRule
 from engine.client.rules.rule import Rule
 from engine.client.strategy import Strategy
 from engine.data_series.inputs import TimeBars
@@ -43,7 +44,7 @@ def build_backtest(
     output: Path | None,
 ) -> Engine:
     """`output` 是紀錄寫到哪個資料夾，要是新的；None 是不寫檔。"""
-    _check_sections(instrument, [*strategy.rules, *risk_rules])
+    _check_rules(instrument, [*strategy.rules, *risk_rules])
     _check_reader(strategy, backtest.reader)
     first_day, last_day = _days(instrument, backtest)
 
@@ -82,8 +83,8 @@ def _days(instrument: Instrument, backtest: BacktestConfig) -> tuple[date, date]
 # ---- 開跑前的檢查：設定對不上就報錯，不然會安靜地跑出錯的結果 ----
 
 
-def _check_sections(instrument: Instrument, rules: list[Rule]) -> None:
-    """規則套用的節，這個商品要有。"""
+def _check_rules(instrument: Instrument, rules: list[Rule]) -> None:
+    """規則用到的東西，這個商品要有：套用的節、保證金。"""
     sections = {s.name for s in instrument.spec.session.sections}
     for rule in rules:
         if isinstance(rule, FlatBeforeClose) and not rule.sections <= sections:
@@ -91,6 +92,8 @@ def _check_sections(instrument: Instrument, rules: list[Rule]) -> None:
                 f"rule applies to {sorted(rule.sections)}, "
                 f"but {instrument.symbol} only has {sorted(sections)}"
             )
+        if isinstance(rule, MarginRule) and instrument.spec.initial_margin is None:
+            raise ValueError(f"MarginRule needs margin, {instrument.symbol} has none")
 
 
 def _check_reader(strategy: Strategy, reader: TradeReader) -> None:
