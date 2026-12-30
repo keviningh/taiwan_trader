@@ -166,10 +166,8 @@ class Client:
     # ---- 做決定 ----
 
     def _decide(self) -> None:
-        """`main` 收完了：問策略想要哪些單。收盤了、或規則說停，就不問。"""
+        """`main` 收完了：問策略想要哪些單。收盤那一刻也問，要給預約單；規則說停就不問。"""
         s = self._situation()
-        if not s.is_open:
-            return
         restriction = self._oms.restriction(s)
         if restriction is not None and restriction.limit is Limit.HALT:
             return

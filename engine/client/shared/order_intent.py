@@ -5,11 +5,12 @@
     MarketOrder        市價
     LimitOrder         限價
     ConditionalOrder   條件單：一腳或多腳，每腳是「條件 → 市價或限價單」，條件到了才把那張單送出去
+    ReservedOrder      預約單：收盤後給，下一節開盤才把裡面的市價或限價單送出去
 
-觸價（停損、停利）、二擇一、預約單都是條件單：觸價是一腳 `PriceTouch`，二擇一是多腳 `PriceTouch` 加
-`one_cancels_others`，預約單是一腳 `NextOpen`。之後加移動停損、時間條件只是多一種條件。
+觸價（停損、停利）和二擇一都是條件單：觸價是一腳 `PriceTouch`，二擇一是多腳 `PriceTouch` 加
+`one_cancels_others`。之後加移動停損、時間條件只是多一種條件。
 
-三種單都有 `may_send` 和 `capped`，外面不用分是哪一種。
+每一種都有 `may_send` 和 `capped`，外面不用分是哪一種。
 """
 
 from dataclasses import dataclass, replace
@@ -72,18 +73,10 @@ class PriceTouch:
 
 
 @dataclass(frozen=True, slots=True)
-class NextOpen:
-    """條件：下一節開盤（預約單）。"""
-
-
-Condition = PriceTouch | NextOpen
-
-
-@dataclass(frozen=True, slots=True)
 class Leg:
     """一腳：條件成立就送出這張單。"""
 
-    when: Condition
+    when: PriceTouch
     order: MarketOrder | LimitOrder
 
 
@@ -114,7 +107,26 @@ class ConditionalOrder:
         return replace(self, legs=legs)
 
 
-OrderIntent = MarketOrder | LimitOrder | ConditionalOrder
+@dataclass(frozen=True, slots=True)
+class ReservedOrder:
+    """
+    預約單：收盤後才能給，下一節開盤當成一般的單送出。給看日 K 的策略用，收 K 時已經收盤了。
+    開盤後才送，所以不參加開盤的集合競價。
+    """
+
+    order: MarketOrder | LimitOrder
+
+    @property
+    def may_send(self) -> tuple[MarketOrder | LimitOrder, ...]:
+        """可能送出去的：裡面那張。"""
+        return self.order.may_send
+
+    def capped(self, qty: int) -> Self:
+        """口數最多 `qty`。"""
+        return replace(self, order=self.order.capped(qty))
+
+
+OrderIntent = MarketOrder | LimitOrder | ConditionalOrder | ReservedOrder
 
 
 def only_reduces(order: OrderIntent, position: int) -> bool:

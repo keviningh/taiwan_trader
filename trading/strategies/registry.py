@@ -8,6 +8,7 @@
 
 from typing import Any, NamedTuple
 
+from strategies.ma_cross import MaCross
 from strategies.ma_cross_intraday import MaCrossIntraday
 
 from engine import Strategy
@@ -19,6 +20,7 @@ class StrategyEntry(NamedTuple):
 
 
 STRATEGIES = {
+    "MaCross": StrategyEntry(MaCross, {"fast": 5, "slow": 20, "qty": 1000}),
     "MaCrossIntraday": StrategyEntry(
         MaCrossIntraday, {"fast": 20, "slow": 60, "qty": 1}
     ),

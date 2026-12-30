@@ -2,11 +2,11 @@
 扣著條件單的簿子：價格碰到就放出那一腳。沒碰到之前單都在自己的程式裡，改和撤馬上生效，不用等回報。
 
 放出來的先交給 OMS 記成已觸發，再由 OMS 送出去，所以 OMS 不會去改一張已經觸發的單。
-收盤時由 OMS 撤掉還扣著的，這裡不管開收盤。還沒做：預約單（`NextOpen`）。
+收盤時由 OMS 撤掉還扣著的，這裡不管開收盤。
 """
 
 from engine.client.shared.action import Action, Cancel, Replace, Submit, Triggered
-from engine.client.shared.order_intent import ConditionalOrder, Cross, Leg, NextOpen
+from engine.client.shared.order_intent import ConditionalOrder, Cross, Leg
 from engine.client.shared.situation import Situation
 from engine.messages.market import Trade
 
@@ -21,12 +21,10 @@ class ConditionalBook:
         for action in actions:
             match action:
                 case Submit(order_id, ConditionalOrder() as order):
-                    self._check(order)
                     self._orders[order_id] = order
                 case Replace(order_id, ConditionalOrder() as order):
                     if order_id not in self._orders:
                         raise ValueError(f"{order_id} is already triggered or canceled")
-                    self._check(order)
                     self._orders[order_id] = order  # 先後不變
                 case Cancel(order_id) if order_id in self._orders:
                     del self._orders[order_id]
@@ -54,8 +52,3 @@ class ConditionalBook:
             if price >= leg.when.trigger if up else price <= leg.when.trigger:
                 return leg
         return None
-
-    @staticmethod
-    def _check(order: ConditionalOrder) -> None:
-        if any(isinstance(leg.when, NextOpen) for leg in order.legs):
-            raise NotImplementedError(f"NextOpen orders are not supported yet: {order}")

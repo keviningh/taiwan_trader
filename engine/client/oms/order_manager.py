@@ -6,6 +6,7 @@
 
 條件單還沒觸發時（`UNTRIGGERED`）就在自己的程式裡，改和撤馬上生效，下面說的等待都跟它無關。
 改單、撤單還沒有結果時，策略的新要求先留著（`_held`），等回報到了再做；策略又講一次就整份換掉。
+預約單也留在 `_held`，開盤那次 `review` 才當成一般的單送出，規則照那時候的狀況檢查。
 """
 
 import itertools
@@ -22,7 +23,7 @@ from engine.client.shared.order_intent import (
     LimitOrder,
     MarketOrder,
     OrderIntent,
-    PriceTouch,
+    ReservedOrder,
     only_reduces,
 )
 from engine.client.shared.restriction import Limit, Restriction
@@ -59,7 +60,7 @@ class OrderManager:
         self._numbers = itertools.count(1)
         self._open: dict[str, ParentOrder] = {}  # 還沒結束的，照送出先後
         self._unwanted: set[str] = set()  # 不要了、還沒結束的單號
-        # 留著的要求：槽位 -> 單。因為有請求還在路上，現在不能送的
+        # 留著的要求：槽位 -> 單。現在不能送的：還有請求在路上，或是預約單
         self._held: dict[tuple, OrderIntent] = {}
         self._held_position = 0  # 留著的要求是看著哪個部位講的
         self._flat_id = ""  # 最近一張平倉單的單號
@@ -67,19 +68,26 @@ class OrderManager:
     # ---- 外面呼叫的 ----
 
     def declare(self, orders: list[OrderIntent], s: Situation) -> OmsResult:
-        """策略這一刻想要在外面的單，整份重講：沒講到的撤掉。"""
+        """策略這一刻想要在外面的單，整份重講：沒講到的撤掉。收盤後只收預約單，盤中不收。"""
         self._held = {}  # 之前留著的由這一份取代
         orders = [self._aligned(o) for o in orders]
         if len({self._slot(o) for o in orders}) != len(orders):
             raise ValueError(f"only one order per type and side: {orders}")
+        reserved = [o for o in orders if isinstance(o, ReservedOrder)]
+        orders = [o for o in orders if not isinstance(o, ReservedOrder)]
         if not s.is_open:
+            for order in reserved:
+                self._hold(order, s.position)
             blocked = [Blocked(s.now, o, "market is closed") for o in orders]
             return OmsResult(actions=[], blocked=blocked)
+        reason = "reserved orders are only accepted after the close"
+        blocked = [Blocked(s.now, o, reason) for o in reserved]
         declared = {self._slot(o): o for o in orders}
         for parent in self._open.values():  # 部位可能跟送出時不同了，照現在的重新認
             order = declared.get(self._slot(parent.order))
             parent.is_exit = order is not None and only_reduces(order, s.position)
-        return self._apply(orders, s)
+        result = self._apply(orders, s)
+        return OmsResult(result.actions, blocked + result.blocked)
 
     def on_report(self, report: OrderReport, s: Situation) -> OmsResult:
         """收到回報。`s` 的部位要已經算進這次成交。"""
@@ -98,7 +106,11 @@ class OrderManager:
         收盤時一定要叫：待觸發的條件單在這裡撤掉，其他掛著的由 Gateway 回報失效。
         """
         if not s.is_open:
-            self._held = {}  # 不留到下一節
+            self._held = {  # 只有預約單留到下一節
+                slot: order
+                for slot, order in self._held.items()
+                if isinstance(order, ReservedOrder)
+            }
             cancels = [
                 self._cancel_untriggered(parent) for parent in self._all_untriggered()
             ]
@@ -117,7 +129,11 @@ class OrderManager:
                 if order is None:
                     continue  # 沒有部位可以出了：不放進意圖就會被撤掉
             intent[self._slot(order)] = order
-        intent |= self._held  # 比較新的要求蓋過去；還不能送的，比對時會再留著
+        # 留著的比較新，蓋過去；還不能送的，比對時會再留著
+        for order in self._held.values():
+            if isinstance(order, ReservedOrder):
+                order = order.order  # 開盤了：從這裡開始是一般的單
+            intent[self._slot(order)] = order
         self._held = {}
         return self._apply(list(intent.values()), s)
 
@@ -379,19 +395,14 @@ class OrderManager:
     @staticmethod
     def _slot(order: OrderIntent) -> tuple:
         """
-        槽位：比對時用來認「同一張」。市價、限價是種類加方向；條件單是每一腳的條件加方向，
+        槽位：比對時用來認「同一張」。市價、限價是種類加方向；條件單是每一腳觸價的方向加買賣方向，
         所以同一個方向的停損和停利是兩張。
         """
-        if not isinstance(order, ConditionalOrder):
-            return type(order), order.side
-        return tuple(
-            (
-                type(g.when),
-                g.when.cross if isinstance(g.when, PriceTouch) else None,
-                g.order.side,
-            )
-            for g in order.legs
-        )
+        if isinstance(order, ReservedOrder):
+            return ReservedOrder, type(order.order), order.order.side
+        if isinstance(order, ConditionalOrder):
+            return tuple((g.when.cross, g.order.side) for g in order.legs)
+        return type(order), order.side
 
     def _aligned(self, order: OrderIntent) -> OrderIntent:
         """
@@ -402,12 +413,12 @@ class OrderManager:
             return order
         if isinstance(order, LimitOrder):
             return replace(order, price=snap(order.price, up=order.side is Side.SELL))
+        if isinstance(order, ReservedOrder):
+            return replace(order, order=self._aligned(order.order))
 
         legs = []
         for leg in order.legs:
-            when = leg.when
-            if isinstance(when, PriceTouch):
-                up = when.cross is Cross.UP
-                when = replace(when, trigger=snap(when.trigger, up=up))
+            up = leg.when.cross is Cross.UP
+            when = replace(leg.when, trigger=snap(leg.when.trigger, up=up))
             legs.append(replace(leg, when=when, order=self._aligned(leg.order)))
         return replace(order, legs=tuple(legs))

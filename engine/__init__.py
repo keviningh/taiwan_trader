@@ -22,6 +22,7 @@ from engine.client.shared.order_intent import (
     MarketOrder,
     OrderIntent,
     PriceTouch,
+    ReservedOrder,
 )
 from engine.client.strategy import Strategy
 from engine.data_series.indicators.kd import kd
@@ -53,6 +54,7 @@ __all__ = [
     "ConditionalOrder",
     "Leg",
     "PriceTouch",
+    "ReservedOrder",
     "Cross",
     "Side",
     # 交易規則、風控
