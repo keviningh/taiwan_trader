@@ -6,10 +6,12 @@
 - OMS 要做的事經過條件單、執行器變成請求，送去 Gateway；送出的請求、平掉的來回、擋下的單、平不掉的通知發到 `log`。
 - 收到的行情已經整理過（`MarketCleaner`）；晚到的成交不停，補回 K 或丟掉，發到 `log`。
 - 每次都照 `next_check` 排計時器：到了時間，沒有行情也會再看一次規則。
+- 開盤期間每分鐘記一次權益；收盤後帳戶快照到了再記一次，這時候最後的成交和結算都進帳了。
 """
 
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, datetime, timedelta
+from functools import partial
 from typing import NamedTuple
 
 from common.sessions import DatedSection
@@ -48,8 +50,21 @@ class TradeIssue(NamedTuple):
     reason: str
 
 
+class EquityPoint(NamedTuple):
+    """某一刻的帳戶，用最新成交價算。"""
+
+    dt: datetime
+    trading_date: date
+    price: float
+    position: int
+    cash: float
+    equity: float
+
+
 # 發到 `log` 的
-LogItem = OrderRequest | RoundTrip | Blocked | Stuck | TradeIssue
+LogItem = OrderRequest | RoundTrip | Blocked | Stuck | TradeIssue | EquityPoint
+
+_EQUITY_EVERY = timedelta(minutes=1)
 
 
 class AccountConfig(NamedTuple):
@@ -110,6 +125,7 @@ class Client:
             self._section = DatedSection(status.section, status.dt, status.closes_at)
             self._is_open = True
             self._tags.clear()  # 上一節的單都結束了
+            self._schedule_equity(status.dt + _EQUITY_EVERY)
         elif status.kind is StatusKind.CLOSE:
             self._is_open = False
         self._review()
@@ -133,6 +149,9 @@ class Client:
             self._log(self.account.settle(dt, price, self._trading_date))
         else:
             self._reconcile(message)
+            # 看快照的時間：沒有延遲時，它比收盤的通知先到
+            if self._section and message.dt >= self._section.closes_at:
+                self._log_equity()
 
     def _reconcile(self, snapshot: AccountSnapshot) -> None:
         """跟券商對帳。成交回報比快照先到，所以這時候部位和現金都應該一樣；不一樣就是程式有錯。"""
@@ -221,3 +240,29 @@ class Client:
     def _on_time(self) -> None:
         self._timer = None
         self._review()
+
+    # ---- 權益 ----
+
+    def _schedule_equity(self, at: datetime) -> None:
+        """排下一次記權益。收盤那一刻不排，由收盤後的帳戶快照記。"""
+        if at < self._section.closes_at:
+            self._clock.set_timer(at, partial(self._on_equity_time, at))
+
+    def _on_equity_time(self, at: datetime) -> None:
+        if self._is_open:
+            self._log_equity()
+            self._schedule_equity(at + _EQUITY_EVERY)
+
+    def _log_equity(self) -> None:
+        if self._price is None:  # 還沒有成交過，算不出來
+            return
+        account, price = self.account, self._price
+        point = EquityPoint(
+            self._clock.now(),
+            self._trading_date,
+            price,
+            account.position,
+            account.cash,
+            account.equity(price),
+        )
+        self._log([point])

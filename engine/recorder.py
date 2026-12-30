@@ -4,6 +4,7 @@
 
     round_trips.csv   一列一趟平掉的來回
     orders.csv        一列一件委託的事：送出的請求、Gateway 的回報、擋下的單
+    equity.csv        一列一次權益：開盤期間每分鐘一次，收盤後一次
     alerts.csv        一列一件要注意的事：平不掉的單、有問題的成交
 
 列的先後是策略端知道的先後；`dt` 是事情發生的時間，回報晚一點才到，所以不一定一列比一列晚。
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from engine.account import RoundTrip
-from engine.client.client import LogItem, TradeIssue
+from engine.client.client import EquityPoint, LogItem, TradeIssue
 from engine.client.executor.executor import Stuck
 from engine.client.oms.order_manager import Blocked
 from engine.client.shared.order_intent import LimitOrder
@@ -42,6 +43,7 @@ from engine.runtime.transport import LOG, REPORT, Bus
 _HEADERS = {
     "round_trips": RoundTrip._fields,
     "orders": ("dt", "order_id", "event", "type", "side", "qty", "price", "reason"),
+    "equity": EquityPoint._fields,
     "alerts": ("dt", "kind", "detail"),
 }
 
@@ -81,6 +83,8 @@ class Recorder:
     def _on_log(self, item: LogItem) -> None:
         if isinstance(item, RoundTrip):
             self._write("round_trips", item)
+        elif isinstance(item, EquityPoint):
+            self._write("equity", item)
         elif isinstance(item, Stuck):
             self._write("alerts", (item.dt, "stuck", item.reason))
         elif isinstance(item, TradeIssue):
