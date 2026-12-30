@@ -16,7 +16,6 @@ class _Request:
 
     dt: datetime  # 送出的時間
     order_id: str
-    account: str
     symbol: str  # 合約代號
 
 

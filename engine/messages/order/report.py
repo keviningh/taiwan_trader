@@ -1,5 +1,5 @@
 """
-委託回報：Gateway → 策略端，發布到 `exec.report.<帳戶>`。一種回報一個型別，各自只帶需要的欄位。
+委託回報：Gateway → 策略端，發布到 `exec.report`。一種回報一個型別，各自只帶需要的欄位。
 
 單號是策略端當初送出時的單號。不帶策略，策略端用單號自己對回去。價格一律是真實合約的價格，沒有復權。
 """
@@ -16,7 +16,6 @@ class _Report:
 
     dt: datetime  # Gateway 處理的時間
     order_id: str
-    account: str
     symbol: str  # 合約代號
 
 

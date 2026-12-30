@@ -67,8 +67,7 @@ class _Work:
 
 
 class Executor:
-    def __init__(self, account: str, instrument: Instrument) -> None:
-        self._account = account
+    def __init__(self, instrument: Instrument) -> None:
         self._symbol = instrument.symbol
         self._max_order_qty = instrument.spec.max_order_qty
         self._works: dict[str, _Work] = {}  # 母單單號 -> 要做到完的單
@@ -224,9 +223,9 @@ class Executor:
         self._canceling[order_id] = None
         return CancelOrder(*self._head(order_id, s))
 
-    def _head(self, order_id: str, s: Situation) -> tuple[datetime, str, str, str]:
+    def _head(self, order_id: str, s: Situation) -> tuple[datetime, str, str]:
         """請求和回報共同的開頭。"""
-        return s.now, order_id, self._account, self._symbol
+        return s.now, order_id, self._symbol
 
     @staticmethod
     def _has_ended(report: OrderReport) -> bool:

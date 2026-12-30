@@ -17,7 +17,7 @@ from engine.gateway.simulation.sim_gateway import SimGateway
 from engine.messages.market import Status, Trade
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import SimulatedClock
-from engine.runtime.transport import LOG, Bus, status_topic, trade_topic
+from engine.runtime.transport import LOG, STATUS, TRADE, Bus
 from engine.source.history_loader import HistoryLoader
 from engine.source.replay.replay_source import ReplaySource
 from engine.source.replay.trade_reader import BarReader, TradeReader
@@ -76,8 +76,7 @@ class Engine:
     def _on_data(self, item: Status | Trade) -> None:
         """每一筆行情先給 Gateway，再上匯流排給策略端。"""
         self._gateway.on_data(item)
-        topic = trade_topic if isinstance(item, Trade) else status_topic
-        self._bus.publish(topic(item.symbol), item)
+        self._bus.publish(TRADE if isinstance(item, Trade) else STATUS, item)
 
 
 def build_backtest(
@@ -99,7 +98,7 @@ def build_backtest(
     # 券商那邊的帳；`Client` 自己另外有一個
     broker_account = Account(account.initial_capital, instrument, account.fees)
     gateway = SimGateway(
-        clock, bus, instrument, account.name, broker_account, backtest.slippage_ticks
+        clock, bus, instrument, broker_account, backtest.slippage_ticks
     )
     risk_rules = [*risk_rules, *_expiry_rules(instrument)]
     client = Client(clock, bus, instrument, account, strategy, risk_rules)

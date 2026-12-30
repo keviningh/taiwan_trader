@@ -37,7 +37,7 @@ TX = Instrument.load(
 )
 TX_FEES = FeePlans.load(REFERENCE).fees("TW_RETAIL", TX.spec)
 
-ACCOUNT = AccountConfig(name="main", initial_capital=2_000_000, fees=TX_FEES)
+ACCOUNT = AccountConfig(initial_capital=2_000_000, fees=TX_FEES)
 
 STRATEGY = StrategyConfig(
     strategy=MaCrossIntraday(fast=20, slow=60, qty=1),

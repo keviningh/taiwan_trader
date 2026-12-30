@@ -1,7 +1,7 @@
 """
 模擬 Gateway：一個合約、一個帳戶。收委託、檢查、撮合、發回報，並記一份實際帳戶。回測和沙盤共用，差別只在行情和時鐘。
 
-- 只認得帳戶、單號、合約，不知道策略。只收市價、限價；條件單扣在策略端，送到這裡是程式寫錯。
+- 只認得單號、合約，不知道策略。只收市價、限價；條件單扣在策略端，送到這裡是程式寫錯。
 - 行情先進這裡（`on_data`），再給策略端：策略端看到這個價格時，這一筆造成的成交已經發生。
 - 只撮送到之後的成交：T 送到的單，撮得到 T 的下一筆。
 - 開盤（含）到收盤（不含）才收單、才撮合。
@@ -34,7 +34,7 @@ from engine.messages.order.request import (
 )
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import Clock
-from engine.runtime.transport import GATEWAY, Bus, account_topic, report_topic
+from engine.runtime.transport import ACCOUNT, GATEWAY, REPORT, Bus
 
 
 class SimGateway:
@@ -43,7 +43,6 @@ class SimGateway:
         clock: Clock,
         bus: Bus,
         instrument: Instrument,
-        account_name: str,
         account: Account,
         slippage_ticks: int,
     ) -> None:
@@ -54,7 +53,6 @@ class SimGateway:
         self._bus = bus
         self._symbol = instrument.symbol
         self._spec = instrument.spec
-        self._account_name = account_name
         self._account = account
         self._slippage_ticks = slippage_ticks
         self._book: dict[str, Order] = {}  # 單號 -> 掛著的單，照接單先後
@@ -100,7 +98,6 @@ class SimGateway:
         fill = OrderFilled(
             self._clock.now(),
             order_id,
-            self._account_name,
             self._symbol,
             side=order.side,
             price=price,
@@ -115,17 +112,13 @@ class SimGateway:
         """收盤：還掛著的全部失效。"""
         for order_id in self._book:
             self._publish_report(
-                OrderExpired(
-                    self._clock.now(), order_id, self._account_name, self._symbol
-                )
+                OrderExpired(self._clock.now(), order_id, self._symbol)
             )
         self._book.clear()
 
     # ---- 委託 ----
 
     def _on_request(self, request: OrderRequest | AccountQuery) -> None:
-        if request.account != self._account_name:
-            raise ValueError(f"request for another account: {request!r}")
         match request:
             case NewOrder():
                 self._new(request)
@@ -215,14 +208,13 @@ class SimGateway:
             kind(
                 self._clock.now(),
                 request.order_id,
-                request.account,
                 request.symbol,
                 **fields,
             )
         )
 
     def _publish_report(self, report: OrderReport) -> None:
-        self._bus.publish(report_topic(report.account), report)
+        self._bus.publish(REPORT, report)
 
     def _publish_snapshot(self) -> None:
         """券商給的帳戶快照。已用保證金 = 口數 × 原始保證金，股票沒有。"""
@@ -232,11 +224,10 @@ class SimGateway:
         margin_used = float(abs(position) * (self._spec.initial_margin or 0))
         snapshot = AccountSnapshot(
             dt=self._clock.now(),
-            account=self._account_name,
             positions=(Position(self._symbol, position),) if position else (),
             cash=account.cash,
             equity=equity,
             margin_used=margin_used,
             margin_available=equity - margin_used,
         )
-        self._bus.publish(account_topic(self._account_name), snapshot)
+        self._bus.publish(ACCOUNT, snapshot)

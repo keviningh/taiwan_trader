@@ -105,14 +105,14 @@ oms.restriction(s)         # 現在最嚴的限制；是「停」就不問策略
 
 ## 執行器
 
-`Executor` 把策略端的單轉成交易所收的單（`messages/order/order.py` 的 `Order`），補上有效期間（市價 IOC、限價 ROD）、帳戶、商品。上匯流排的委託只從這裡產生。
+`Executor` 把策略端的單轉成交易所收的單（`messages/order/order.py` 的 `Order`），補上有效期間（市價 IOC、限價 ROD）、商品。上匯流排的委託只從這裡產生。
 
 - **OMS 決定該有哪些單，執行器決定一張單怎麼做完**。所以只准減倉、出場單縮口數留在 OMS：要看部位和所有的單，而停損還沒觸發時，執行器看不到它。
 - **排在條件單後面**，條件單放出來的單也要轉。
 - **不認得時鐘、匯流排、部位**，跟 OMS 一樣：狀況由外面傳進來，要送的、要往上報的放在回傳值。
 
 ```python
-Executor(account, instrument)
+Executor(instrument)
 
 executor.on_actions(actions, s)  # OMS 要做的事，照順序
 executor.on_report(report, s)    # Gateway 的回報

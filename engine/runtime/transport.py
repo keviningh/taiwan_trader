@@ -16,30 +16,17 @@ from engine.runtime.clock import Clock
 
 Handler = Callable[[Any], None]
 
-GATEWAY = "gateway"  # 委託、帳戶查詢送到這裡
+GATEWAY = "gateway"  # 目的地：委託、帳戶查詢送到這裡
+
+# 頻道。一個引擎只跑一個合約，所以不用再分是哪個合約
+TRADE = "md.trade"
+BOOK = "md.book"
+STATUS = "md.status"
+REPORT = "exec.report"  # 委託回報
+ACCOUNT = "account"  # 帳戶快照
 LOG = "log"  # 發生過的事，誰要記誰訂
 
-_REPORT, _ACCOUNT = "exec.report.", "account."  # Gateway 發的，有延遲
-
-
-def trade_topic(symbol: str) -> str:
-    return f"md.trade.{symbol}"
-
-
-def book_topic(symbol: str) -> str:
-    return f"md.book.{symbol}"
-
-
-def status_topic(symbol: str) -> str:
-    return f"md.status.{symbol}"
-
-
-def report_topic(account: str) -> str:
-    return f"{_REPORT}{account}"
-
-
-def account_topic(account: str) -> str:
-    return f"{_ACCOUNT}{account}"
+_DELAYED = (REPORT, ACCOUNT)  # Gateway 發的，有延遲
 
 
 class Bus:
@@ -58,7 +45,7 @@ class Bus:
     def publish(self, topic: str, msg: Any) -> None:
         """沒人訂閱就沒人收，不算錯。"""
         dt = self._clock.now()
-        if topic.startswith((_REPORT, _ACCOUNT)):
+        if topic in _DELAYED:
             dt += self._latency
         for handler in self._subscribers.get(topic, ()):
             self._clock.post_message(dt, partial(handler, msg))

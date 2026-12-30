@@ -31,13 +31,13 @@ from engine.reference.fees import Fees
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import Clock, Timer
 from engine.runtime.transport import (
+    ACCOUNT,
     GATEWAY,
     LOG,
+    REPORT,
+    STATUS,
+    TRADE,
     Bus,
-    account_topic,
-    report_topic,
-    status_topic,
-    trade_topic,
 )
 
 
@@ -54,7 +54,6 @@ LogItem = RoundTrip | Blocked | Stuck | TradeIssue  # 發到 `log` 的
 class AccountConfig(NamedTuple):
     """下單用的券商帳戶。"""
 
-    name: str
     initial_capital: float
     fees: Fees  # 這個帳戶的收費方案下，要跑的合約的費用
 
@@ -84,7 +83,7 @@ class Client:
             risk_rules=RuleSet(risk_rules),
         )
         self._book = ConditionalBook()
-        self._executor = Executor(account.name, instrument)
+        self._executor = Executor(instrument)
         self.account = Account(account.initial_capital, instrument, account.fees)
         self.market = MarketData(
             clock,
@@ -101,10 +100,10 @@ class Client:
         self._tags: dict[str, str] = {}  # 這一節送出的單號 -> 標記，成交回報沒有帶
         self._timer: Timer | None = None  # 下一次再看規則
 
-        bus.subscribe(trade_topic(self._symbol), self._on_trade)
-        bus.subscribe(status_topic(self._symbol), self._on_status)
-        bus.subscribe(report_topic(account.name), self._on_report)
-        bus.subscribe(account_topic(account.name), self._on_account)
+        bus.subscribe(TRADE, self._on_trade)
+        bus.subscribe(STATUS, self._on_status)
+        bus.subscribe(REPORT, self._on_report)
+        bus.subscribe(ACCOUNT, self._on_account)
 
     # ---- 匯流排來的 ----
 
