@@ -51,12 +51,14 @@ StrategyConfig(
 
 | 什麼時候 | 方法 | 照順序做什麼 |
 |---|---|---|
-| 開收盤、換交易日 | `_on_status` | 重複的開盤不理，漏掉的收盤先補 → 記下交易日、哪一節 → 規則和在外的單再看一次 → 交給 `MarketData` |
-| 來一筆成交 | `_on_trade` | 用不了的丟掉（`_reject`）→ 更新價格 → 條件單有沒有碰到 → 規則再看一次 → 交給 `MarketData` 合 K |
+| 開收盤、換交易日 | `_on_status` | 記下交易日、哪一節 → 規則和在外的單再看一次 → 交給 `MarketData` |
+| 來一筆成交 | `_on_trade` | 更新價格 → 條件單有沒有碰到 → 規則再看一次 → 交給 `MarketData` 合 K |
 | K 收完了 | `_decide` | 問策略 → 交給 OMS |
 | 來一個回報 | `_on_report` | 執行器先看，子單換回母單 → 記帳 → 再給 OMS，它才看得到新的部位 |
 | 時間到了 | `_on_time` | 執行器該再送、再撤的 → 規則和在外的單再看一次；什麼時候要叫由 OMS 和執行器的 `next_check` 說 |
 | 來一份帳戶快照 | `_on_account` | 跟自己帳戶的部位、現金核對 |
+
+收到的行情已經由 `MarketCleaner` 整理過（見 [source.md](source.md)），這裡不再檢查。
 
 OMS 的結果都走 `_handle_oms`：條件單 → 執行器。執行器的結果都走 `_handle_executor`：請求送去 Gateway，全部送完再用 `_report_up` 處理回報。平掉的來回、擋下的單、平不掉的通知、有問題的成交發到 `log`。
 

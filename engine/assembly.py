@@ -7,7 +7,13 @@ from datetime import date, timedelta
 from typing import NamedTuple
 
 from engine.account import Account, RoundTrip
-from engine.client.client import AccountConfig, Client, LogItem, StrategyConfig
+from engine.client.client import (
+    AccountConfig,
+    Client,
+    LogItem,
+    StrategyConfig,
+    TradeIssue,
+)
 from engine.client.rules.risk_rules import FlatAtExpiry
 from engine.client.rules.rule import Rule
 from engine.client.rules.strategy_rules import FlatBeforeClose
@@ -19,6 +25,7 @@ from engine.reference.instrument import Instrument
 from engine.runtime.clock import SimulatedClock
 from engine.runtime.transport import LOG, STATUS, TRADE, Bus
 from engine.source.history_loader import HistoryLoader
+from engine.source.market_cleaner import MarketCleaner
 from engine.source.replay.replay_source import ReplaySource
 from engine.source.replay.trade_reader import BarReader, TradeReader
 
@@ -58,6 +65,7 @@ class Engine:
         self._clock = clock
         self._bus = bus
         self._source = source
+        self._cleaner = MarketCleaner()
         self._gateway = gateway
         self._client = client
         self._log: list[LogItem] = []
@@ -74,9 +82,13 @@ class Engine:
         return RunResult(self._client.account, self._log)
 
     def _on_data(self, item: Status | Trade) -> None:
-        """每一筆行情先給 Gateway，再上匯流排給策略端。"""
-        self._gateway.on_data(item)
-        self._bus.publish(TRADE if isinstance(item, Trade) else STATUS, item)
+        """行情先整理過；整理好的每一則先給 Gateway，再上匯流排給策略端。"""
+        items, dropped = self._cleaner.clean(item)
+        if dropped:
+            self._bus.publish(LOG, TradeIssue(item, dropped))
+        for x in items:
+            self._gateway.on_data(x)
+            self._bus.publish(TRADE if isinstance(x, Trade) else STATUS, x)
 
 
 def build_backtest(

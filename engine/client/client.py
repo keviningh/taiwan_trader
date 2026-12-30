@@ -4,12 +4,11 @@
 - 成交：條件單有沒有碰到 → 照新的價格再看一次規則 → 合 K，K 收完了問策略。
 - 回報：執行器先看，子單換回母單，它自己處理的不往上報 → 記帳 → 再給 OMS，它才看得到新的部位。
 - OMS 要做的事經過條件單、執行器變成請求，送去 Gateway；平掉的來回、擋下的單、平不掉的通知發到 `log`。
-- 行情有問題不停：重複的開盤不理，漏掉的收盤補上，用不了的成交丟掉；成交的問題發到 `log`。
+- 收到的行情已經整理過（`MarketCleaner`）；晚到的成交不停，補回 K 或丟掉，發到 `log`。
 - 每次都照 `next_check` 排計時器：到了時間，沒有行情也會再看一次規則。
 """
 
 from collections.abc import Iterable
-from dataclasses import replace
 from datetime import date
 from typing import NamedTuple
 
@@ -111,18 +110,6 @@ class Client:
         if status.kind is StatusKind.DAY_CHANGE:
             self._trading_date = status.trading_date
         elif status.kind is StatusKind.OPEN:
-            if self._is_open:
-                if status.closes_at == self._section.closes_at:  # 重複的
-                    return
-                self._on_status(  # 上一節的收盤漏了，先補
-                    replace(
-                        status,
-                        dt=self._section.closes_at,
-                        kind=StatusKind.CLOSE,
-                        section=self._section.name,
-                        closes_at=None,
-                    )
-                )
             self._section = DatedSection(status.section, status.dt, status.closes_at)
             self._is_open = True
             self._tags.clear()  # 上一節的單都結束了
@@ -132,24 +119,12 @@ class Client:
         self.market.on_status(status)
 
     def _on_trade(self, trade: Trade) -> None:
-        if reason := self._reject(trade):
-            self._log([TradeIssue(trade, reason)])
-            return
         self._price = trade.price
         for triggered in self._book.on_trade(trade, self._situation()):
             self._handle_oms(self._oms.on_triggered(triggered))
         self._review()
         issues = self.market.on_trade(trade)
         self._log(TradeIssue(trade, issue) for issue in issues)
-
-    def _reject(self, trade: Trade) -> str:
-        """這一筆不能用的理由，空字串是可以用。擋在這裡，條件單、帳戶、K 都不會看到。"""
-        if trade.price <= 0 or trade.volume <= 0:
-            return "price or volume is not positive, dropped"
-        s = self._section
-        if s is None or not s.opens_at <= trade.dt <= s.closes_at:
-            return "outside the section, dropped"
-        return ""
 
     def _on_report(self, report: OrderReport) -> None:
         self._handle_executor(self._executor.on_report(report, self._situation()))
