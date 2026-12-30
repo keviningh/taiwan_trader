@@ -17,6 +17,9 @@ backtest/outputs/
 # 新引擎每次執行的紀錄
 trading/outputs/
 
+# 跟 WonderTrader 對帳，每次執行的資料和結果
+reconcile/outputs/
+
 # Python
 __pycache__/
 *.egg-info/
