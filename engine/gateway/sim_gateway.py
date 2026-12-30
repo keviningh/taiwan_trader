@@ -3,13 +3,14 @@
 
 - 只認得單號、合約，不知道策略。只收市價、限價；條件單扣在策略端，送到這裡是程式寫錯。
 - 行情先進這裡（`on_data`），再給策略端：策略端看到這個價格時，這一筆造成的成交已經發生。
-- 只撮送到之後的成交：T 送到的單，撮得到 T 的下一筆。
+- 只撮送到之後的成交：T 送到的單，撮得到 T 的下一筆。例外是 K 棒裡觸發的條件單，見 `_fill_inside_bar`。
 - 開盤（含）到收盤（不含）才收單、才撮合。
 - 到期那一刻收盤時，剩下的部位用最後成交價結算。
 - 規則跟真的券商一樣嚴，回測放水的話，實盤就會被拒。
 - 還沒做：部分成交（一律全部成交）、保證金不夠就拒單、開盤前收單（`PRE_OPEN`）。
 """
 
+from dataclasses import replace
 from datetime import date
 
 from engine.account import Account
@@ -51,8 +52,11 @@ class SimGateway:
         instrument: Instrument,
         account: Account,
         slippage_ticks: int,
+        trades_from_bars: bool,
     ) -> None:
-        """`slippage_ticks`：市價單往不利的方向滑幾跳。"""
+        """
+        `slippage_ticks`：市價單往不利的方向滑幾跳。`trades_from_bars`：成交是 K 棒拆出來的，不是真的逐筆。
+        """
         if slippage_ticks < 0:
             raise ValueError(f"slippage_ticks cannot be negative: {slippage_ticks}")
         self._clock = clock
@@ -62,17 +66,20 @@ class SimGateway:
         self._expires_at = instrument.expires_at  # 不會到期的是 None
         self._account = account
         self._slippage_ticks = slippage_ticks
+        self._trades_from_bars = trades_from_bars
         self._book: dict[str, Order] = {}  # 單號 -> 掛著的單，照接單先後
         self._used: set[str] = set()  # 用過的單號，被拒的也算
         self._open: Status | None = None  # 現在這一節的開盤狀態；收著是 None
         self._last_trade: Trade | None = None  # 最後一筆成交
+        self._previous_trade: Trade | None = None  # 再上一筆
         bus.register(GATEWAY, self._on_request)
 
     # ---- 行情 ----
 
     def on_data(self, item: Status | Trade) -> None:
         if isinstance(item, Trade):
-            last, self._last_trade = self._last_trade, item
+            last = self._previous_trade = self._last_trade
+            self._last_trade = item
             if self._is_open():
                 # 上一節的不算：現在掛著的單，都是這一節開盤後才送到的
                 is_first = last is None or last.dt < self._open.dt
@@ -109,6 +116,22 @@ class SimGateway:
         if previous is None or self._reaches(order, previous):
             return trade.price
         return order.price
+
+    def _fill_inside_bar(self, request: NewOrder) -> None:
+        """
+        K 棒裡觸發的單，當成馬上遇到一筆觸發時的價格。等下一筆的話，那已經是這根 K 的另一端。
+        觸發時的價格：這一筆是從同一根的上一筆連續走過來的，中間經過觸發價就是觸發價；開盤就越過的是開盤價。
+        """
+        before, last = self._previous_trade, self._last_trade
+        price = last.price
+        if before is not None and before.dt == last.dt:  # 同一根拆出來的時間都一樣
+            low, high = sorted((before.price, last.price))
+            if low < request.trigger_price < high:
+                price = request.trigger_price
+        trade = replace(last, price=price)
+        fill_price = self._fill_price(request.order, trade, previous=None)
+        if fill_price is not None:  # 限價碰不到就繼續掛著
+            self._fill(request.order_id, request.order, fill_price, last.trading_date)
 
     @staticmethod
     def _reaches(order: Order, price: float) -> bool:
@@ -176,6 +199,8 @@ class SimGateway:
             return
         self._book[request.order_id] = request.order
         self._answer(OrderAccepted, request)
+        if self._trades_from_bars and request.trigger_price is not None:
+            self._fill_inside_bar(request)
 
     def _replace(self, request: ReplaceOrder) -> None:
         resting = self._book.get(request.order_id)

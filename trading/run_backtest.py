@@ -24,5 +24,6 @@ if __name__ == "__main__":
         fee_plan="TW_RETAIL",
         data="m1",  # 成交從哪讀：m1、d 是 K 棒，tick 是逐筆
         slippage_ticks=1,
-        latency=timedelta(milliseconds=300),
+        # 跟 Gateway 往來的單程延遲。K 棒一定是 0，tick 才可以給，例如 timedelta(milliseconds=300)
+        latency=timedelta(0),
     )

@@ -90,7 +90,9 @@ class Executor:
                     result.reports.append(OrderAccepted(*self._head(order_id, s)))
                 case Submit():
                     order = self._to_order(action.order)
-                    result.requests.append(NewOrder(*self._head(order_id, s), order))
+                    head = self._head(order_id, s)
+                    request = NewOrder(*head, order, action.trigger_price)
+                    result.requests.append(request)
                 case Replace():
                     order = self._to_order(action.order)
                     request = ReplaceOrder(*self._head(order_id, s), order)
@@ -197,7 +199,8 @@ class Executor:
         if self._max_order_qty is not None:
             order = order.capped(self._max_order_qty[s.section.name].market)
         child_id = self._child_id(parent_id, work)
-        return NewOrder(*self._head(child_id, s), self._to_order(order))
+        head = self._head(child_id, s)
+        return NewOrder(*head, self._to_order(order), trigger_price=None)
 
     @staticmethod
     def _retry_later(

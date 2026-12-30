@@ -41,7 +41,7 @@ class ConditionalBook:
             leg = self._touched(order, trade.price)
             if leg is not None:
                 del self._orders[order_id]
-                triggered.append(Triggered(order_id, leg.order))
+                triggered.append(Triggered(order_id, leg.order, leg.when.trigger))
         return triggered
 
     @staticmethod

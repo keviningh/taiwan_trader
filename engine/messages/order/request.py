@@ -24,6 +24,7 @@ class NewOrder(_Request):
     """新單。FIX 35=D"""
 
     order: Order
+    trigger_price: float | None  # 條件單放出來的才有：碰到哪個價格
 
 
 @dataclass(frozen=True, slots=True)

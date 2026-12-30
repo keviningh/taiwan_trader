@@ -32,7 +32,7 @@ class BacktestConfig(NamedTuple):
     first_day: date | None  # 交易日，兩端都含；None 是有資料的第一天、最後一天
     last_day: date | None
     slippage_ticks: int  # 市價單往不利的方向滑幾跳
-    latency: timedelta  # 跟 Gateway 往來的單程延遲
+    latency: timedelta  # 跟 Gateway 往來的單程延遲；讀 K 棒時一定是 0
 
 
 def build_backtest(
@@ -46,6 +46,7 @@ def build_backtest(
     """`output` 是紀錄寫到哪個資料夾，要是新的；None 是不寫檔。"""
     _check_rules(instrument, [*strategy.rules, *risk_rules])
     _check_reader(strategy, backtest.reader)
+    _check_latency(backtest)
     first_day, last_day = _days(instrument, backtest)
 
     clock = SimulatedClock()
@@ -54,7 +55,12 @@ def build_backtest(
     # 券商那邊的帳；`Client` 自己另外有一個
     broker_account = Account(account.initial_capital, instrument, account.fees)
     gateway = SimGateway(
-        clock, bus, instrument, broker_account, backtest.slippage_ticks
+        clock,
+        bus,
+        instrument,
+        broker_account,
+        backtest.slippage_ticks,
+        trades_from_bars=isinstance(backtest.reader, BarReader),
     )
     client = Client(clock, bus, instrument, account, strategy, risk_rules)
 
@@ -103,3 +109,11 @@ def _check_reader(strategy: Strategy, reader: TradeReader) -> None:
     for name, spec in strategy.inputs.items():
         if isinstance(spec, TimeBars) and spec.period != "day":
             raise ValueError(f"cannot build {name} ({spec.period}) from daily bars")
+
+
+def _check_latency(backtest: BacktestConfig) -> None:
+    """K 棒拆出來的成交，時間是假的：加了延遲，K 棒裡觸發的單會晚一根才成交。"""
+    if isinstance(backtest.reader, BarReader) and backtest.latency:
+        raise ValueError(
+            f"latency must be 0 when trades come from bars, got {backtest.latency}"
+        )

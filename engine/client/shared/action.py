@@ -14,6 +14,7 @@ class Submit:
     order_id: str
     order: OrderIntent
     keep_trying: bool  # 沒做完就一直送，直到收盤。現在只有平倉單是 True
+    trigger_price: float | None  # 條件單放出來的才有：碰到哪個價格
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,3 +41,4 @@ class Triggered:
 
     order_id: str
     order: MarketOrder | LimitOrder
+    trigger_price: float

@@ -97,7 +97,12 @@ class OrderManager:
     def on_triggered(self, triggered: Triggered) -> OmsResult:
         """條件單碰到價格了：記下來，把放出來的那張送出去。"""
         self._open[triggered.order_id].trigger(triggered.order)
-        submit = Submit(triggered.order_id, triggered.order, keep_trying=False)
+        submit = Submit(
+            triggered.order_id,
+            triggered.order,
+            keep_trying=False,
+            trigger_price=triggered.trigger_price,
+        )
         return OmsResult(actions=[submit], blocked=[])
 
     def review(self, s: Situation) -> OmsResult:
@@ -326,7 +331,8 @@ class OrderManager:
             self._open[parent.id] = parent
             if is_flat:
                 self._flat_id = parent.id
-            news.append(Submit(parent.id, order, keep_trying=is_flat))
+            submit = Submit(parent.id, order, keep_trying=is_flat, trigger_price=None)
+            news.append(submit)
         return OmsResult(cancels + replaces + news, blocked)
 
     def _can_change(self, parent: ParentOrder) -> bool:
