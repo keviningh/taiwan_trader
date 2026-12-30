@@ -65,16 +65,18 @@ class SimGateway:
         self._book: dict[str, Order] = {}  # 單號 -> 掛著的單，照接單先後
         self._used: set[str] = set()  # 用過的單號，被拒的也算
         self._open: Status | None = None  # 現在這一節的開盤狀態；收著是 None
-        self._last_price: float | None = None  # 最新成交價
+        self._last_trade: Trade | None = None  # 最後一筆成交
         bus.register(GATEWAY, self._on_request)
 
     # ---- 行情 ----
 
     def on_data(self, item: Status | Trade) -> None:
         if isinstance(item, Trade):
-            previous, self._last_price = self._last_price, item.price
+            last, self._last_trade = self._last_trade, item
             if self._is_open():
-                self._match(item, previous)
+                # 上一節的不算：現在掛著的單，都是這一節開盤後才送到的
+                is_first = last is None or last.dt < self._open.dt
+                self._match(item, None if is_first else last.price)
         elif item.kind is StatusKind.OPEN:
             self._open = item
         elif item.kind is StatusKind.CLOSE:
@@ -85,7 +87,7 @@ class SimGateway:
             self._publish_snapshot()
 
     def _match(self, trade: Trade, previous: float | None) -> None:
-        """一筆成交撮掛著的單，照接單先後。先發回報，再發帳戶快照。`previous` 是上一筆的價格。"""
+        """一筆成交撮掛著的單，照接單先後。先發回報，再發帳戶快照。`previous` 是這一節上一筆的價格。"""
         for order_id, order in list(self._book.items()):
             price = self._fill_price(order, trade, previous)
             if price is not None:
@@ -97,6 +99,7 @@ class SimGateway:
         """
         這張單遇到這一筆，成交在什麼價；不成交回 None。
         限價單：上一筆就碰到限價，表示是之後才送到、馬上能成交的，成交在這一筆的價格；不然是掛著等的，成交在限價。
+        這一節的第一筆沒有上一筆，一律當成馬上能成交的。
         """
         if order.type is OrderType.MARKET:
             ticks = self._spec.tick_sizes
@@ -141,7 +144,9 @@ class SimGateway:
 
     def _settle(self, trading_date: date) -> None:
         """到期結算。官方是指數最後一段時間的平均，這裡用最後成交價代替。"""
-        settled = PositionSettled(self._clock.now(), self._symbol, self._last_price)
+        settled = PositionSettled(
+            self._clock.now(), self._symbol, self._last_trade.price
+        )
         self._account.settle(settled.dt, settled.price, trading_date)
         self._bus.publish(ACCOUNT, settled)
 
@@ -247,9 +252,9 @@ class SimGateway:
 
     def _publish_snapshot(self) -> None:
         """券商給的帳戶快照。已用保證金 = 口數 × 原始保證金，股票沒有。"""
-        account, price = self._account, self._last_price
+        account, last = self._account, self._last_trade
         position = account.position
-        equity = account.cash if price is None else account.equity(price)
+        equity = account.cash if last is None else account.equity(last.price)
         margin_used = float(abs(position) * (self._spec.initial_margin or 0))
         snapshot = AccountSnapshot(
             dt=self._clock.now(),
