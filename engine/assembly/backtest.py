@@ -1,31 +1,23 @@
 """
-組裝：照設定把零件接成一個可以跑的 `Engine`。會換的零件（時鐘、行情來源、Gateway）只在 `build_*` 裡選，
-策略端和啟動的順序每種模式都一樣。
+組裝回測：檢查設定、選回測的零件（模擬時鐘、播放、模擬 Gateway），補開始之前的 K，接成 `Engine`。
 """
 
 from datetime import date, timedelta
 from typing import NamedTuple
 
-from engine.account import Account, RoundTrip
-from engine.client.client import (
-    AccountConfig,
-    Client,
-    LogItem,
-    StrategyConfig,
-    TradeIssue,
-)
+from engine.account import Account
+from engine.assembly.engine import Engine
+from engine.client.client import AccountConfig, Client, StrategyConfig
 from engine.client.rules.risk_rules import FlatAtExpiry
 from engine.client.rules.rule import Rule
 from engine.client.rules.strategy_rules import FlatBeforeClose
 from engine.client.strategy import Strategy
 from engine.data_series.inputs import TimeBars
 from engine.gateway.sim_gateway import SimGateway
-from engine.messages.market import Status, Trade
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import SimulatedClock
-from engine.runtime.transport import LOG, STATUS, TRADE, Bus
+from engine.runtime.transport import Bus
 from engine.source.history_loader import HistoryLoader
-from engine.source.market_cleaner import MarketCleaner
 from engine.source.replay.replay_source import ReplaySource
 from engine.source.replay.trade_reader import BarReader, TradeReader
 
@@ -39,56 +31,6 @@ class BacktestConfig(NamedTuple):
     last_day: date
     slippage_ticks: int  # 市價單往不利的方向滑幾跳
     latency: timedelta  # 跟 Gateway 往來的單程延遲
-
-
-class RunResult(NamedTuple):
-    account: Account  # 跑完時的帳戶
-    log: list[LogItem]
-
-    @property
-    def round_trips(self) -> list[RoundTrip]:
-        """每一趟來回，照平倉先後。"""
-        return [x for x in self.log if isinstance(x, RoundTrip)]
-
-
-class Engine:
-    """接好的零件，和啟動的順序。"""
-
-    def __init__(
-        self,
-        clock: SimulatedClock,
-        bus: Bus,
-        source: ReplaySource,
-        gateway: SimGateway,
-        client: Client,
-    ) -> None:
-        self._clock = clock
-        self._bus = bus
-        self._source = source
-        self._cleaner = MarketCleaner()
-        self._gateway = gateway
-        self._client = client
-        self._log: list[LogItem] = []
-        bus.subscribe(LOG, self._log.append)
-
-    def run(self) -> RunResult:
-        if missing := self._client.market.missing():
-            print(
-                f"still short of data, the strategy is asked once it is full: {missing}"
-            )
-
-        self._source.start(self._on_data)
-        self._clock.run()
-        return RunResult(self._client.account, self._log)
-
-    def _on_data(self, item: Status | Trade) -> None:
-        """行情先整理過；整理好的每一則先給 Gateway，再上匯流排給策略端。"""
-        items, dropped = self._cleaner.clean(item)
-        if dropped:
-            self._bus.publish(LOG, TradeIssue(item, dropped))
-        for x in items:
-            self._gateway.on_data(x)
-            self._bus.publish(TRADE if isinstance(x, Trade) else STATUS, x)
 
 
 def build_backtest(

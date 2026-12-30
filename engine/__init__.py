@@ -7,7 +7,7 @@ engine 不認得任何一支策略，也不知道資料放在哪；那些由使�
 from common.calendar import TradingCalendar
 from common.products import ProductCatalog
 from engine.account import Account
-from engine.assembly import BacktestConfig, build_backtest
+from engine.assembly.backtest import BacktestConfig, build_backtest
 from engine.client.client import AccountConfig, StrategyConfig
 from engine.client.market_data import MarketData
 from engine.client.rules.risk_rules import DailyLossLimit, MarginRule, MaxPosition

@@ -94,7 +94,8 @@ trading/
 | 檔案 | 做什麼 |
 |---|---|
 | `trading/run_backtest.py` | 要跑什麼：上面五份設定。平常只改這個檔 |
-| `assembly` | `build_backtest` 檢查設定、選回測的零件、補開始之前的 K，接成 `Engine`。之後的實盤多一個 `build_live` |
+| `assembly/backtest` | `build_backtest` 檢查設定、選回測的零件、補開始之前的 K，接成 `Engine`。之後的沙盤、實盤各多一個檔 |
+| `assembly/engine` | `Engine`：啟動的順序、行情怎麼分。每種模式共用 |
 
 順序每種模式都一樣：組裝時補歷史 → `Engine.run` 列出還沒湊滿的 → 接上行情開始跑。安裝之後直接執行
 `python trading/run_backtest.py`，或按編輯器的執行按鈕。
@@ -306,7 +307,8 @@ engine/
     oms/        OMS、它手上的單（母單）
     executor/   執行器、條件單
     rules/      規則的基底、策略的交易規則、風控
-  assembly      組裝：每種模式選哪些零件、啟動的順序
+  assembly/     組裝。engine：啟動的順序、行情怎麼分，每種模式共用；backtest：回測選哪些零件；
+                sandbox、live（之後）
 ```
 
 | 誰 | 可以 import | 不可以 import |
@@ -316,7 +318,7 @@ engine/
 | `account` | `messages`、`instrument`、`fees` | `source/`、`gateway/`、`client/` |
 | `gateway/` | `messages`、`clock`、`transport`、`instrument`、`fees`、`account` | `source/`、`client/` |
 | `client/` | `messages`、`clock`、`transport`、`instrument`、`fees`、`account`、`data_series` | `source/`、`gateway/` |
-| `assembly`、`__init__` | 全部 | — |
+| `assembly/`、`__init__` | 全部 | — |
 | 外面的 `trading/` | 只從 `engine` 這個入口 | `engine/` 裡面的檔 |
 
 - `engine/` 可以用 `common/`，不可以用 `market_updater/`、`backtest/`、`trading/`。
