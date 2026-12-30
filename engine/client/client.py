@@ -23,7 +23,7 @@ from engine.client.shared.action import Submit
 from engine.client.shared.restriction import Limit
 from engine.client.shared.situation import Situation
 from engine.client.strategy import Strategy
-from engine.messages.account import AccountSnapshot
+from engine.messages.account import AccountSnapshot, PositionSettled
 from engine.messages.market import Status, StatusKind, Trade
 from engine.messages.order.report import OrderFilled, OrderReport
 from engine.reference.fees import Fees
@@ -125,7 +125,14 @@ class Client:
         self._handle_executor(self._executor.on_report(report, self._situation()))
         self._schedule()
 
-    def _on_account(self, snapshot: AccountSnapshot) -> None:
+    def _on_account(self, message: AccountSnapshot | PositionSettled) -> None:
+        if isinstance(message, PositionSettled):
+            dt, price = message.dt, message.price
+            self._log(self.account.settle(dt, price, self._trading_date))
+        else:
+            self._reconcile(message)
+
+    def _reconcile(self, snapshot: AccountSnapshot) -> None:
         """跟券商對帳。成交回報比快照先到，所以這時候部位和現金都應該一樣；不一樣就是程式有錯。"""
         positions = {p.symbol: p.qty for p in snapshot.positions}
         theirs = positions.get(self._symbol, 0), snapshot.cash

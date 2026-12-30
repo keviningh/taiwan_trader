@@ -8,7 +8,7 @@ from typing import NamedTuple
 from engine.account import Account
 from engine.assembly.engine import Engine
 from engine.client.client import AccountConfig, Client
-from engine.client.rules.before_close import FlatAtExpiry, FlatBeforeClose
+from engine.client.rules.before_close import FlatBeforeClose
 from engine.client.rules.rule import Rule
 from engine.client.strategy import Strategy
 from engine.data_series.inputs import TimeBars
@@ -39,7 +39,6 @@ def build_backtest(
     risk_rules: list[Rule],
     backtest: BacktestConfig,
 ) -> Engine:
-    """會到期的合約，`risk_rules` 之外再自動加上到期前平倉。"""
     _check_sections(instrument, [*strategy.rules, *risk_rules])
     _check_reader(strategy, backtest.reader)
 
@@ -53,7 +52,6 @@ def build_backtest(
     gateway = SimGateway(
         clock, bus, instrument, broker_account, backtest.slippage_ticks
     )
-    risk_rules = [*risk_rules, *_expiry_rules(instrument)]
     client = Client(clock, bus, instrument, account, strategy, risk_rules)
 
     history = backtest.history.fetch(
@@ -62,19 +60,6 @@ def build_backtest(
     for name, bars in history.items():
         client.market.load(name, bars)
     return Engine(clock, bus, source, gateway, client)
-
-
-def _expiry_rules(instrument: Instrument) -> list[Rule]:
-    """到期前一定平倉，不靠使用的人記得；不會到期的合約沒有。"""
-    if instrument.expires_at is None:
-        return []
-    return [
-        FlatAtExpiry(
-            no_new_within=timedelta(minutes=15),
-            flatten_within=timedelta(minutes=5),
-            expires_at=instrument.expires_at,
-        )
-    ]
 
 
 # ---- 開跑前的檢查：設定對不上就報錯，不然會安靜地跑出錯的結果 ----

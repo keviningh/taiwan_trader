@@ -23,7 +23,7 @@ TRADE = "md.trade"
 BOOK = "md.book"
 STATUS = "md.status"
 REPORT = "exec.report"  # 委託回報
-ACCOUNT = "account"  # 帳戶快照
+ACCOUNT = "account"  # 帳戶快照、到期結算
 LOG = "log"  # 發生過的事，誰要記誰訂
 
 _DELAYED = (REPORT, ACCOUNT)  # Gateway 發的，有延遲

@@ -5,6 +5,7 @@
 - 行情先進這裡（`on_data`），再給策略端：策略端看到這個價格時，這一筆造成的成交已經發生。
 - 只撮送到之後的成交：T 送到的單，撮得到 T 的下一筆。
 - 開盤（含）到收盤（不含）才收單、才撮合。
+- 到期那一刻收盤時，剩下的部位用最後成交價結算。
 - 規則跟真的券商一樣嚴，回測放水的話，實盤就會被拒。
 - 還沒做：部分成交（一律全部成交）、保證金不夠就拒單、開盤前收單（`PRE_OPEN`）。
 """
@@ -12,7 +13,12 @@
 from datetime import date
 
 from engine.account import Account
-from engine.messages.account import AccountQuery, AccountSnapshot, Position
+from engine.messages.account import (
+    AccountQuery,
+    AccountSnapshot,
+    Position,
+    PositionSettled,
+)
 from engine.messages.market import Status, StatusKind, Trade
 from engine.messages.order.order import Order, OrderType, Side, TimeInForce
 from engine.messages.order.report import (
@@ -53,6 +59,7 @@ class SimGateway:
         self._bus = bus
         self._symbol = instrument.symbol
         self._spec = instrument.spec
+        self._expires_at = instrument.expires_at  # 不會到期的是 None
         self._account = account
         self._slippage_ticks = slippage_ticks
         self._book: dict[str, Order] = {}  # 單號 -> 掛著的單，照接單先後
@@ -73,6 +80,8 @@ class SimGateway:
         elif item.kind is StatusKind.CLOSE:
             self._open = None
             self._expire()
+            if item.dt == self._expires_at and self._account.position:
+                self._settle(item.trading_date)
             self._publish_snapshot()
 
     def _match(self, trade: Trade, previous: float | None) -> None:
@@ -129,6 +138,12 @@ class SimGateway:
                 OrderExpired(self._clock.now(), order_id, self._symbol)
             )
         self._book.clear()
+
+    def _settle(self, trading_date: date) -> None:
+        """到期結算。官方是指數最後一段時間的平均，這裡用最後成交價代替。"""
+        settled = PositionSettled(self._clock.now(), self._symbol, self._last_price)
+        self._account.settle(settled.dt, settled.price, trading_date)
+        self._bus.publish(ACCOUNT, settled)
 
     # ---- 委託 ----
 

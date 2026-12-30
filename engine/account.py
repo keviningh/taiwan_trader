@@ -1,5 +1,5 @@
 """
-一個帳戶、一個合約的帳：部位、損益、費用，從成交回報算出來。
+一個帳戶、一個合約的帳：部位、損益、費用，從成交回報和到期結算算出來。
 
 - 先進先出配對；反向的成交先平最早的那一批，平完還有剩就是反手。
 - 每一批記著開倉的費用，平倉時照口數比例攤給那一趟，每趟才有完整的費用。
@@ -82,11 +82,29 @@ class Account:
         round_trips = []
         remaining = fill.side * fill.qty  # 還沒配對的口數，帶方向
         while self._lots and remaining and self._lots[0].qty * remaining < 0:
-            closed = self._close_oldest(remaining, fill, trading_date, tag)
+            closed = self._close_oldest(
+                remaining, fill.dt, fill.order_id, fill.price, trading_date, tag
+            )
             round_trips.append(closed)
             remaining += closed.qty
         if remaining:
             self._open(remaining, fill, trading_date, tag)
+        return round_trips
+
+    def settle(self, dt: datetime, price: float, trading_date: date) -> list[RoundTrip]:
+        """到期結算：剩下的部位全部用結算價結掉。費用跟平倉一樣算，沒有單號。"""
+        round_trips = []
+        while self._lots:
+            qty = -self._lots[0].qty
+            closed = self._close_oldest(
+                qty,
+                dt,
+                order_id="",
+                price=price,
+                trading_date=trading_date,
+                tag="settlement",
+            )
+            round_trips.append(closed)
         return round_trips
 
     def _open(self, qty: int, fill: OrderFilled, trading_date: date, tag: str) -> None:
@@ -108,18 +126,24 @@ class Account:
         self.tax += tax
 
     def _close_oldest(
-        self, remaining: int, fill: OrderFilled, trading_date: date, tag: str
+        self,
+        remaining: int,
+        dt: datetime,
+        order_id: str,
+        price: float,
+        trading_date: date,
+        tag: str,
     ) -> RoundTrip:
-        """用這筆成交平最早的那一批，最多平 `remaining` 口。"""
+        """用 `price` 平最早的那一批，最多平 `remaining` 口。"""
         lot = self._lots[0]
         matched = min(abs(lot.qty), abs(remaining))
         qty = matched if lot.qty > 0 else -matched  # 方向照這一批
         ratio = matched / abs(lot.qty)
         entry_commission, entry_tax = lot.commission * ratio, lot.tax * ratio
-        exit_commission = self._fees.commission(fill.price, matched)
+        exit_commission = self._fees.commission(price, matched)
         daytrade = lot.trading_date == trading_date
-        exit_tax = self._fees.tax(fill.price, -qty, daytrade)
-        gross_pnl = (fill.price - lot.price) * qty * self._multiplier
+        exit_tax = self._fees.tax(price, -qty, daytrade)
+        gross_pnl = (price - lot.price) * qty * self._multiplier
 
         self.realized += gross_pnl
         self.commission += exit_commission
@@ -136,13 +160,13 @@ class Account:
             qty=qty,
             entry_dt=lot.dt,
             entry_price=lot.price,
-            exit_dt=fill.dt,
-            exit_price=fill.price,
+            exit_dt=dt,
+            exit_price=price,
             gross_pnl=gross_pnl,
             commission=entry_commission + exit_commission,
             tax=entry_tax + exit_tax,
             entry_tag=lot.tag,
             exit_tag=tag,
             entry_order_id=lot.order_id,
-            exit_order_id=fill.order_id,
+            exit_order_id=order_id,
         )

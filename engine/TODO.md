@@ -10,7 +10,7 @@
 - [x] 行情先整理一次（`MarketCleaner`），再分給 Gateway 和 Client：價或量不是正的丟掉、漏掉的收盤補上
 - [x] 組裝分檔：`Engine` 共用，每種模式選零件的各一個檔
 - [x] 策略的交易規則寫在 `Strategy.rules`，由 OMS 執行
-- [ ] 到期結算：最後一天收盤時，Gateway 用最後成交價把剩下的部位結掉，再通知 `Client`；拿掉 `FlatAtExpiry` 和自動加規則。訊息的名字、放哪裡，做之前先定
+- [x] 到期結算：最後一天收盤時，Gateway 用最後成交價把剩下的部位結掉，發 `PositionSettled`
 
 ## 地基
 

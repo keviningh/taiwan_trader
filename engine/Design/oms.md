@@ -42,7 +42,7 @@ oms.restriction(s)         # 現在最嚴的限制；是「停」就不問策略
 |---|---|---|
 | 管什麼 | 這支策略的習慣 | 保護資金，不管是哪支策略 |
 | 可以不設嗎 | 可以，例如留倉的策略不設收盤前平倉 | 策略不能關掉 |
-| 通常放什麼 | `FlatBeforeClose` | `FlatAtExpiry`、`MaxPosition`、`MarginRule`、`DailyLossLimit` |
+| 通常放什麼 | `FlatBeforeClose` | `MaxPosition`、`MarginRule`、`DailyLossLimit` |
 
 - **策略的交易規則由策略列出，OMS 執行**：日內策略不會忘了放收盤前平倉；要換規則跑，外面可以整個換掉。不能寫在 `decide` 裡：K 收完才會問策略，13:40 不一定有 K 收完。
 - **一條規則可以說兩件事**：這一刻的限制（`limit`），或不收哪一張單（`refuse`）。
