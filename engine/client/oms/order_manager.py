@@ -243,6 +243,7 @@ class OrderManager:
         `is_flat`：正在平倉，這時候的新單只會是平倉單，交代執行器做到完。
 
         先撤、後送：還有不要的單沒結束，新單就留著，一起送會重複成交；改單照送，它只有一張。
+        不要的市價單撤不掉，等它自己結束。
         條件單觸發後放出去的是市價單，馬上就會有結果：策略還要它就不動，改了價也不管。
         這張單自己有請求在路上，或因為別的請求在路上才過不了規則，也先留著。
         """
@@ -259,7 +260,7 @@ class OrderManager:
             if parent is None:
                 to_open.append(order)
                 continue
-            if parent.can_change and self._needs_new_order(parent, order):
+            if self._can_change(parent) and self._needs_new_order(parent, order):
                 to_open.append(order)  # 舊的留在 leftover 裡，會被撤掉
                 continue
             del leftover[slot]
@@ -268,7 +269,7 @@ class OrderManager:
                 self._hold(order, s.position)  # 又要它了：看撤單的結果再決定
             elif parent.target == order or isinstance(parent.triggered, MarketOrder):
                 continue
-            elif parent.is_untriggered or parent.can_change:
+            elif parent.is_untriggered or self._can_change(parent):
                 to_replace.append((parent, order))
             else:
                 self._hold(order, s.position)
@@ -277,7 +278,7 @@ class OrderManager:
             if parent.is_untriggered:
                 cancels.append(self._cancel_untriggered(parent))
                 continue
-            if parent.can_change:
+            if self._can_change(parent):
                 parent.request_cancel()
                 cancels.append(Cancel(parent.id))
             self._unwanted.add(parent.id)
@@ -311,6 +312,14 @@ class OrderManager:
                 self._flat_id = parent.id
             news.append(Submit(parent.id, order, keep_trying=is_flat))
         return OmsResult(cancels + replaces + news, blocked)
+
+    def _can_change(self, parent: ParentOrder) -> bool:
+        """
+        可以改單、撤單。市價單（條件單放出來的也算）送出去馬上會有結果，不改也不撤，等它結束；
+        平倉單例外：它會分批、重試，中途可以停。
+        """
+        is_market = isinstance(parent.triggered or parent.order, MarketOrder)
+        return parent.can_change and (not is_market or parent.id == self._flat_id)
 
     def _all_untriggered(self) -> list[ParentOrder]:
         return [parent for parent in self._open.values() if parent.is_untriggered]

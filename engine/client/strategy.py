@@ -20,5 +20,5 @@ class Strategy(ABC):
     @abstractmethod
     def decide(self, market: MarketData, account: Account) -> list[OrderIntent]:
         """
-        這一刻想要在外面的單，整份重講；沒講到的就撤掉。`market` 只用 `series`，兩個參數都只讀不改。
+        這一刻想要在外面的單，整份重講；沒講到的就撤掉（送出的市價單除外）。`market` 只用 `series`，兩個參數都只讀不改。
         """
