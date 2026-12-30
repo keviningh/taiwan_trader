@@ -20,6 +20,8 @@ from engine import (
 
 
 class MaCrossIntraday(Strategy):
+    rules = [FlatBeforeClose(...)]                             # 交易規則，不寫就是沒有
+
     def __init__(self, fast: int, slow: int, qty: int) -> None:
         self.inputs = {"m1": TimeBars("m1", count=slow + 1)}   # 要哪些資料
         self.main = "m1"                                       # 哪條 K 收完要問它
@@ -32,16 +34,18 @@ class MaCrossIntraday(Strategy):
 
 - **`decide` 回傳這一刻想要在外面的單，整份重講**；沒講到的就撤掉。同一種單、同一個方向只能有一張。
 - 兩個參數都只讀不改，`market` 只用 `series`。
-- 收盤前平倉、部位上限不寫在策略裡，是規則，見 [oms.md](oms.md)。
+- **要看行情的寫在 `decide`，只看時間、部位、錢的寫成規則**：均線反向出場在 `decide`，收盤前平倉在 `rules`。
+- **策略只列出規則，由 OMS 執行**（見 [oms.md](oms.md)）：`decide` 要等 K 收完才會被問，用 60 分 K 的話，收盤前最後一次是 12:45，自己平會太早或來不及。
+- 部位上限、保證金是風控，不寫在策略裡。
 
 ## 跑一支策略
 
 ```python
-StrategyConfig(
-    strategy=MaCrossIntraday(fast=5, slow=20, qty=1),
-    rules=[FlatBeforeClose(...)],   # 這支策略的交易規則，沒有就寫 []
-)
+strategy = MaCrossIntraday(fast=5, slow=20, qty=1)
+strategy.rules = [...]     # 要換規則才寫，會整個換掉策略自己的
 ```
+
+組裝時規則會複製一份，開跑之後再改沒有作用。
 
 合約、資金、風控不在這裡：換策略不用動它們，見 [README.md](README.md) 的「組裝與啟動」。
 

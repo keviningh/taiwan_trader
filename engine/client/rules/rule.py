@@ -3,13 +3,14 @@
 
 這裡只有共用的，每一條規則照內容放在旁邊的檔。使用時分兩組，差在誰決定，不是看類別：
 
-    策略的交易規則   這支策略的習慣，可以沒有
+    策略的交易規則   這支策略的習慣，寫在 `Strategy.rules`，可以沒有
     風控             保護資金，策略不能關掉
 
 兩組同時有限制時照最嚴的，所以風控只會更嚴，策略放寬不了。
 """
 
 import copy
+from collections.abc import Sequence
 from datetime import datetime
 
 from engine.client.shared.order_intent import OrderIntent
@@ -38,8 +39,8 @@ class Rule:
 class RuleSet:
     """一組規則，合起來回答。"""
 
-    def __init__(self, rules: list[Rule]) -> None:
-        self._rules = copy.deepcopy(rules)  # 規則有狀態，兩支策略不能共用同一個
+    def __init__(self, rules: Sequence[Rule]) -> None:
+        self._rules = copy.deepcopy(rules)  # 規則有狀態，兩次執行不能共用同一個
 
     def strictest(self, s: Situation) -> Restriction | None:
         """最嚴的限制；一樣嚴取前面的。每一條都要問到，有的規則要靠每次看到的狀況累積。"""

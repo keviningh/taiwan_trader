@@ -14,13 +14,11 @@ from engine import (
     BacktestConfig,
     BarReader,
     FeePlans,
-    FlatBeforeClose,
     HistoryLoader,
     Instrument,
     MarginRule,
     MaxPosition,
     ProductCatalog,
-    StrategyConfig,
     TickReader,
     TradingCalendar,
     build_backtest,
@@ -39,16 +37,7 @@ TX_FEES = FeePlans.load(REFERENCE).fees("TW_RETAIL", TX.spec)
 
 ACCOUNT = AccountConfig(initial_capital=2_000_000, fees=TX_FEES)
 
-STRATEGY = StrategyConfig(
-    strategy=MaCrossIntraday(fast=20, slow=60, qty=1),
-    rules=[
-        FlatBeforeClose(
-            no_new_within=timedelta(minutes=15),
-            flatten_within=timedelta(minutes=5),
-            sections=frozenset({"day", "night"}),
-        )
-    ],
-)
+STRATEGY = MaCrossIntraday(fast=20, slow=60, qty=1)
 
 # 風控：換策略也一樣要守
 RISK_RULES = [

@@ -8,7 +8,7 @@ from common.calendar import TradingCalendar
 from common.products import ProductCatalog
 from engine.account import Account
 from engine.assembly.backtest import BacktestConfig, build_backtest
-from engine.client.client import AccountConfig, StrategyConfig
+from engine.client.client import AccountConfig
 from engine.client.market_data import MarketData
 from engine.client.rules.before_close import FlatBeforeClose
 from engine.client.rules.daily_loss import DailyLossLimit
@@ -66,7 +66,6 @@ __all__ = [
     "FeePlans",
     # 跑回測
     "AccountConfig",
-    "StrategyConfig",
     "BacktestConfig",
     "TickReader",
     "BarReader",

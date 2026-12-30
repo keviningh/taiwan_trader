@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 from engine.account import Account
 from engine.assembly.engine import Engine
-from engine.client.client import AccountConfig, Client, StrategyConfig
+from engine.client.client import AccountConfig, Client
 from engine.client.rules.before_close import FlatAtExpiry, FlatBeforeClose
 from engine.client.rules.rule import Rule
 from engine.client.strategy import Strategy
@@ -35,13 +35,13 @@ class BacktestConfig(NamedTuple):
 def build_backtest(
     instrument: Instrument,
     account: AccountConfig,
-    strategy: StrategyConfig,
+    strategy: Strategy,
     risk_rules: list[Rule],
     backtest: BacktestConfig,
 ) -> Engine:
     """會到期的合約，`risk_rules` 之外再自動加上到期前平倉。"""
     _check_sections(instrument, [*strategy.rules, *risk_rules])
-    _check_reader(strategy.strategy, backtest.reader)
+    _check_reader(strategy, backtest.reader)
 
     clock = SimulatedClock()
     bus = Bus(clock, backtest.latency)

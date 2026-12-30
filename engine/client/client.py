@@ -57,11 +57,6 @@ class AccountConfig(NamedTuple):
     fees: Fees  # 這個帳戶的收費方案下，要跑的合約的費用
 
 
-class StrategyConfig(NamedTuple):
-    strategy: Strategy
-    rules: list[Rule]  # 這支策略的交易規則，沒有就寫 []
-
-
 class Client:
     def __init__(
         self,
@@ -69,13 +64,13 @@ class Client:
         bus: Bus,
         instrument: Instrument,
         account: AccountConfig,
-        strategy: StrategyConfig,
+        strategy: Strategy,
         risk_rules: list[Rule],
     ) -> None:
         self._clock = clock
         self._bus = bus
         self._symbol = instrument.symbol
-        self._strategy = strategy.strategy
+        self._strategy = strategy
         self._oms = OrderManager(
             instrument,
             strategy_rules=RuleSet(strategy.rules),
@@ -87,8 +82,8 @@ class Client:
         self.market = MarketData(
             clock,
             instrument,
-            self._strategy.inputs,
-            self._strategy.main,
+            strategy.inputs,
+            strategy.main,
             on_ready=self._decide,
         )
 
