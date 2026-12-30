@@ -4,7 +4,7 @@
     pip install -e .
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from strategies.ma_cross_intraday import MaCrossIntraday
@@ -26,6 +26,7 @@ from engine import (
 
 STORAGE = Path(__file__).resolve().parent.parent / "storage"
 REFERENCE = STORAGE / "reference"
+OUTPUTS = Path(__file__).resolve().parent / "outputs"  # 每次執行一個資料夾
 
 # ---- 哪個合約：規格、日曆、費用都在這裡查好，後面不再讀設定檔 ----
 TX = Instrument.load(
@@ -61,12 +62,15 @@ BACKTEST = BacktestConfig(
 
 
 def main() -> None:
+    name = type(STRATEGY).__name__
+    output = OUTPUTS / f"{name}_{TX.symbol}_{datetime.now():%Y%m%d_%H%M%S}"
     engine = build_backtest(
         instrument=TX,
         account=ACCOUNT,
         strategy=STRATEGY,
         risk_rules=RISK_RULES,
         backtest=BACKTEST,
+        output=output,
     )
     result = engine.run()
     account = result.account

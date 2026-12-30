@@ -3,6 +3,7 @@
 """
 
 from datetime import date, timedelta
+from pathlib import Path
 from typing import NamedTuple
 
 from engine.account import Account
@@ -13,6 +14,7 @@ from engine.client.rules.rule import Rule
 from engine.client.strategy import Strategy
 from engine.data_series.inputs import TimeBars
 from engine.gateway.sim_gateway import SimGateway
+from engine.recorder import Recorder
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import SimulatedClock
 from engine.runtime.transport import Bus
@@ -38,7 +40,9 @@ def build_backtest(
     strategy: Strategy,
     risk_rules: list[Rule],
     backtest: BacktestConfig,
+    output: Path | None,
 ) -> Engine:
+    """`output` 是紀錄寫到哪個資料夾，要是新的；None 是不寫檔。"""
     _check_sections(instrument, [*strategy.rules, *risk_rules])
     _check_reader(strategy, backtest.reader)
 
@@ -59,6 +63,8 @@ def build_backtest(
     )
     for name, bars in history.items():
         client.market.load(name, bars)
+    if output is not None:
+        Recorder(bus, output)  # 訂閱之後由匯流排留著
     return Engine(clock, bus, source, gateway, client)
 
 

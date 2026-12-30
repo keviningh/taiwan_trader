@@ -3,7 +3,7 @@
 
 - 成交：條件單有沒有碰到 → 照新的價格再看一次規則 → 合 K，K 收完了問策略。
 - 回報：執行器先看，子單換回母單，它自己處理的不往上報 → 記帳 → 再給 OMS，它才看得到新的部位。
-- OMS 要做的事經過條件單、執行器變成請求，送去 Gateway；平掉的來回、擋下的單、平不掉的通知發到 `log`。
+- OMS 要做的事經過條件單、執行器變成請求，送去 Gateway；送出的請求、平掉的來回、擋下的單、平不掉的通知發到 `log`。
 - 收到的行情已經整理過（`MarketCleaner`）；晚到的成交不停，補回 K 或丟掉，發到 `log`。
 - 每次都照 `next_check` 排計時器：到了時間，沒有行情也會再看一次規則。
 """
@@ -26,6 +26,7 @@ from engine.client.strategy import Strategy
 from engine.messages.account import AccountSnapshot, PositionSettled
 from engine.messages.market import Status, StatusKind, Trade
 from engine.messages.order.report import OrderFilled, OrderReport
+from engine.messages.order.request import OrderRequest
 from engine.reference.fees import Fees
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import Clock, Timer
@@ -47,7 +48,8 @@ class TradeIssue(NamedTuple):
     reason: str
 
 
-LogItem = RoundTrip | Blocked | Stuck | TradeIssue  # 發到 `log` 的
+# 發到 `log` 的
+LogItem = OrderRequest | RoundTrip | Blocked | Stuck | TradeIssue
 
 
 class AccountConfig(NamedTuple):
@@ -184,9 +186,10 @@ class Client:
         self._handle_executor(self._executor.on_actions(actions, self._situation()))
 
     def _handle_executor(self, result: ExecutorResult) -> None:
-        """執行器的結果：請求送去 Gateway，平不掉的通知拿去記；全部送完，再處理回報。"""
+        """執行器的結果：請求先送去 Gateway 再拿去記，平不掉的通知也記；最後處理回報。"""
         for request in result.requests:
             self._bus.send(GATEWAY, request)
+        self._log(result.requests)
         self._log(result.stuck)
         for report in result.reports:
             self._report_up(report)

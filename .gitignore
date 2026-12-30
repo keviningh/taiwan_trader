@@ -14,6 +14,9 @@ backtest_wt/common/
 # backtest 的績效圖 - 跑 run_*.py 就重生，是產物不是原始碼。
 backtest/outputs/
 
+# 新引擎每次執行的紀錄
+trading/outputs/
+
 # Python
 __pycache__/
 *.egg-info/
