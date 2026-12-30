@@ -14,7 +14,7 @@ from datetime import date
 from typing import NamedTuple
 
 from common.sessions import DatedSection
-from engine.client.client_account import ClientAccount, RoundTrip
+from engine.account import Account, RoundTrip
 from engine.client.executor.conditional_book import ConditionalBook
 from engine.client.executor.executor import Executor, ExecutorResult, Stuck
 from engine.client.market_data import MarketData
@@ -85,7 +85,7 @@ class Client:
         )
         self._book = ConditionalBook()
         self._executor = Executor(account.name, instrument)
-        self.account = ClientAccount(account.initial_capital, instrument, account.fees)
+        self.account = Account(account.initial_capital, instrument, account.fees)
         self.market = MarketData(
             clock,
             instrument,
@@ -157,12 +157,13 @@ class Client:
         self._schedule()
 
     def _on_account(self, snapshot: AccountSnapshot) -> None:
-        """跟券商對帳。成交回報比快照先到，所以這時候部位應該一樣；不一樣就是程式有錯。"""
+        """跟券商對帳。成交回報比快照先到，所以這時候部位和現金都應該一樣；不一樣就是程式有錯。"""
         positions = {p.symbol: p.qty for p in snapshot.positions}
-        theirs, ours = positions.get(self._symbol, 0), self.account.position
+        theirs = positions.get(self._symbol, 0), snapshot.cash
+        ours = self.account.position, self.account.cash
         if ours != theirs:
             raise RuntimeError(
-                f"{snapshot.dt} {self._symbol} position mismatch: broker {theirs}, strategy {ours}"
+                f"{snapshot.dt} {self._symbol} (position, cash) mismatch: broker {theirs}, client {ours}"
             )
 
     # ---- 做決定 ----

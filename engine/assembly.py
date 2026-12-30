@@ -6,14 +6,13 @@
 from datetime import date, timedelta
 from typing import NamedTuple
 
+from engine.account import Account, RoundTrip
 from engine.client.client import AccountConfig, Client, LogItem, StrategyConfig
-from engine.client.client_account import ClientAccount, RoundTrip
 from engine.client.rules.risk_rules import FlatAtExpiry
 from engine.client.rules.rule import Rule
 from engine.client.rules.strategy_rules import FlatBeforeClose
 from engine.client.strategy import Strategy
 from engine.data_series.inputs import TimeBars
-from engine.gateway.simulation.sim_account import SimAccount
 from engine.gateway.simulation.sim_gateway import SimGateway
 from engine.messages.market import Status, Trade
 from engine.reference.instrument import Instrument
@@ -36,7 +35,7 @@ class BacktestConfig(NamedTuple):
 
 
 class RunResult(NamedTuple):
-    account: ClientAccount  # 跑完時的帳戶
+    account: Account  # 跑完時的帳戶
     log: list[LogItem]
 
     @property
@@ -97,10 +96,11 @@ def build_backtest(
     source = ReplaySource(
         clock, instrument, backtest.reader, backtest.first_day, backtest.last_day
     )
-    sim_account = SimAccount(
-        account.name, account.initial_capital, instrument, account.fees
+    # 券商那邊的帳；`Client` 自己另外有一個
+    broker_account = Account(account.initial_capital, instrument, account.fees)
+    gateway = SimGateway(
+        clock, bus, instrument, account.name, broker_account, backtest.slippage_ticks
     )
-    gateway = SimGateway(clock, bus, instrument, sim_account, backtest.slippage_ticks)
     risk_rules = [*risk_rules, *_expiry_rules(instrument)]
     client = Client(clock, bus, instrument, account, strategy, risk_rules)
 

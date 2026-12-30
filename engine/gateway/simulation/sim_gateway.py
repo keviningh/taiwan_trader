@@ -11,8 +11,8 @@
 
 from datetime import date
 
-from engine.gateway.simulation.sim_account import SimAccount
-from engine.messages.account import AccountQuery
+from engine.account import Account
+from engine.messages.account import AccountQuery, AccountSnapshot, Position
 from engine.messages.market import Status, StatusKind, Trade
 from engine.messages.order.order import Order, OrderType, Side, TimeInForce
 from engine.messages.order.report import (
@@ -43,7 +43,8 @@ class SimGateway:
         clock: Clock,
         bus: Bus,
         instrument: Instrument,
-        account: SimAccount,
+        account_name: str,
+        account: Account,
         slippage_ticks: int,
     ) -> None:
         """`slippage_ticks`：市價單往不利的方向滑幾跳。"""
@@ -53,6 +54,7 @@ class SimGateway:
         self._bus = bus
         self._symbol = instrument.symbol
         self._spec = instrument.spec
+        self._account_name = account_name
         self._account = account
         self._slippage_ticks = slippage_ticks
         self._book: dict[str, Order] = {}  # 單號 -> 掛著的單，照接單先後
@@ -98,14 +100,14 @@ class SimGateway:
         fill = OrderFilled(
             self._clock.now(),
             order_id,
-            self._account.name,
+            self._account_name,
             self._symbol,
             side=order.side,
             price=price,
             qty=order.qty,
             leaves_qty=0,
         )
-        self._account.apply_fill(fill, trading_date)
+        self._account.apply_fill(fill, trading_date, tag="")
         self._publish_report(fill)
         self._publish_snapshot()
 
@@ -114,7 +116,7 @@ class SimGateway:
         for order_id in self._book:
             self._publish_report(
                 OrderExpired(
-                    self._clock.now(), order_id, self._account.name, self._symbol
+                    self._clock.now(), order_id, self._account_name, self._symbol
                 )
             )
         self._book.clear()
@@ -122,7 +124,7 @@ class SimGateway:
     # ---- 委託 ----
 
     def _on_request(self, request: OrderRequest | AccountQuery) -> None:
-        if request.account != self._account.name:
+        if request.account != self._account_name:
             raise ValueError(f"request for another account: {request!r}")
         match request:
             case NewOrder():
@@ -223,5 +225,18 @@ class SimGateway:
         self._bus.publish(report_topic(report.account), report)
 
     def _publish_snapshot(self) -> None:
-        snapshot = self._account.snapshot(self._clock.now(), self._last_price)
-        self._bus.publish(account_topic(self._account.name), snapshot)
+        """券商給的帳戶快照。已用保證金 = 口數 × 原始保證金，股票沒有。"""
+        account, price = self._account, self._last_price
+        position = account.position
+        equity = account.cash if price is None else account.equity(price)
+        margin_used = float(abs(position) * (self._spec.initial_margin or 0))
+        snapshot = AccountSnapshot(
+            dt=self._clock.now(),
+            account=self._account_name,
+            positions=(Position(self._symbol, position),) if position else (),
+            cash=account.cash,
+            equity=equity,
+            margin_used=margin_used,
+            margin_available=equity - margin_used,
+        )
+        self._bus.publish(account_topic(self._account_name), snapshot)

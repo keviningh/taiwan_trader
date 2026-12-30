@@ -6,7 +6,7 @@
 """
 
 from engine import (
-    ClientAccount,
+    Account,
     MarketData,
     MarketOrder,
     OrderIntent,
@@ -28,7 +28,7 @@ class MaCrossIntraday(Strategy):
         self.inputs = {"m1": TimeBars("m1", count=slow + 1)}
         self.main = "m1"
 
-    def decide(self, market: MarketData, account: ClientAccount) -> list[OrderIntent]:
+    def decide(self, market: MarketData, account: Account) -> list[OrderIntent]:
         closes = [b.close for b in market.series("m1")]
         was, now = self._is_above(closes[:-1]), self._is_above(closes)
         position = account.position

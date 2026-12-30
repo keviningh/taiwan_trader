@@ -1,11 +1,12 @@
 """
-Client 自己的帳戶：部位、損益、費用，從成交回報算出來，由 `Client` 記。策略、OMS、規則看的部位和權益都是這一份。
+一個帳戶、一個合約的帳：部位、損益、費用，從成交回報算出來。
 
 - 先進先出配對；反向的成交先平最早的那一批，平完還有剩就是反手。
 - 每一批記著開倉的費用，平倉時照口數比例攤給那一趟，每趟才有完整的費用。
 - 現金 = 初始資金 + 已實現損益 − 手續費 − 稅；權益 = 現金 + 未實現損益。
 
-只管現在的狀態；平掉的來回交出去，由外面記。跟 `SimAccount` 不共用程式，兩份帳才能互相核對。
+只管現在的狀態；平掉的來回交出去，由外面記。`Client` 有一個，策略、OMS、規則看的都是它；模擬 Gateway 另外有一個，扮演券商的帳。
+兩邊各自從成交記起，不能共用同一個物件：券商先成交，策略端晚一點才知道。
 """
 
 from datetime import date, datetime
@@ -46,7 +47,7 @@ class _Lot(NamedTuple):
     order_id: str
 
 
-class ClientAccount:
+class Account:
     def __init__(
         self, initial_capital: float, instrument: Instrument, fees: Fees
     ) -> None:

@@ -247,7 +247,7 @@ CSV、即時合的 K、歷史 K 都照這一套。
 - **檢查**：單號、合約、交易時段、有效期間（市價單用 IOC，限價單用 ROD）、跳動網格、單筆口數上限。改單只能改價。
 - **撮合**：逐筆撮合，只撮送到之後的成交。先發回報，再發帳戶快照。
 - **失效**：每一節收盤，掛著的單失效。收盤那一刻起不收單，也不撮合。
-- **實際帳戶**（`SimAccount`，實盤由券商給）：部位照先進先出、現金、費用、權益、保證金。成交後、收盤後主動發快照，收到查詢也回一份。
+- **實際帳戶**（自己的一個 `Account`，實盤由券商給）：部位、現金、費用、權益，加上保證金。成交後、收盤後主動發快照，收到查詢也回一份。
 
 細節見 [gateway.md](gateway.md)。
 
@@ -262,11 +262,11 @@ CSV、即時合的 K、歷史 K 都照這一套。
 | 風控 | 保護資金，策略不能關掉。跟交易規則一樣是一條規則一個類別，說這一刻的限制（只准減倉、停、平倉）或擋下一張單，不知道有 OMS |
 | 條件單 `ConditionalBook` | 扣著觸價、二擇一，價格碰到就交給 OMS 送出市價單或限價單。還沒觸發的改和撤馬上生效，收盤時由 OMS 撤掉。之後加預約單 |
 | 執行器 | 把一張單做完：轉成交易所收的單，平倉單分批、沒成交再送，撤單被拒再撤。之後停損也補送、切單 |
-| Client 的帳戶 `ClientAccount` | 自己的部位、損益、費用，從成交回報算出來，由 `Client` 記，策略只能看。平掉的來回交出去，由外面記；當沖看交易日 |
+| Client 的帳戶 `Account` | 自己的部位、損益、費用，從成交回報算出來，由 `Client` 記，策略只能看。只留現在的狀態，平掉的來回交出去，發到 `log`；當沖看交易日 |
 
 策略和 `Client` 的細節見 [strategy.md](strategy.md)；`MarketData` 見 [market-data.md](market-data.md)；OMS、兩組規則、條件單、執行器見 [oms.md](oms.md)。
 
-**對帳**：收到帳戶快照就比，券商的部位對 Client 帳戶的部位。每筆成交後都比一次。回測對不上就是程式有錯，直接報錯停住；沙盤、實盤改成報警、只准減倉（之後做）。
+**對帳**：收到帳戶快照就比，券商的部位、現金對 Client 帳戶的，要完全一樣。每筆成交後都比一次。權益不比：有延遲時兩邊看的最新價會差幾筆。回測對不上就是程式有錯，直接報錯停住；沙盤、實盤改成報警、只准減倉（之後做）。
 決策與規則只讀 Client 的帳戶，不等 Gateway。
 
 ## 紀錄
@@ -289,6 +289,7 @@ CSV、即時合的 K、歷史 K 都照這一套。
 ```
 engine/
   __init__      對外的入口
+  account       一個帳戶、一個合約的帳：部位、損益、費用。Client 和模擬 Gateway 各有一個
   messages/     行情、委託（單本身、請求、回報）、帳戶
   runtime/      clock：事件佇列、時鐘、計時器；transport：匯流排
   reference/    instrument：一個合約的規格；fees：照帳戶的收費方案算手續費與稅
@@ -302,7 +303,7 @@ engine/
   gateway/
     simulation/ 模擬 Gateway：收單、撮合、實際帳戶
     live/       （之後）券商的 Gateway
-  client/       策略端。只有一個檔的放在外層：Client、策略的基底、自己的帳戶、市場資料
+  client/       策略端。只有一個檔的放在外層：Client、策略的基底、市場資料
     shared/     元件之間傳的資訊：策略想要的單、要做的動作、這一刻的狀況、規則的限制
     oms/        OMS、它手上的單（母單）
     executor/   執行器、條件單
@@ -314,14 +315,15 @@ engine/
 |---|---|---|
 | `data_series/` | `messages`、`clock`、`instrument` | `source/`、`gateway/`、`client/` |
 | `source/` | `messages`、`clock`、`instrument`、`data_series` | `gateway/`、`client/` |
-| `gateway/` | `messages`、`clock`、`transport`、`instrument`、`fees` | `source/`、`client/` |
-| `client/` | `messages`、`clock`、`transport`、`instrument`、`fees`、`data_series` | `source/`、`gateway/` |
+| `account` | `messages`、`instrument`、`fees` | `source/`、`gateway/`、`client/` |
+| `gateway/` | `messages`、`clock`、`transport`、`instrument`、`fees`、`account` | `source/`、`client/` |
+| `client/` | `messages`、`clock`、`transport`、`instrument`、`fees`、`account`、`data_series` | `source/`、`gateway/` |
 | `assembly`、`__init__` | 全部 | — |
 | 外面的 `trading/` | 只從 `engine` 這個入口 | `engine/` 裡面的檔 |
 
 - `engine/` 可以用 `common/`，不可以用 `market_updater/`、`backtest/`、`trading/`。
 - **大模組之間不能互相用**：`source/`、`gateway/`、`client/` 只透過匯流排往來，或由 `Engine` 轉交（行情先給 Gateway），才能單獨換掉。
-  都要用的放在 `messages/`、`runtime/`、`reference/`、`data_series/`。
+  都要用的放在 `messages/`、`runtime/`、`reference/`、`data_series/`、`account`。
 - **`client/` 裡面可以，但只能單向**：`Client` 認得全部；策略用 `MarketData` 和 Client 的帳戶；`oms/` 用 `rules/`。反過來都不行，
   OMS 和規則不認得策略。`clock` 只有 `Client` 和 `MarketData` 用（`MarketData` 也交給 `BarSeries`），`transport` 只有 `Client` 用。
 - **`oms/` 和 `executor/` 互不認得**，要傳的都放在 `shared/`。`shared/` 只放兩個以上的元件會傳的資料，只有一個元件用的留在它自己那裡。
