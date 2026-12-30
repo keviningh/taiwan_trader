@@ -50,6 +50,13 @@ class TradeIssue(NamedTuple):
     reason: str
 
 
+class RequestRecord(NamedTuple):
+    """一筆請求的紀錄：請求本身，加上送出時的最新成交價。Gateway 用不到這個價格，所以不放在請求裡。"""
+
+    request: OrderRequest
+    last_price: float | None  # 還沒有成交過是 None
+
+
 class EquityPoint(NamedTuple):
     """某一刻的帳戶，用最新成交價算。"""
 
@@ -62,7 +69,7 @@ class EquityPoint(NamedTuple):
 
 
 # 發到 `log` 的
-LogItem = OrderRequest | RoundTrip | Blocked | Stuck | TradeIssue | EquityPoint
+LogItem = RequestRecord | RoundTrip | Blocked | Stuck | TradeIssue | EquityPoint
 
 _EQUITY_EVERY = timedelta(minutes=1)
 
@@ -209,7 +216,7 @@ class Client:
         """執行器的結果：請求先送去 Gateway 再拿去記，平不掉的通知也記；最後處理回報。"""
         for request in result.requests:
             self._bus.send(GATEWAY, request)
-        self._log(result.requests)
+        self._log(RequestRecord(r, self._price) for r in result.requests)
         self._log(result.stuck)
         for report in result.reports:
             self._report_up(report)

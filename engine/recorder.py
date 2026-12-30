@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from engine.account import RoundTrip
-from engine.client.client import EquityPoint, LogItem, TradeIssue
+from engine.client.client import EquityPoint, LogItem, RequestRecord, TradeIssue
 from engine.client.executor.executor import Stuck
 from engine.client.oms.order_manager import Blocked
 from engine.client.shared.order_intent import LimitOrder
@@ -35,14 +35,24 @@ from engine.messages.order.report import (
 from engine.messages.order.request import (
     CancelOrder,
     NewOrder,
-    OrderRequest,
     ReplaceOrder,
 )
 from engine.runtime.transport import LOG, REPORT, Bus
 
 _HEADERS = {
     "round_trips": RoundTrip._fields,
-    "orders": ("dt", "order_id", "event", "type", "side", "qty", "price", "reason"),
+    "orders": (
+        "dt",
+        "order_id",
+        "event",
+        "type",
+        "side",
+        "qty",
+        "price",
+        "last_price",
+        "trigger_price",
+        "reason",
+    ),
     "equity": EquityPoint._fields,
     "alerts": ("dt", "kind", "detail"),
 }
@@ -96,44 +106,62 @@ class Recorder:
         else:
             self._on_request(item)
 
-    def _on_request(self, request: OrderRequest) -> None:
-        content = [None] * 4
+    def _on_request(self, record: RequestRecord) -> None:
+        """撤單沒有內容，價格也不記。"""
+        request = record.request
+        fields = {}
         if not isinstance(request, CancelOrder):
             order = request.order
-            content = [
-                order.type.value,
-                order.side.name.lower(),
-                order.qty,
-                order.price,
-            ]
-        event = _EVENTS[type(request)]
-        self._write("orders", (request.dt, request.order_id, event, *content, None))
+            fields = {
+                "type": order.type.value,
+                "side": order.side.name.lower(),
+                "qty": order.qty,
+                "price": order.price,
+                "last_price": record.last_price,
+                "trigger_price": getattr(request, "trigger_price", None),  # 新單才有
+            }
+        self._write_order(
+            dt=request.dt,
+            order_id=request.order_id,
+            event=_EVENTS[type(request)],
+            **fields,
+        )
 
     def _on_blocked(self, blocked: Blocked) -> None:
         """沒有單號。條件單一腳一列。"""
         for order in blocked.order.may_send:
             is_limit = isinstance(order, LimitOrder)
-            row = (
-                blocked.dt,
-                None,
-                "blocked",
-                (OrderType.LIMIT if is_limit else OrderType.MARKET).value,
-                order.side.name.lower(),
-                order.qty,
-                order.price if is_limit else None,
-                blocked.reason,
+            self._write_order(
+                dt=blocked.dt,
+                event="blocked",
+                type=(OrderType.LIMIT if is_limit else OrderType.MARKET).value,
+                side=order.side.name.lower(),
+                qty=order.qty,
+                price=order.price if is_limit else None,
+                reason=blocked.reason,
             )
-            self._write("orders", row)
 
     def _on_report(self, report: OrderReport) -> None:
-        content = [None] * 4
+        fields = {}
         if isinstance(report, OrderFilled):
-            content = [None, report.side.name.lower(), report.qty, report.price]
-        event = _EVENTS[type(report)]
-        reason = getattr(report, "reason", None)  # 被拒的才有
-        self._write("orders", (report.dt, report.order_id, event, *content, reason))
+            fields = {
+                "side": report.side.name.lower(),
+                "qty": report.qty,
+                "price": report.price,
+            }
+        self._write_order(
+            dt=report.dt,
+            order_id=report.order_id,
+            event=_EVENTS[type(report)],
+            reason=getattr(report, "reason", None),  # 被拒的才有
+            **fields,
+        )
 
     # ---- 寫檔 ----
+
+    def _write_order(self, **fields: Any) -> None:
+        """照欄位名字填，沒給的留空。"""
+        self._write("orders", [fields.get(name) for name in _HEADERS["orders"]])
 
     def _write(self, name: str, row: Iterable[Any]) -> None:
         """寫不進去（例如硬碟滿了）就通知一次、不再記，交易不能跟著停。"""
