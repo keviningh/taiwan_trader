@@ -13,7 +13,7 @@ from engine.client.rules.rule import Rule
 from engine.client.rules.strategy_rules import FlatBeforeClose
 from engine.client.strategy import Strategy
 from engine.data_series.inputs import TimeBars
-from engine.gateway.simulation.sim_gateway import SimGateway
+from engine.gateway.sim_gateway import SimGateway
 from engine.messages.market import Status, Trade
 from engine.reference.instrument import Instrument
 from engine.runtime.clock import SimulatedClock

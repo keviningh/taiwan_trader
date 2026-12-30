@@ -300,9 +300,7 @@ engine/
   source/       行情來源；history_loader 補開始之前的 K
     replay/     回測用：照日曆播放、讀 tick 檔和 K 棒檔
     live/       （之後）券商的即時行情
-  gateway/
-    simulation/ 模擬 Gateway：收單、撮合、實際帳戶
-    live/       （之後）券商的 Gateway
+  gateway/      sim_gateway：模擬 Gateway，收單、撮合、實際帳戶；live_gateway：（之後）券商的 Gateway
   client/       策略端。只有一個檔的放在外層：Client、策略的基底、市場資料
     shared/     元件之間傳的資訊：策略想要的單、要做的動作、這一刻的狀況、規則的限制
     oms/        OMS、它手上的單（母單）

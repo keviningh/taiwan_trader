@@ -1,11 +1,6 @@
 # 模擬 Gateway
 
-程式在 `engine/gateway/simulation/`。總覽見 [README.md](README.md)。
-
-## 為什麼 `simulation/` 分在 `gateway/` 裡面
-
-沙盤用即時行情配模擬 Gateway，兩邊都沾到，最外層用模式分的話放哪邊都不對。所以先照元件分，Gateway 底下再分 `simulation/` 和
-`live/`（之後）。兩邊真的共用的才放在 `gateway/` 這一層。
+程式在 `engine/gateway/sim_gateway.py`。總覽見 [README.md](README.md)。
 
 ## `SimGateway`
 
