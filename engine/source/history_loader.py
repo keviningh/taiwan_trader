@@ -60,10 +60,11 @@ class HistoryLoader:
             files = ["day_bars", "m1_bars", "ticks"]
         else:
             files = ["m1_bars", "ticks"]
-        last_day = instrument.calendar.previous_trading_day(before)
         for file in files:
             days = self._readers[file].days(instrument.symbol)
-            if days and days[0] <= last_day <= days[-1]:
+            if not days or days[0] >= before:  # 開始日之前沒有資料
+                continue
+            if instrument.calendar.previous_trading_day(before) <= days[-1]:
                 return file
         return None
 

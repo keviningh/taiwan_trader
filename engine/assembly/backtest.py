@@ -28,8 +28,8 @@ class BacktestConfig(NamedTuple):
 
     reader: TradeReader  # 播放的成交從哪讀
     history: HistoryLoader  # 開始之前的 K 從哪拿
-    first_day: date  # 交易日，兩端都含
-    last_day: date
+    first_day: date | None  # 交易日，兩端都含；None 是有資料的第一天、最後一天
+    last_day: date | None
     slippage_ticks: int  # 市價單往不利的方向滑幾跳
     latency: timedelta  # 跟 Gateway 往來的單程延遲
 
@@ -45,12 +45,11 @@ def build_backtest(
     """`output` 是紀錄寫到哪個資料夾，要是新的；None 是不寫檔。"""
     _check_sections(instrument, [*strategy.rules, *risk_rules])
     _check_reader(strategy, backtest.reader)
+    first_day, last_day = _days(instrument, backtest)
 
     clock = SimulatedClock()
     bus = Bus(clock, backtest.latency)
-    source = ReplaySource(
-        clock, instrument, backtest.reader, backtest.first_day, backtest.last_day
-    )
+    source = ReplaySource(clock, instrument, backtest.reader, first_day, last_day)
     # 券商那邊的帳；`Client` 自己另外有一個
     broker_account = Account(account.initial_capital, instrument, account.fees)
     gateway = SimGateway(
@@ -59,13 +58,25 @@ def build_backtest(
     client = Client(clock, bus, instrument, account, strategy, risk_rules)
 
     history = backtest.history.fetch(
-        instrument, client.market.required(), before=backtest.first_day
+        instrument, client.market.required(), before=first_day
     )
     for name, bars in history.items():
         client.market.load(name, bars)
     if output is not None:
         Recorder(bus, output)  # 訂閱之後由匯流排留著
     return Engine(clock, bus, source, gateway, client)
+
+
+def _days(instrument: Instrument, backtest: BacktestConfig) -> tuple[date, date]:
+    """從哪一天播到哪一天：沒有寫的，換成有資料的第一天、最後一天。"""
+    first_day, last_day = backtest.first_day, backtest.last_day
+    if first_day is None or last_day is None:
+        days = backtest.reader.days(instrument.symbol)
+        if not days:
+            raise ValueError(f"no data for {instrument.symbol}")
+        first_day = first_day or days[0]
+        last_day = last_day or days[-1]
+    return first_day, last_day
 
 
 # ---- 開跑前的檢查：設定對不上就報錯，不然會安靜地跑出錯的結果 ----

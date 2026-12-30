@@ -6,6 +6,7 @@ engine 不認得任何一支策略，也不知道資料放在哪；那些由使�
 
 from common.calendar import TradingCalendar
 from common.products import ProductCatalog
+from common.rollover import RolloverSchedule
 from engine.account import Account
 from engine.assembly.backtest import BacktestConfig, build_backtest
 from engine.client.client import AccountConfig
@@ -62,6 +63,7 @@ __all__ = [
     # 合約與費用
     "ProductCatalog",
     "TradingCalendar",
+    "RolloverSchedule",
     "Instrument",
     "FeePlans",
     # 跑回測
