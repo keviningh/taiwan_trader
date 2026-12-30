@@ -65,9 +65,9 @@ class SimGateway:
 
     def on_data(self, item: Status | Trade) -> None:
         if isinstance(item, Trade):
-            self._last_price = item.price
+            previous, self._last_price = self._last_price, item.price
             if self._is_open():
-                self._match(item)
+                self._match(item, previous)
         elif item.kind is StatusKind.OPEN:
             self._open = item
         elif item.kind is StatusKind.CLOSE:
@@ -75,21 +75,35 @@ class SimGateway:
             self._expire()
             self._publish_snapshot()
 
-    def _match(self, trade: Trade) -> None:
-        """一筆成交撮掛著的單，照接單先後。先發回報，再發帳戶快照。"""
+    def _match(self, trade: Trade, previous: float | None) -> None:
+        """一筆成交撮掛著的單，照接單先後。先發回報，再發帳戶快照。`previous` 是上一筆的價格。"""
         for order_id, order in list(self._book.items()):
-            price = self._fill_price(order, trade)
+            price = self._fill_price(order, trade, previous)
             if price is not None:
                 self._fill(order_id, order, price, trade.trading_date)
 
-    def _fill_price(self, order: Order, trade: Trade) -> float | None:
-        """這張單遇到這一筆，成交在什麼價；不成交回 None。"""
+    def _fill_price(
+        self, order: Order, trade: Trade, previous: float | None
+    ) -> float | None:
+        """
+        這張單遇到這一筆，成交在什麼價；不成交回 None。
+        限價單：上一筆就碰到限價，表示是之後才送到、馬上能成交的，成交在這一筆的價格；不然是掛著等的，成交在限價。
+        """
         if order.type is OrderType.MARKET:
             ticks = self._spec.tick_sizes
             return ticks.step(trade.price, order.side * self._slippage_ticks)
+        if not self._reaches(order, trade.price):
+            return None
+        if previous is None or self._reaches(order, previous):
+            return trade.price
+        return order.price
+
+    @staticmethod
+    def _reaches(order: Order, price: float) -> bool:
+        """這個價格有沒有碰到限價。"""
         if order.side is Side.BUY:
-            return trade.price if trade.price <= order.price else None
-        return trade.price if trade.price >= order.price else None
+            return price <= order.price
+        return price >= order.price
 
     def _fill(
         self, order_id: str, order: Order, price: float, trading_date: date
