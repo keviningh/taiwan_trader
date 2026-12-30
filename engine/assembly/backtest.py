@@ -8,9 +8,8 @@ from typing import NamedTuple
 from engine.account import Account
 from engine.assembly.engine import Engine
 from engine.client.client import AccountConfig, Client, StrategyConfig
-from engine.client.rules.risk_rules import FlatAtExpiry
+from engine.client.rules.before_close import FlatAtExpiry, FlatBeforeClose
 from engine.client.rules.rule import Rule
-from engine.client.rules.strategy_rules import FlatBeforeClose
 from engine.client.strategy import Strategy
 from engine.data_series.inputs import TimeBars
 from engine.gateway.sim_gateway import SimGateway

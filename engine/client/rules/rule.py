@@ -1,21 +1,19 @@
 """
 規則的樣子。規則只判斷、不動手：說這一刻部位只能怎麼動，或不收哪一張單；撤單、平倉由 OMS 做。
 
-規則分兩組，寫法一樣，差在誰決定：
+這裡只有共用的，每一條規則照內容放在旁邊的檔。使用時分兩組，差在誰決定，不是看類別：
 
-    strategy_rules.py   策略的交易規則：這支策略的習慣，可以沒有
-    risk_rules.py       風控：保護資金，策略不能關掉
+    策略的交易規則   這支策略的習慣，可以沒有
+    風控             保護資金，策略不能關掉
 
 兩組同時有限制時照最嚴的，所以風控只會更嚴，策略放寬不了。
 """
 
 import copy
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
-from common.sessions import DatedSection
 from engine.client.shared.order_intent import OrderIntent
-from engine.client.shared.restriction import Limit, Restriction
+from engine.client.shared.restriction import Restriction
 from engine.client.shared.situation import Situation
 
 
@@ -35,42 +33,6 @@ class Rule:
     def next_check(self, s: Situation) -> datetime | None:
         """不靠行情，下一次什麼時候要再看；一定晚於現在。"""
         return None
-
-
-@dataclass(kw_only=True)
-class BeforeClose(Rule):
-    """離收盤多近就開始限制，結算日照那天實際的收盤。套用在哪幾節由子類別決定。"""
-
-    no_new_within: timedelta  # 離收盤這麼近只准減倉
-    flatten_within: timedelta  # 離收盤這麼近就平倉
-
-    def __post_init__(self) -> None:
-        if not timedelta(0) < self.flatten_within <= self.no_new_within:
-            raise ValueError(f"must be 0 < flatten_within <= no_new_within: {self}")
-
-    def limit(self, s: Situation) -> Restriction | None:
-        if s.section is None or not self._applies(s.section):
-            return None
-        left = s.section.closes_at - s.now
-        if left <= self.flatten_within:
-            return Restriction(Limit.FLATTEN, self._tag, "flatten before close")
-        if left <= self.no_new_within:
-            return Restriction(
-                Limit.REDUCE_ONLY, self._tag, "no new position before close"
-            )
-        return None
-
-    def next_check(self, s: Situation) -> datetime | None:
-        if s.section is None or not self._applies(s.section):
-            return None
-        close = s.section.closes_at
-        times = (close - self.no_new_within, close - self.flatten_within)
-        return min((t for t in times if t > s.now), default=None)
-
-    _tag = ""
-
-    def _applies(self, section: DatedSection) -> bool:
-        raise NotImplementedError
 
 
 class RuleSet:

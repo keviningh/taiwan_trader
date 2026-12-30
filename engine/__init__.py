@@ -10,8 +10,9 @@ from engine.account import Account
 from engine.assembly.backtest import BacktestConfig, build_backtest
 from engine.client.client import AccountConfig, StrategyConfig
 from engine.client.market_data import MarketData
-from engine.client.rules.risk_rules import DailyLossLimit, MarginRule, MaxPosition
-from engine.client.rules.strategy_rules import FlatBeforeClose
+from engine.client.rules.before_close import FlatBeforeClose
+from engine.client.rules.daily_loss import DailyLossLimit
+from engine.client.rules.position import MarginRule, MaxPosition
 from engine.client.shared.order_intent import (
     ConditionalOrder,
     Cross,

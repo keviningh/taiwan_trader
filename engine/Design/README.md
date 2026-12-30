@@ -306,7 +306,7 @@ engine/
     shared/     元件之間傳的資訊：策略想要的單、要做的動作、這一刻的狀況、規則的限制
     oms/        OMS、它手上的單（母單）
     executor/   執行器、條件單
-    rules/      規則的基底、策略的交易規則、風控
+    rules/      rule：規則的基底；before_close、position、daily_loss：各種規則
   assembly/     組裝。engine：啟動的順序、行情怎麼分，每種模式共用；backtest：回測選哪些零件；
                 sandbox、live（之後）
 ```

@@ -34,13 +34,15 @@ oms.restriction(s)         # 現在最嚴的限制；是「停」就不問策略
 
 ## 規則
 
-兩組寫法一樣（`Rule`），差在誰決定：
+程式照內容分：`rule.py` 是共用的 `Rule`、`RuleSet`，`before_close.py` 收盤前平倉，`position.py` 部位和保證金，`daily_loss.py` 單日虧損。
 
-| | 策略的交易規則 `strategy_rules.py` | 風控 `risk_rules.py` |
+使用時分兩組，寫法一樣，差在誰決定。一條規則屬於哪一組，看它放在哪個設定，不是看類別：
+
+| | 策略的交易規則（`StrategyConfig.rules`） | 風控（`risk_rules`） |
 |---|---|---|
 | 管什麼 | 這支策略的習慣 | 保護資金，不管是哪支策略 |
 | 可以不設嗎 | 可以，例如留倉的策略不設收盤前平倉 | 策略不能關掉 |
-| 有哪些 | `FlatBeforeClose` | `FlatAtExpiry`、`MaxPosition`、`MarginRule`、`DailyLossLimit` |
+| 通常放什麼 | `FlatBeforeClose` | `FlatAtExpiry`、`MaxPosition`、`MarginRule`、`DailyLossLimit` |
 
 - **策略的交易規則跟策略放在同一份設定，不寫在策略裡**：同一支策略可以換規則跑。也不能寫在 `decide` 裡：K 收完才會問策略，13:40 不一定有 K 收完。
 - **一條規則可以說兩件事**：這一刻的限制（`limit`），或不收哪一張單（`refuse`）。
