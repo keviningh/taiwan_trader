@@ -4,6 +4,7 @@
     /api/runs                  每一次執行：填的參數、指標
     /api/runs/<名字>/alerts    要注意的事
     /api/runs/<名字>/equity    權益和回撤
+    /api/runs/<名字>/returns   每個交易日的累計報酬率
     /api/runs/<名字>/contracts                   跑了哪些合約
     /api/runs/<名字>/contracts/<合約>/trades     成交和來回，有哪些週期可以看
     /api/runs/<名字>/contracts/<合約>/bars/<週期>  K 棒
@@ -27,6 +28,7 @@ from backtest.runs import (
     read_days,
     read_equity,
     read_fills,
+    read_returns,
     read_trips,
 )
 
@@ -56,6 +58,12 @@ def create_app(outputs: Path) -> FastAPI:
         run = finished(name)
         curve = read_equity(outputs / run.name, run.settings["initial_capital"])
         # 幾十萬點，直接轉 JSON，不讓 FastAPI 逐個檢查型別
+        return JSONResponse(curve._asdict())
+
+    @app.get("/api/runs/{name}/returns")
+    def returns(name: str):
+        run = finished(name)
+        curve = read_returns(outputs / run.name, run.settings["initial_capital"])
         return JSONResponse(curve._asdict())
 
     def contracts_of(run: Run) -> list[Contract]:

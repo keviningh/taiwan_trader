@@ -19,6 +19,14 @@ const TEXTS = {
     "還沒有跑過的回測，先執行 run_backtest.py。",
     "No runs yet. Run run_backtest.py first.",
   ],
+  single: ["單次", "Single"],
+  compare: ["比較", "Compare"],
+  start: ["執行", "Start"],
+  ticked: ["勾 2 到 {} 次，已勾 {} 次", "Tick 2 to {} runs, {} ticked"],
+  compare_hint: [
+    "在左邊勾 2 到 {} 次，再按「執行」。",
+    "Tick 2 to {} runs on the left, then press Start.",
+  ],
   wait_for_finish: [
     "這次還沒跑完，或中途停掉了。跑完再回到這個視窗就會更新。",
     "This run has not finished, or was stopped. Come back to this window once it is done.",
@@ -123,6 +131,19 @@ const TEXTS = {
   show_all: ["看全部", "Show all"],
   loading: ["讀取中…", "Loading…"],
   no_equity: ["讀不到權益：{}", "Cannot read the equity curve: {}"],
+
+  // 比較
+  compare_title: ["比較 {} 次回測", "Comparing {} runs"],
+  period_differs: [
+    "期間不一樣，數字不能直接比。",
+    "The periods differ, so the numbers cannot be compared directly.",
+  ],
+  started_at: ["執行於", "Started"],
+  period_name: ["期間", "Period"],
+  different_settings: ["不一樣的設定", "Settings that differ"],
+  same_settings: ["設定都一樣", "All settings are the same"],
+  metrics: ["指標", "Metrics"],
+  returns_title: ["報酬率（每個交易日一點）", "Return (one point per trading day)"],
 
   // 交易分類
   side: ["多空", "Long and short"],

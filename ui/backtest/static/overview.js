@@ -1,19 +1,10 @@
 // 總覽：指標、淨利怎麼來的、要注意的事、權益和回撤。
 
-import {
-  count,
-  el,
-  holding,
-  minute,
-  money,
-  percent,
-  pnlTable,
-  ratio,
-  signed,
-} from "./dom.js";
 import { read } from "./api.js";
+import { el, minute, pnlTable } from "./dom.js";
 import { drawEquity } from "./equity_chart.js";
 import { explain } from "./help.js";
+import { METRICS } from "./metric_list.js";
 import { nameOf, text } from "./text.js";
 
 const SHOWN_ALERTS = 5;
@@ -45,49 +36,20 @@ export async function renderOverview(page, run, signal) {
 }
 
 function tiles(m) {
-  const t = m.trips;
   // `note` 是相關的數字；這個詞的意思滑鼠移過去才顯示
-  const tile = (name, value, note = "") =>
+  const tile = ([name, { value, write, note }]) =>
     explain(
       el(
         "div",
         { class: "tile" },
         el("div", { class: "muted" }, el("span", { class: "term" }, text(name))),
-        el("div", { class: "value" }, value),
-        el("div", { class: "small muted" }, note),
+        el("div", { class: "value" }, write(value(m))),
+        el("div", { class: "small muted" }, note ? note(m) : ""),
       ),
       name,
     );
-  return el(
-    "div",
-    { class: "tiles" },
-    tile(
-      "net_pnl",
-      signed(m.return_rate, percent),
-      text("amount", money(m.net_pnl)),
-    ),
-    tile(
-      "max_drawdown",
-      percent(m.max_drawdown_rate),
-      text("amount", money(m.max_drawdown)),
-    ),
-    tile("sharpe", ratio(m.sharpe)),
-    tile("sortino", ratio(m.sortino)),
-    tile("win_rate", percent(t.win_rate), text("trip_count", count(t.count))),
-    tile("payoff_ratio", ratio(t.payoff_ratio)),
-    tile("profit_factor", ratio(t.profit_factor)),
-    tile(
-      "average_pnl",
-      signed(t.average_pnl, (x) => (x === null ? money(x) : text("amount", money(x)))),
-    ),
-    tile("losing_streak", text("trip_count", count(t.max_losing_streak))),
-    tile("average_holding", holding(t.average_holding)),
-    tile(
-      "days_in_market",
-      count(m.days_in_market),
-      text("total_days", count(m.days)),
-    ),
-  );
+  const shown = Object.entries(METRICS).filter(([name]) => name !== "trips"); // 寫在勝率底下
+  return el("div", { class: "tiles" }, ...shown.map(tile));
 }
 
 function costs(m) {

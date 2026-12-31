@@ -13,6 +13,12 @@
   --loss: #00801a;
   --warning: #fbb315;
   --error: #dc3c3d;
+  /* 比較時一次一個顏色：任兩個都分得開，色盲也是；避開紅、綠，不會被當成賺賠 */
+  --run-1: #0548ab;
+  --run-2: #cd7e1d;
+  --run-3: #9b4ef8;
+  --run-4: #3c9fc9;
+  --run-5: #87156c;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -28,6 +34,11 @@
     --accent: #338ced;
     --gain: #ef5350;
     --loss: #26a69a;
+    --run-1: #0e5ed8;
+    --run-2: #ba9c13;
+    --run-3: #9d92de;
+    --run-4: #97541f;
+    --run-5: #b83196;
   }
 }
 
@@ -100,15 +111,38 @@ aside footer {
   font-size: 11px;
   color: var(--text-secondary);
 }
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 0 16px 8px;
+}
+#start,
+#ticked {
+  margin: 0 16px 8px;
+}
 .run {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   padding: 8px;
   border-radius: 6px;
   text-decoration: none;
 }
 .run:hover,
-.run[aria-current] {
+.run[aria-current],
+.run:has(:checked) {
   background: var(--selected);
+}
+.run input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 4px 0 0;
+}
+.summary {
+  flex: 1;
+  min-width: 0;
 }
 .run .top {
   display: flex;
@@ -311,6 +345,34 @@ details summary {
   color: var(--text-secondary);
 }
 
+/* ---- 比較 ---- */
+
+main > h2:has(+ .card),
+main > p:has(+ .card) {
+  margin-bottom: 16px;
+}
+.data.compare {
+  width: auto; /* 只比兩次時，欄位才不會離太遠 */
+}
+.compare :is(th, td) {
+  min-width: 190px;
+}
+.compare :is(th, td):first-child {
+  min-width: 110px;
+}
+.compare thead th {
+  color: var(--text);
+  vertical-align: top;
+}
+.compare .group th {
+  padding-top: 16px;
+  font-weight: 600;
+  text-align: left;
+}
+.best {
+  font-weight: 700;
+}
+
 /* ---- 圖 ---- */
 
 .chart-head {
@@ -383,6 +445,10 @@ select {
 .periods {
   display: flex;
   gap: 4px;
+}
+button:disabled {
+  color: var(--text-secondary);
+  cursor: default;
 }
 button[aria-pressed="true"] {
   color: var(--surface);

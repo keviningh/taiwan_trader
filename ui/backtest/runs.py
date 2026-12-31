@@ -38,6 +38,13 @@ class EquityCurve(NamedTuple):
     drawdown: list[int]  # 比當時的最高點少多少，元，不是正的
 
 
+class ReturnCurve(NamedTuple):
+    """累計報酬率，每個交易日一點，兩個一樣長。"""
+
+    dates: list[str]  # 例如 2026-07-03
+    return_rates: list[float]  # 那天最後的權益，比初始資金多幾成
+
+
 class Contract(NamedTuple):
     """一段，一個合約。"""
 
@@ -105,6 +112,16 @@ def read_equity(folder: Path, initial_capital: float) -> EquityCurve:
         equity.append(round(now))
         drawdown.append(round(now - peak))
     return EquityCurve(times, equity, drawdown)
+
+
+def read_returns(folder: Path, initial_capital: float) -> ReturnCurve:
+    closes = {  # 同一天留最後一列
+        row["trading_date"]: float(row["equity"])
+        for row in _rows(folder / "equity.csv")
+    }
+    return ReturnCurve(
+        list(closes), [equity / initial_capital - 1 for equity in closes.values()]
+    )
 
 
 def list_contracts(folder: Path, symbol: str) -> list[Contract]:
