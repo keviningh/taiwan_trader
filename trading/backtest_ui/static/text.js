@@ -1,0 +1,127 @@
+// 畫面上的每一句，中文、英文寫在一起。紀錄裡的內容（策略名字、標記、原因）不在這裡，檔案怎麼寫就怎麼顯示。
+
+const LANGUAGES = ["zh-Hant", "en"]; // 跟下面每一句的順序一樣
+
+const TEXTS = {
+  // 外框
+  title: ["回測", "Backtests"],
+  runs: ["跑過的回測", "Past runs"],
+  other_language: ["EN", "中文"], // 按鈕寫的是按下去會變成哪一種
+  charts_by: ["圖表：", "Charts: "],
+  not_finished: ["沒跑完", "unfinished"],
+  started: ["{} 開始跑", "started {}"],
+  no_server: [
+    "連不到伺服器，請確認 run_backtest_ui.py 還開著。",
+    "Cannot reach the server. Is run_backtest_ui.py still running?",
+  ],
+  no_runs: [
+    "還沒有跑過的回測，先執行 run_backtest.py。",
+    "No runs yet. Run run_backtest.py first.",
+  ],
+  wait_for_finish: [
+    "這次還沒跑完，或中途停掉了。跑完再回到這個視窗就會更新。",
+    "This run has not finished, or was stopped. Come back to this window once it is done.",
+  ],
+  overview: ["總覽", "Overview"],
+  breakdown: ["拆開看", "Breakdown"],
+  settings: ["設定", "Settings"],
+
+  // 單位
+  amount: ["{} 元", "{} TWD"],
+  minutes: ["{} 分鐘", "{} min"],
+  days: ["{} 天", "{} days"],
+  trip_count: ["{} 趟", "{} trips"],
+
+  // 指標
+  net_pnl: ["淨利", "Net P&L"],
+  max_drawdown: ["最大回撤", "Max drawdown"],
+  max_drawdown_note: ["{} 元，從最高點掉下來", "{} TWD, down from the peak"],
+  sharpe: ["Sharpe", "Sharpe"],
+  sharpe_note: ["平均報酬 ÷ 波動，年化", "mean return ÷ volatility, yearly"],
+  sortino: ["Sortino", "Sortino"],
+  sortino_note: ["只算賠錢日子的波動", "volatility of losing days only"],
+  win_rate: ["勝率", "Win rate"],
+  payoff_ratio: ["盈虧比", "Payoff"],
+  payoff_ratio_note: ["平均賺 ÷ 平均賠", "average win ÷ average loss"],
+  profit_factor: ["獲利因子", "Profit factor"],
+  profit_factor_note: ["總共賺 ÷ 總共賠", "total won ÷ total lost"],
+  average_pnl: ["平均每趟", "Average trip"],
+  average_pnl_note: ["元，扣掉手續費和稅", "TWD, after commission and tax"],
+  losing_streak: ["最多連賠", "Losing streak"],
+  losing_streak_note: ["沒有賺的都算", "every trip without a profit counts"],
+  average_holding: ["平均持有", "Avg. holding"],
+  average_holding_note: ["進場到出場", "entry to exit"],
+  days_in_market: ["有部位的天數", "Days in market"],
+  days_in_market_note: ["總共 {} 個交易日", "of {} trading days"],
+  trips: ["趟數", "Trips"],
+  pnl: ["損益", "P&L"],
+
+  // 總覽
+  costs_title: ["淨利怎麼來的（元）", "Where the net P&L comes from (TWD)"],
+  before_costs: ["不算成本", "Before costs"],
+  slippage: ["滑價", "Slippage"],
+  commission: ["手續費", "Commission"],
+  tax: ["稅", "Tax"],
+  alerts_title: ["要注意的事", "Alerts"],
+  warning: ["警告", "Warning"],
+  error: ["錯誤", "Error"],
+  more_alerts: ["還有 {} 件", "{} more"],
+  equity_title: ["權益和回撤（元）", "Equity and drawdown (TWD)"],
+  equity: ["權益", "Equity"],
+  drawdown: ["回撤", "Drawdown"],
+  show_all: ["看全部", "Show all"],
+  loading: ["讀取中…", "Loading…"],
+  no_equity: ["讀不到權益：{}", "Cannot read the equity curve: {}"],
+
+  // 拆開看
+  side: ["多空", "Long and short"],
+  long: ["做多", "Long"],
+  short: ["放空", "Short"],
+  section: ["日夜盤（看進場在哪一節）", "Session (of the entry)"],
+  day: ["日盤", "Day"],
+  night: ["夜盤", "Night"],
+  exit_tag: ["出場原因", "Exit reason"],
+  no_tag: ["（沒有標記）", "(no tag)"],
+  month: ["月份（看出場的交易日）", "Month (trading day of the exit)"],
+  old_run: [
+    "這次是加上「拆開看」之前跑的，重跑一次就會有。",
+    "This run is from before the breakdown existed. Run it again to get one.",
+  ],
+  no_trips: ["這次沒有平掉的交易。", "This run has no closed trips."],
+
+  // 設定
+  symbol: ["商品", "Symbol"],
+  first_day: ["從哪個交易日", "First trading day"],
+  last_day: ["到哪個交易日", "Last trading day"],
+  every_day: ["有資料的全部", "all there is data for"],
+  strategy: ["策略", "Strategy"],
+  params: ["策略參數", "Strategy parameters"],
+  risk_plan: ["風控", "Risk plan"],
+  risk_params: ["風控參數", "Risk parameters"],
+  initial_capital: ["初始資金", "Initial capital"],
+  fee_plan: ["手續費方案", "Fee plan"],
+  data: ["成交從哪讀", "Trades read from"],
+  slippage_ticks: ["滑價（tick）", "Slippage (ticks)"],
+  latency: ["單程延遲", "One-way latency"],
+  milliseconds: ["{} 毫秒", "{} ms"],
+};
+
+const saved = LANGUAGES.indexOf(localStorage.getItem("language"));
+let current = saved === -1 ? 0 : saved;
+
+export const language = () => LANGUAGES[current];
+
+/** 換成另一種，記在瀏覽器裡。換完要自己重畫。 */
+export function switchLanguage() {
+  current = 1 - current;
+  localStorage.setItem("language", language());
+}
+
+/** 這一句用現在的語言寫；`values` 照順序填進 `{}`。 */
+export function text(key, ...values) {
+  if (!(key in TEXTS)) throw new Error(`no text named ${key}`);
+  return values.reduce(
+    (sentence, value) => sentence.replace("{}", () => value),
+    TEXTS[key][current],
+  );
+}
