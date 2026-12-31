@@ -33,9 +33,9 @@ class MaCross(Strategy):
         was, now = self._is_above(closes[:-1]), self._is_above(closes)
         position = account.position
         if now and not was and position == 0:
-            return [ReservedOrder(MarketOrder(Side.BUY, self._qty))]
+            return [ReservedOrder(MarketOrder(Side.BUY, self._qty, tag="cross"))]
         if was and not now and position > 0:
-            return [ReservedOrder(MarketOrder(Side.SELL, position))]
+            return [ReservedOrder(MarketOrder(Side.SELL, position, tag="cross"))]
         return []
 
     def _is_above(self, closes: list[float]) -> bool:

@@ -124,7 +124,7 @@ def run_backtest(
 
     for name in _MERGED:
         _merge(output, name, finished)
-    measured = metrics.measure(output, spec.multiplier)
+    measured = metrics.measure(output, spec)
     metrics.save(measured, output)
     print()
     metrics.report(measured)

@@ -4,15 +4,20 @@
 - 每一趟的損益都扣掉手續費和稅。勝率、盈虧比不扣的話會太樂觀，台指期的稅很重。
 - 報酬率一天一個，用每個交易日最後的權益；回撤看每分鐘的權益，盤中掉下去的也算。
 - 沒有東西可以算的是 None，例如沒有交易就沒有勝率。
+- 拆開看：同一批來回照多空、日夜盤、出場原因、月份各分一次，每一組算一樣的統計。
 """
 
 import csv
 import json
 import math
-from collections.abc import Iterator
+from bisect import bisect_left
+from collections import defaultdict
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
+
+from common.products import ProductSpec, Section
 
 METRICS_FILE = "metrics.json"
 
@@ -24,12 +29,22 @@ class TripStats(NamedTuple):
     """一組來回的統計。"""
 
     count: int
+    total_pnl: float
     win_rate: float | None
     payoff_ratio: float | None  # 平均賺多少 ÷ 平均賠多少
     average_pnl: float | None
     profit_factor: float | None  # 總共賺多少 ÷ 總共賠多少
     max_losing_streak: int  # 最多連賠幾趟
     average_holding: timedelta | None
+
+
+class Breakdown(NamedTuple):
+    """同一批來回的四種分法，每種是組名 -> 那一組的統計；沒有來回的組不列。"""
+
+    side: dict[str, TripStats]  # long、short
+    section: dict[str, TripStats]  # 進場在哪一節，例如 day、night
+    exit_tag: dict[str, TripStats]  # 平倉單的標記，沒填的是空字串
+    month: dict[str, TripStats]  # 出場的交易日在哪個月，例如 2026-07
 
 
 class Metrics(NamedTuple):
@@ -48,6 +63,7 @@ class Metrics(NamedTuple):
     days: int
     days_in_market: int  # 有部位或有成交的交易日
     trips: TripStats
+    breakdown: Breakdown
 
 
 class _EquityRow(NamedTuple):
@@ -58,8 +74,8 @@ class _EquityRow(NamedTuple):
     equity: float
 
 
-def measure(folder: Path, multiplier: float) -> Metrics:
-    """`folder` 是一次執行的資料夾；`multiplier` 是一點、一股多少元，算滑價用。"""
+def measure(folder: Path, spec: ProductSpec) -> Metrics:
+    """`folder` 是一次執行的資料夾，`spec` 是跑的那個商品。"""
     settings = json.loads((folder / "settings.json").read_text(encoding="utf-8"))
     initial = settings["initial_capital"]
     curve = [
@@ -75,7 +91,9 @@ def measure(folder: Path, multiplier: float) -> Metrics:
     trips = list(_rows(folder / "round_trips.csv"))
     commission = sum(float(t["commission"]) for t in trips)
     tax = sum(float(t["tax"]) for t in trips)
-    slippage = _slippage(folder, multiplier, curve, is_bar=settings["data"] != "tick")
+    slippage = _slippage(
+        folder, spec.multiplier, curve, is_bar=settings["data"] != "tick"
+    )
     net_pnl = curve[-1].equity - initial
     max_drawdown, max_drawdown_rate = _max_drawdown(initial, curve)
     returns = _daily_returns(initial, curve)
@@ -93,13 +111,13 @@ def measure(folder: Path, multiplier: float) -> Metrics:
         days=len(returns),
         days_in_market=_days_in_market(initial, curve),
         trips=summarize_trips(trips),
+        breakdown=_break_down(trips, curve, spec.session.sections),
     )
 
 
 def save(metrics: Metrics, folder: Path) -> None:
     """時間長度存成秒，跟 `settings.json` 一樣。"""
-    data = metrics._asdict() | {"trips": metrics.trips._asdict()}
-    text = json.dumps(data, indent=2, default=timedelta.total_seconds)
+    text = json.dumps(_plain(metrics), indent=2)
     (folder / METRICS_FILE).write_text(text + "\n", encoding="utf-8")
 
 
@@ -119,6 +137,25 @@ def report(m: Metrics) -> None:
         f"average holding {_holding(t.average_holding)}\n"
         f"in market  {m.days_in_market} of {m.days} days"
     )
+    if t.count:
+        _report_breakdown(m.breakdown)
+
+
+def _report_breakdown(b: Breakdown) -> None:
+    """月份不印，跑好幾年的太長，看 `metrics.json`。"""
+    print(
+        f"\n{'':<20}{'trips':>7}{'pnl':>13}{'win rate':>10}{'payoff':>8}{'average':>10}"
+    )
+    tables = [
+        "\n".join(
+            f"{name or '(no tag)':<20}{t.count:>7,}{t.total_pnl:>13,.0f}"
+            f"{_text(t.win_rate, '.1%'):>10}{_text(t.payoff_ratio, '.2f'):>8}"
+            f"{_text(t.average_pnl, ',.0f'):>10}"
+            for name, t in groups.items()
+        )
+        for groups in (b.side, b.section, b.exit_tag)
+    ]
+    print("\n\n".join(tables))
 
 
 # ---- 每一趟 ----
@@ -142,6 +179,7 @@ def summarize_trips(trips: list[dict[str, str]]) -> TripStats:
         longest = max(longest, streak)
     return TripStats(
         count=len(trips),
+        total_pnl=sum(pnls),
         win_rate=len(wins) / len(trips) if trips else None,
         payoff_ratio=_mean(wins) / _mean(losses) if has_both else None,
         average_pnl=_mean(pnls) if trips else None,
@@ -149,6 +187,46 @@ def summarize_trips(trips: list[dict[str, str]]) -> TripStats:
         max_losing_streak=longest,
         average_holding=sum(holdings, timedelta()) / len(trips) if trips else None,
     )
+
+
+def _break_down(
+    trips: list[dict[str, str]], curve: list[_EquityRow], sections: tuple[Section, ...]
+) -> Breakdown:
+    times = [row.dt for row in curve]
+
+    def month(trip: dict[str, str]) -> str:
+        """出場之後的第一列權益，就是那個交易日的；不能看日期，夜盤算下一個交易日。"""
+        at = bisect_left(times, datetime.fromisoformat(trip["exit_dt"]))
+        return curve[min(at, len(curve) - 1)].trading_date[:7]
+
+    return Breakdown(
+        side=_group(trips, lambda t: "long" if int(t["qty"]) > 0 else "short"),
+        section=_group(
+            trips,
+            lambda t: _section_at(datetime.fromisoformat(t["entry_dt"]), sections),
+        ),
+        exit_tag=_group(trips, lambda t: t["exit_tag"]),
+        month=_group(trips, month),
+    )
+
+
+def _group(
+    trips: list[dict[str, str]], name_of: Callable[[dict[str, str]], str]
+) -> dict[str, TripStats]:
+    """照 `name_of` 分組，每一組各算一次，照組名排。"""
+    groups = defaultdict(list)
+    for trip in trips:
+        groups[name_of(trip)].append(trip)
+    return {name: summarize_trips(groups[name]) for name in sorted(groups)}
+
+
+def _section_at(dt: datetime, sections: tuple[Section, ...]) -> str:
+    """這個時刻在哪一節：最近一次開盤的那一節。"""
+
+    def since_open(section: Section) -> timedelta:
+        return (dt - datetime.combine(dt.date(), section.open)) % timedelta(days=1)
+
+    return min(sections, key=since_open).name
 
 
 # ---- 滑價 ----
@@ -251,6 +329,17 @@ def _mean(values: list[float]) -> float:
 def _rows(path: Path) -> Iterator[dict[str, str]]:
     with path.open(newline="", encoding="utf-8") as file:
         yield from csv.DictReader(file)
+
+
+def _plain(value: Any) -> Any:
+    """轉成 JSON 寫得出來的：有欄位的結構變成 dict，時間長度變成秒。"""
+    if isinstance(value, timedelta):
+        return value.total_seconds()
+    if hasattr(value, "_asdict"):
+        value = value._asdict()
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    return value
 
 
 def _text(value: float | None, spec: str) -> str:

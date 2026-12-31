@@ -44,9 +44,9 @@ class MaCrossIntraday(Strategy):
         was, now = self._is_above(closes[:-1]), self._is_above(closes)
         position = account.position
         if now and not was and position <= 0:
-            return [MarketOrder(Side.BUY, self._qty - position)]
+            return [MarketOrder(Side.BUY, self._qty - position, tag="cross")]
         if was and not now and position >= 0:
-            return [MarketOrder(Side.SELL, self._qty + position)]
+            return [MarketOrder(Side.SELL, self._qty + position, tag="cross")]
         return []
 
     def _is_above(self, closes: list[float]) -> bool:
