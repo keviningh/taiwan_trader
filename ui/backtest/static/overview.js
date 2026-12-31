@@ -53,9 +53,10 @@ function tiles(m) {
 }
 
 function costs(m) {
+  const difference = m.fill_difference ?? null; // 舊的紀錄沒有這一項
   const rows = [
     ["before_costs", m.before_costs],
-    ["slippage", m.slippage === null ? null : -m.slippage],
+    ["fill_difference", difference === null ? null : -difference],
     ["commission", -m.commission],
     ["tax", -m.tax],
     ["net_pnl", m.net_pnl],
@@ -68,9 +69,15 @@ function costs(m) {
       [],
       rows
         .filter(([, pnl]) => pnl !== null)
-        .map(([name, pnl]) => ({ name: text(name), pnl, cells: [] })),
+        .map(([name, pnl]) => ({ name: costName(name), pnl, cells: [] })),
     ),
   );
+}
+
+/** 成交價差跟設定的滑價容易搞混，加上說明。 */
+function costName(name) {
+  if (name !== "fill_difference") return text(name);
+  return explain(el("span", { class: "term" }, text(name)), name);
 }
 
 function alertCard(alerts) {

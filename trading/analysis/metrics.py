@@ -48,12 +48,12 @@ class Breakdown(NamedTuple):
 
 
 class Metrics(NamedTuple):
-    """一次執行的指標。金額是元；滑價、手續費、稅是付出去的，正的是成本。"""
+    """一次執行的指標。金額是元；成交價差、手續費、稅是付出去的，正的是成本。"""
 
     net_pnl: float  # 包括還沒平倉的部位
     return_rate: float  # 除以初始資金
-    before_costs: float  # 不算滑價、手續費、稅的話會是多少
-    slippage: float | None  # 已經在成交價裡，拆出來看的，見 `_slippage`
+    before_costs: float  # 不算成交價差、手續費、稅的話會是多少
+    fill_difference: float | None  # 已經在成交價裡，拆出來看的，見 `_fill_difference`
     commission: float  # 平掉的來回，稅也是
     tax: float
     max_drawdown: float  # 從最高點最多掉多少，負的
@@ -93,7 +93,7 @@ def measure(folder: Path, spec: ProductSpec) -> Metrics:
     trips = list(_rows(folder / "round_trips.csv"))
     commission = sum(float(t["commission"]) for t in trips)
     tax = sum(float(t["tax"]) for t in trips)
-    slippage = _slippage(
+    fill_difference = _fill_difference(
         folder, spec.multiplier, curve, is_bar=settings["data"] != "tick"
     )
     net_pnl = curve[-1].equity - initial
@@ -102,8 +102,8 @@ def measure(folder: Path, spec: ProductSpec) -> Metrics:
     return Metrics(
         net_pnl=net_pnl,
         return_rate=net_pnl / initial,
-        before_costs=net_pnl + (slippage or 0.0) + commission + tax,
-        slippage=slippage,
+        before_costs=net_pnl + (fill_difference or 0.0) + commission + tax,
+        fill_difference=fill_difference,
         commission=commission,
         tax=tax,
         max_drawdown=max_drawdown,
@@ -127,11 +127,12 @@ def save(metrics: Metrics, folder: Path) -> None:
 
 def report(m: Metrics) -> None:
     t = m.trips
-    slippage = "n/a" if m.slippage is None else f"{-m.slippage:z,.0f}"
+    difference = m.fill_difference
+    difference_text = "n/a" if difference is None else f"{-difference:z,.0f}"
     print(
         f"net        {m.net_pnl:,.0f} ({m.return_rate:.1%})\n"
-        f"             before costs {m.before_costs:,.0f}, slippage {slippage}, "
-        f"commission {-m.commission:z,.0f}, tax {-m.tax:z,.0f}\n"
+        f"             before costs {m.before_costs:,.0f}, "
+        f"fill difference {difference_text}, commission {-m.commission:z,.0f}, tax {-m.tax:z,.0f}\n"
         f"drawdown   {m.max_drawdown:,.0f} ({m.max_drawdown_rate:.1%})\n"
         f"ratios     Sharpe {_text(m.sharpe, '.2f')}, Sortino {_text(m.sortino, '.2f')}\n"
         f"trips      {t.count:,}, win rate {_text(t.win_rate, '.1%')}, "
@@ -236,14 +237,15 @@ def _section_at(dt: datetime, sections: tuple[Section, ...]) -> str:
     return min(sections, key=since_open).name
 
 
-# ---- 滑價 ----
+# ---- 成交價差 ----
 
 
-def _slippage(
+def _fill_difference(
     folder: Path, multiplier: float, curve: list[_EquityRow], is_bar: bool
 ) -> float | None:
     """
-    市價單的成交價，比送出時的最新成交價差多少。都不能算是 None。不算的：
+    市價單的成交價，比送出時的最新成交價差多少：設定的滑價，加上等到成交這段時間價格的變動。
+    都不能算是 None。不算的：
 
     - 開盤那一刻送的（預約單）：最新價是上一節的，差的是跳空。
     - 讀 K 棒時，條件單觸發的：最新價是那根的最高或最低點。

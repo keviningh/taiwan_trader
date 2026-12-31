@@ -16,7 +16,7 @@
 - [x] 條件單在 K 棒裡成交在觸發價；讀 K 棒時延遲一定是 0
 - [x] 跟 WonderTrader 對帳（`reconcile/`）：市價、限價、條件單，日內、留倉各一次
 - [x] 風控停下來、解除的紀錄，`alerts.csv` 分層級
-- [x] 績效指標（`trading/analysis/metrics.py`），包括市價單的滑價
+- [x] 績效指標（`trading/analysis/metrics.py`），包括市價單的成交價差
 - [x] 交易分類：多空、日夜盤、出場原因、月份
 - [ ] 回測的 UI（`ui/backtest/`）
   - [x] 看結果：執行清單、總覽、交易分類、設定，中英切換

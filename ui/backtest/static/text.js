@@ -106,7 +106,11 @@ const TEXTS = {
   // 總覽
   costs_title: ["淨利怎麼來的（元）", "Where the net P&L comes from (TWD)"],
   before_costs: ["不算成本", "Before costs"],
-  slippage: ["滑價", "Slippage"],
+  fill_difference: ["成交價差", "Fill difference"],
+  fill_difference_help: [
+    "市價單的成交價，跟送單那一刻的最新價差多少。包括設定的滑價，和等到成交這段時間價格的變動，所以滑價填 0 也會有。",
+    "How far market orders filled from the last price when they were sent. It covers the slippage in the settings plus any price move before the fill, so it is there even with zero slippage.",
+  ],
   commission: ["手續費", "Commission"],
   tax: ["稅", "Tax"],
   alerts_title: ["要注意的事", "Alerts"],
