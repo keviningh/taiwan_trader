@@ -65,27 +65,27 @@ class MarginRule(Rule):
     只有期貨能用：每口原始保證金從商品規格拿，股票沒有。
     """
 
-    no_new_below: float  # 風險指標低於這個：只准減倉，新單也不收（1.0 = 100%）
-    flatten_below: float  # 風險指標低於這個：平倉
+    no_new_ratio: float  # 風險指標低於這個：只准減倉，新單也不收（1.0 = 100%）
+    flatten_ratio: float  # 風險指標低於這個：平倉
 
     def __post_init__(self) -> None:
-        if not 0 < self.flatten_below < self.no_new_below:
-            raise ValueError(f"must be 0 < flatten_below < no_new_below: {self}")
+        if not 0 < self.flatten_ratio < self.no_new_ratio:
+            raise ValueError(f"must be 0 < flatten_ratio < no_new_ratio: {self}")
 
     def limit(self, s: Situation) -> Restriction | None:
         level = self._level(abs(s.position) or 1, s)
         if s.position == 0:
-            if level < self.no_new_below:
-                reason = f"flat, margin level with one contract {level:.1%} is below {self.no_new_below:.1%}, halt"
+            if level < self.no_new_ratio:
+                reason = f"flat, margin level with one contract {level:.1%} is below {self.no_new_ratio:.1%}, halt"
                 return Restriction(Limit.HALT, "margin", reason)
             return None
-        if level < self.flatten_below:
+        if level < self.flatten_ratio:
             reason = (
-                f"margin level {level:.1%} is below {self.flatten_below:.1%}, flatten"
+                f"margin level {level:.1%} is below {self.flatten_ratio:.1%}, flatten"
             )
             return Restriction(Limit.FLATTEN, "margin", reason)
-        if level < self.no_new_below:
-            reason = f"margin level {level:.1%} is below {self.no_new_below:.1%}, no new position"
+        if level < self.no_new_ratio:
+            reason = f"margin level {level:.1%} is below {self.no_new_ratio:.1%}, no new position"
             return Restriction(Limit.REDUCE_ONLY, "margin", reason)
         return None
 
@@ -98,8 +98,8 @@ class MarginRule(Rule):
         if worst is None:
             return ""
         level = self._level(worst, s)
-        if level < self.no_new_below:
-            return f"margin level at worst-case position {worst} is {level:.1%}, below {self.no_new_below:.1%}"
+        if level < self.no_new_ratio:
+            return f"margin level at worst-case position {worst} is {level:.1%}, below {self.no_new_ratio:.1%}"
         return ""
 
     @staticmethod

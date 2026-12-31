@@ -5,13 +5,14 @@
     round_trips.csv   一列一趟平掉的來回
     orders.csv        一列一件委託的事：送出的請求、Gateway 的回報、擋下的單
     equity.csv        一列一次權益：開盤期間每分鐘一次，收盤後一次
-    alerts.csv        一列一件要注意的事：平不掉的單、有問題的成交
+    alerts.csv        一列一件要注意的事：平不掉的單、有問題的成交、風控的限制變了
 
 列的先後是策略端知道的先後；`dt` 是事情發生的時間，回報晚一點才到，所以不一定一列比一列晚。
 """
 
 import csv
 from collections.abc import Iterable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from engine.client.client import EquityPoint, LogItem, RequestRecord, TradeIssue
 from engine.client.executor.executor import Stuck
 from engine.client.oms.order_manager import Blocked
 from engine.client.shared.order_intent import LimitOrder
+from engine.client.shared.restriction import RestrictionChange
 from engine.messages.order.order import OrderType
 from engine.messages.order.report import (
     OrderAccepted,
@@ -54,7 +56,17 @@ _HEADERS = {
         "reason",
     ),
     "equity": EquityPoint._fields,
-    "alerts": ("dt", "kind", "detail"),
+    "alerts": ("dt", "level", "kind", "detail"),
+}
+
+# `alerts.csv` 的 kind -> level：error 是要人處理的，warning 是知道就好，info 只是留紀錄
+_LEVELS = {
+    "stuck": "error",  # 平不掉
+    "flatten": "error",  # 風控：平倉、停、只准減倉、解除
+    "halt": "error",
+    "reduce_only": "warning",
+    "released": "info",
+    "trade_issue": "warning",  # 有問題的成交
 }
 
 # `orders.csv` 的 event；擋下的單是 blocked
@@ -96,11 +108,13 @@ class Recorder:
         elif isinstance(item, EquityPoint):
             self._write("equity", item)
         elif isinstance(item, Stuck):
-            self._write("alerts", (item.dt, "stuck", item.reason))
+            self._write_alert(item.dt, "stuck", item.reason)
         elif isinstance(item, TradeIssue):
             trade = item.trade
             detail = f"{item.reason} (price {trade.price}, volume {trade.volume})"
-            self._write("alerts", (trade.dt, "trade_issue", detail))
+            self._write_alert(trade.dt, "trade_issue", detail)
+        elif isinstance(item, RestrictionChange):
+            self._on_restriction(item)
         elif isinstance(item, Blocked):
             self._on_blocked(item)
         else:
@@ -141,6 +155,13 @@ class Recorder:
                 reason=blocked.reason,
             )
 
+    def _on_restriction(self, change: RestrictionChange) -> None:
+        if change.limit is None:
+            self._write_alert(change.dt, "released", change.tag)
+        else:
+            detail = f"{change.tag}: {change.reason}"
+            self._write_alert(change.dt, change.limit.name.lower(), detail)
+
     def _on_report(self, report: OrderReport) -> None:
         fields = {}
         if isinstance(report, OrderFilled):
@@ -162,6 +183,9 @@ class Recorder:
     def _write_order(self, **fields: Any) -> None:
         """照欄位名字填，沒給的留空。"""
         self._write("orders", [fields.get(name) for name in _HEADERS["orders"]])
+
+    def _write_alert(self, dt: datetime, kind: str, detail: str) -> None:
+        self._write("alerts", (dt, _LEVELS[kind], kind, detail))
 
     def _write(self, name: str, row: Iterable[Any]) -> None:
         """寫不進去（例如硬碟滿了）就通知一次、不再記，交易不能跟著停。"""

@@ -3,7 +3,7 @@
 
 - 成交：條件單有沒有碰到 → 照新的價格再看一次規則 → 合 K，K 收完了問策略。
 - 回報：執行器先看，子單換回母單，它自己處理的不往上報 → 記帳 → 再給 OMS，它才看得到新的部位。
-- OMS 要做的事經過條件單、執行器變成請求，送去 Gateway；送出的請求、平掉的來回、擋下的單、平不掉的通知發到 `log`。
+- OMS 要做的事經過條件單、執行器變成請求，送去 Gateway；送出的請求、平掉的來回、擋下的單、平不掉的通知、風控的限制變了發到 `log`。
 - 收到的行情已經整理過（`MarketCleaner`）；晚到的成交不停，補回 K 或丟掉，發到 `log`。
 - 每次都照 `next_check` 排計時器：到了時間，沒有行情也會再看一次規則。
 - 開盤期間每分鐘記一次權益；收盤後帳戶快照到了再記一次，這時候最後的成交和結算都進帳了。
@@ -22,7 +22,7 @@ from engine.client.market_data import MarketData
 from engine.client.oms.order_manager import Blocked, OmsResult, OrderManager
 from engine.client.rules.rule import Rule, RuleSet
 from engine.client.shared.action import Submit
-from engine.client.shared.restriction import Limit
+from engine.client.shared.restriction import Limit, RestrictionChange
 from engine.client.shared.situation import Situation
 from engine.client.strategy import Strategy
 from engine.messages.account import AccountSnapshot, PositionSettled
@@ -69,7 +69,15 @@ class EquityPoint(NamedTuple):
 
 
 # 發到 `log` 的
-LogItem = RequestRecord | RoundTrip | Blocked | Stuck | TradeIssue | EquityPoint
+LogItem = (
+    RequestRecord
+    | RoundTrip
+    | Blocked
+    | Stuck
+    | RestrictionChange
+    | TradeIssue
+    | EquityPoint
+)
 
 _EQUITY_EVERY = timedelta(minutes=1)
 
@@ -186,7 +194,11 @@ class Client:
     def _review(self) -> None:
         """照現在的狀況再看一次：執行器該再送、再撤的，規則和在外的單。"""
         self._handle_executor(self._executor.review(self._situation()))
-        self._handle_oms(self._oms.review(self._situation()))
+        s = self._situation()
+        self._handle_oms(self._oms.review(s))
+        change = self._oms.risk_change(s)
+        if change is not None:
+            self._log([change])
         self._schedule()
 
     def _situation(self) -> Situation:

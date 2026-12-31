@@ -26,7 +26,11 @@ from engine.client.shared.order_intent import (
     ReservedOrder,
     only_reduces,
 )
-from engine.client.shared.restriction import Limit, Restriction
+from engine.client.shared.restriction import (
+    Limit,
+    Restriction,
+    RestrictionChange,
+)
 from engine.client.shared.situation import Situation
 from engine.messages.order.order import Side
 from engine.messages.order.report import OrderFilled, OrderReport
@@ -64,6 +68,7 @@ class OrderManager:
         self._held: dict[tuple, OrderIntent] = {}
         self._held_position = 0  # 留著的要求是看著哪個部位講的
         self._flat_id = ""  # 最近一張平倉單的單號
+        self._last_risk: Restriction | None = None  # 上次 `risk_change` 看到的限制
 
     # ---- 外面呼叫的 ----
 
@@ -146,6 +151,20 @@ class OrderManager:
         """這一刻最嚴的限制。是停（`HALT`）的話，外面就不問策略。"""
         found = [r for rules in self._rule_sets if (r := rules.strictest(s))]
         return max(found, key=lambda r: r.limit, default=None)
+
+    def risk_change(self, s: Situation) -> RestrictionChange | None:
+        """
+        風控的限制跟上次問的時候比，有變才回傳。級別或規則不同才算，理由裡的數字一直在動。
+        策略自己的規則不算：收盤前平倉是每天都有的正常動作。
+        """
+        _, risk_rules = self._rule_sets
+        was, now = self._last_risk, risk_rules.strictest(s)
+        self._last_risk = now
+        if now is None:
+            return was and RestrictionChange(s.now, None, was.tag, reason="")
+        if was is not None and (was.limit, was.tag) == (now.limit, now.tag):
+            return None
+        return RestrictionChange(s.now, now.limit, now.tag, now.reason)
 
     def next_check(self, s: Situation) -> datetime | None:
         """不靠行情和回報，什麼時候要再叫一次 `review`。"""

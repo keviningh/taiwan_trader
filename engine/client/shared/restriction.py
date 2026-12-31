@@ -2,6 +2,7 @@
 規則這一刻的限制：規則 → OMS。規則只說部位能怎麼動，撤單、平倉由 OMS 做。
 """
 
+from datetime import datetime
 from enum import IntEnum
 from typing import NamedTuple
 
@@ -20,3 +21,12 @@ class Restriction(NamedTuple):
     limit: Limit
     tag: str  # 平倉單帶的標記，交易明細看得出為什麼出場
     reason: str
+
+
+class RestrictionChange(NamedTuple):
+    """風控的限制變了：開始限制、換一級或換一條規則、解除。"""
+
+    dt: datetime
+    limit: Limit | None  # 變成哪一級，None 是解除
+    tag: str  # 哪一條規則；解除時是剛才限制的那一條
+    reason: str  # 解除時是空的

@@ -13,7 +13,7 @@ from engine import MarginRule, MaxLeverage, MaxPosition
 RISK_PLANS: dict[str, dict[type, dict[str, Any]]] = {
     "future": {
         MaxPosition: {"max_position": 1},  # 口
-        MarginRule: {"no_new_below": 1.0, "flatten_below": 0.5},
+        MarginRule: {"no_new_ratio": 1.0, "flatten_ratio": 0.5},
     },
     "stock": {
         MaxPosition: {"max_position": 1000},  # 股

@@ -15,6 +15,7 @@
 
 import csv
 import json
+from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -114,7 +115,11 @@ def run_backtest(
         result = engine.run()
         results[contract] = result
         cash = result.account.cash
-        print(f"{contract}: {len(result.round_trips)} round trips, cash {cash:,.0f}")
+        levels = _count_alerts(_folder(output, contract))
+        print(
+            f"{contract}: {len(result.round_trips)} round trips, cash {cash:,.0f}, "
+            f"{levels['warning']} warnings, {levels['error']} errors"
+        )
 
     for name in _MERGED:
         _merge(output, name, list(results))
@@ -193,6 +198,12 @@ def _merge(output: Path, name: str, contracts: list[str]) -> None:
                 if i == 0:
                     writer.writerow(["symbol", *header])
                 writer.writerows([contract, *row] for row in rows)
+
+
+def _count_alerts(folder: Path) -> Counter[str]:
+    """這一段要注意的事，每個層級各有幾件；是什麼事看 `alerts.csv`。"""
+    with (folder / "alerts.csv").open(newline="", encoding="utf-8") as file:
+        return Counter(row["level"] for row in csv.DictReader(file))
 
 
 def _report(results: list) -> None:
