@@ -1,5 +1,5 @@
 """
-讀跑過的回測，給網頁用。只讀不改。一次執行一個資料夾，裡面有什麼見 `runners/backtest.py`。
+讀跑過的回測，給網頁用。只讀不改。一次執行一個資料夾，裡面有什麼見 `trading/runners/backtest.py`。
 """
 
 import csv

@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backtest_ui.runs import Run, find_run, list_runs, read_alerts, read_equity
+from backtest.runs import Run, find_run, list_runs, read_alerts, read_equity
 
 _STATIC = Path(__file__).parent / "static"
 

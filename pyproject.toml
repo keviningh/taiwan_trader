@@ -6,7 +6,7 @@
 #   核心引擎   backtest/{engine,account,metrics,compare,config}.py
 #              零第三方依賴，純標準函式庫。0.1 / 0.2 的測試只需要 dev 這組。
 #   plot       backtest/analysis/report.py  需要 matplotlib + numpy
-#   ui         trading/backtest_ui/           需要 fastapi + uvicorn
+#   ui         ui/                             需要 fastapi + uvicorn
 #   wt         reconcile/、backtest_wt/、market_updater/、tools/  需要 wtpy + requests
 #
 # 版本下限寫的是「開發當下實測可用的版本」，不是查證過的最低相容版本。真的需要往下
@@ -58,3 +58,4 @@ addopts = "-q"
 "backtest/verify_futures.py" = ["E402"]
 "backtest/verify_stock.py" = ["E402"]
 "reconcile/run_reconcile.py" = ["E402"]
+"ui/run_backtest_ui.py" = ["E402"]

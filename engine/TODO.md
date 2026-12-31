@@ -18,7 +18,7 @@
 - [x] 風控停下來、解除的紀錄，`alerts.csv` 分層級
 - [x] 績效指標（`trading/analysis/metrics.py`），包括市價單的滑價
 - [x] 績效拆開看：多空、日夜盤、出場原因、月份
-- [ ] 回測的 UI（`trading/backtest_ui/`）
+- [ ] 回測的 UI（`ui/backtest/`）
   - [x] 看結果：執行清單、總覽、拆開看、設定，中英切換
   - [x] 風控警告：`alerts.csv` 的規則和原因分成兩欄，畫面改成表格
   - [ ] K 線與交易：K 線、買賣點、交易明細
