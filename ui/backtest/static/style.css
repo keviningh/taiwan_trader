@@ -200,6 +200,29 @@ main h2 {
   padding-left: 0;
   text-align: left;
 }
+/* 有說明的詞，滑鼠移過去會出現 `.help` */
+.term {
+  display: inline-block; /* 換成兩行時，整塊都感應得到 */
+  text-decoration: underline dotted var(--baseline);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.tile {
+  cursor: help;
+}
+.help {
+  position: fixed;
+  z-index: 10;
+  width: max-content; /* 不然靠右時會被擠窄 */
+  max-width: 300px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--surface);
+  background: var(--text);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
 .table-scroll {
   overflow-x: auto;
 }

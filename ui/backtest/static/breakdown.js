@@ -1,6 +1,7 @@
 // 拆開看：同一批來回照四種分法各分一次，每一組算一樣的統計。
 
 import { count, el, holding, money, percent, pnlTable, ratio } from "./dom.js";
+import { explain } from "./help.js";
 import { nameOf, text } from "./text.js";
 
 // 四種分法，和裡面要換成人話的組名；其他的照紀錄裡寫的
@@ -19,6 +20,8 @@ const HEADERS = [
   "losing_streak",
   "average_holding",
 ];
+
+const header = (name) => explain(el("span", { class: "term" }, text(name)), name);
 
 export function renderBreakdown(page, run) {
   const { breakdown, trips } = run.metrics;
@@ -49,7 +52,7 @@ export function renderBreakdown(page, run) {
         "section",
         { class: "card" },
         el("h3", {}, text(grouping)),
-        pnlTable(HEADERS.map((name) => text(name)), rows),
+        pnlTable(HEADERS.map(header), rows),
       ),
     );
   }

@@ -12,6 +12,7 @@ import {
   signed,
 } from "./dom.js";
 import { drawEquity } from "./equity_chart.js";
+import { explain } from "./help.js";
 import { nameOf, text } from "./text.js";
 
 const SHOWN_ALERTS = 5;
@@ -43,13 +44,17 @@ export async function renderOverview(page, run, signal) {
 
 function tiles(m) {
   const t = m.trips;
-  const tile = (name, value, note = text(`${name}_note`)) =>
-    el(
-      "div",
-      { class: "tile" },
-      el("div", { class: "muted" }, text(name)),
-      el("div", { class: "value" }, value),
-      el("div", { class: "small muted" }, note),
+  // `note` 是相關的數字；這個詞的意思滑鼠移過去才顯示
+  const tile = (name, value, note = "") =>
+    explain(
+      el(
+        "div",
+        { class: "tile" },
+        el("div", { class: "muted" }, el("span", { class: "term" }, text(name))),
+        el("div", { class: "value" }, value),
+        el("div", { class: "small muted" }, note),
+      ),
+      name,
     );
   return el(
     "div",
@@ -62,20 +67,23 @@ function tiles(m) {
     tile(
       "max_drawdown",
       percent(m.max_drawdown_rate),
-      text("max_drawdown_note", money(m.max_drawdown)),
+      text("amount", money(m.max_drawdown)),
     ),
     tile("sharpe", ratio(m.sharpe)),
     tile("sortino", ratio(m.sortino)),
     tile("win_rate", percent(t.win_rate), text("trip_count", count(t.count))),
     tile("payoff_ratio", ratio(t.payoff_ratio)),
     tile("profit_factor", ratio(t.profit_factor)),
-    tile("average_pnl", signed(t.average_pnl, money)),
+    tile(
+      "average_pnl",
+      signed(t.average_pnl, (x) => (x === null ? money(x) : text("amount", money(x)))),
+    ),
     tile("losing_streak", text("trip_count", count(t.max_losing_streak))),
     tile("average_holding", holding(t.average_holding)),
     tile(
       "days_in_market",
       count(m.days_in_market),
-      text("days_in_market_note", count(m.days)),
+      text("total_days", count(m.days)),
     ),
   );
 }

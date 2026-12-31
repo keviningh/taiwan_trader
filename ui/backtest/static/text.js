@@ -32,28 +32,65 @@ const TEXTS = {
   days: ["{} 天", "{} days"],
   trip_count: ["{} 趟", "{} trips"],
 
-  // 指標
+  // 指標；`_help` 是這個詞的意思，滑鼠移過去才顯示
   net_pnl: ["淨利", "Net P&L"],
+  net_pnl_help: [
+    "總共賺賠多少，扣掉手續費和稅，包括還沒平倉的部位。百分比是除以初始資金。",
+    "Everything won and lost, after commission and tax, open position included. The percentage is of the initial capital.",
+  ],
   max_drawdown: ["最大回撤", "Max drawdown"],
-  max_drawdown_note: ["{} 元，從最高點掉下來", "{} TWD, down from the peak"],
-  sharpe: ["Sharpe", "Sharpe"],
-  sharpe_note: ["平均報酬 ÷ 波動，年化", "mean return ÷ volatility, yearly"],
-  sortino: ["Sortino", "Sortino"],
-  sortino_note: ["只算賠錢日子的波動", "volatility of losing days only"],
+  max_drawdown_help: [
+    "權益從最高點往下掉，最多掉了多少，看的是中間最慘會賠多少。百分比是除以那個最高點。",
+    "The deepest fall of the equity from a peak: how bad it got on the way. The percentage is of that peak.",
+  ],
+  sharpe: ["夏普比率", "Sharpe ratio"],
+  sharpe_help: [
+    "Sharpe ratio：平均每天的報酬 ÷ 每天報酬上下跳的幅度，換算成一年。越高代表賺得越穩，負的是賠錢。",
+    "Average daily return ÷ how much the daily returns jump around, scaled to a year. Higher is steadier; negative means a loss.",
+  ],
+  sortino: ["索丁諾比率", "Sortino ratio"],
+  sortino_help: [
+    "Sortino ratio：跟夏普比率一樣，但只算賠錢那幾天的波動，大賺的日子不會被當成風險。",
+    "Like the Sharpe ratio, but only losing days count as volatility, so big winning days are not treated as risk.",
+  ],
   win_rate: ["勝率", "Win rate"],
+  win_rate_help: [
+    "有賺錢的趟數 ÷ 全部的趟數，扣掉手續費和稅之後算。",
+    "Trips that made money ÷ all trips, after commission and tax.",
+  ],
   payoff_ratio: ["盈虧比", "Payoff"],
-  payoff_ratio_note: ["平均賺 ÷ 平均賠", "average win ÷ average loss"],
+  payoff_ratio_help: [
+    "賺錢的那些趟平均賺多少 ÷ 賠錢的那些趟平均賠多少。",
+    "Average gain of the winning trips ÷ average loss of the losing trips.",
+  ],
   profit_factor: ["獲利因子", "Profit factor"],
-  profit_factor_note: ["總共賺 ÷ 總共賠", "total won ÷ total lost"],
+  profit_factor_help: [
+    "總共賺的 ÷ 總共賠的。大於 1 才是賺錢。",
+    "Total gains ÷ total losses. Above 1 means a profit.",
+  ],
   average_pnl: ["平均每趟", "Average trip"],
-  average_pnl_note: ["元，扣掉手續費和稅", "TWD, after commission and tax"],
+  average_pnl_help: [
+    "平均一趟賺賠多少元，扣掉手續費和稅。",
+    "Average profit or loss of one trip in TWD, after commission and tax.",
+  ],
   losing_streak: ["最多連賠", "Losing streak"],
-  losing_streak_note: ["沒有賺的都算", "every trip without a profit counts"],
+  losing_streak_help: [
+    "最多連續幾趟沒有賺錢，剛好打平的也算。",
+    "The most trips in a row that made no money. Breaking even counts as no money.",
+  ],
   average_holding: ["平均持有", "Avg. holding"],
-  average_holding_note: ["進場到出場", "entry to exit"],
+  average_holding_help: ["一趟從進場到出場，平均多久。", "Average time from entry to exit."],
   days_in_market: ["有部位的天數", "Days in market"],
-  days_in_market_note: ["總共 {} 個交易日", "of {} trading days"],
+  days_in_market_help: [
+    "有部位、或當天有成交的交易日。",
+    "Trading days with a position or a fill.",
+  ],
+  total_days: ["總共 {} 個交易日", "of {} trading days"],
   trips: ["趟數", "Trips"],
+  trips_help: [
+    "進場到出場算一趟，分批平倉會算成好幾趟。",
+    "One entry to one exit. A position closed in parts counts as several trips.",
+  ],
   pnl: ["損益", "P&L"],
 
   // 總覽
