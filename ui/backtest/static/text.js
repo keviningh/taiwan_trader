@@ -16,13 +16,15 @@ const TEXTS = {
     "Cannot reach the server. Is run_backtest_ui.py still running?",
   ],
   no_runs: [
-    "還沒有跑過的回測，先執行 run_backtest.py。",
-    "No runs yet. Run run_backtest.py first.",
+    "還沒有跑過的回測，先到「跑回測」跑一次。",
+    "No runs yet. Start one under New run.",
   ],
-  single: ["單次", "Single"],
+  new_run: ["跑回測", "New run"],
+  results: ["回測結果", "Results"],
   compare: ["比較", "Compare"],
   start: ["執行", "Start"],
   ticked: ["勾 2 到 {} 次，已勾 {} 次", "Tick 2 to {} runs, {} ticked"],
+  copy_hint: ["點哪一次，就帶入那次的設定", "Click a run to copy its settings"],
   compare_hint: [
     "在左邊勾 2 到 {} 次，再按「執行」。",
     "Tick 2 to {} runs on the left, then press Start.",
@@ -135,6 +137,31 @@ const TEXTS = {
   show_all: ["看全部", "Show all"],
   loading: ["讀取中…", "Loading…"],
   no_equity: ["讀不到權益：{}", "Cannot read the equity curve: {}"],
+
+  // 跑回測；欄位的名字跟「設定」共用
+  no_options: ["讀不到可以選的項目：{}", "Cannot read the options: {}"],
+  no_data: [
+    "storage 裡沒有行情資料，先用 market_updater 下載。",
+    "There is no market data in storage. Download some with market_updater first.",
+  ],
+  whole_product: ["{}（每個合約接著跑）", "{} (every contract in turn)"],
+  bars_m1: ["1 分 K", "1-min bars"],
+  bars_d: ["日 K", "Daily bars"],
+  ticks: ["逐筆", "Ticks"],
+  data_days: [
+    "資料從 {} 到 {}，日期空白就是全部。",
+    "Data covers {} to {}. Leave the days empty for all of it.",
+  ],
+  capital: ["初始資金（元）", "Initial capital (TWD)"],
+  latency_ms: ["單程延遲（毫秒）", "One-way latency (ms)"],
+  latency_only_tick: ["讀逐筆才能填", "Only when reading ticks"],
+  stop: ["停止", "Stop"],
+  job_running: ["正在跑", "Running"],
+  job_done: ["跑完了。", "Finished."],
+  see_result: ["看結果", "See the result"],
+  job_stopped: ["停掉了。", "Stopped."],
+  job_failed: ["沒有跑完：{}", "The run failed: {}"],
+  job_details: ["印出來的全部", "Everything it printed"],
 
   // 比較
   compare_title: ["比較 {} 次回測", "Comparing {} runs"],

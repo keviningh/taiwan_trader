@@ -12,7 +12,7 @@
 | `data_series/indicators/` | 指標的公式：`kd`、`macd`、`rsi`，一個一檔 |
 | `messages/market.py` | `Bar`：收完的一根，純資料 |
 
-**合 K 跟給策略看分開**：`data_series/` 是共用的，不認得策略，行情來源、之後的 UI 也能用同一套規則合 K。`MarketData` 只給一支策略用，
+**合 K 跟給策略看分開**：`data_series/` 是共用的，不認得策略，行情來源、UI 也用同一套規則合 K。`MarketData` 只給一支策略用，
 決定要哪幾種、什麼時候叫它。
 
 ## 策略怎麼宣告

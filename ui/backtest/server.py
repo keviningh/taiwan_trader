@@ -8,16 +8,23 @@
     /api/runs/<名字>/contracts                   跑了哪些合約
     /api/runs/<名字>/contracts/<合約>/trades     成交和來回，有哪些週期可以看
     /api/runs/<名字>/contracts/<合約>/bars/<週期>  K 棒
+    /api/options               跑回測可以選什麼
+    /api/job                   從網頁跑的那一次：GET 進度、POST 開始、DELETE 停止
     其他                        `static/` 裡的網頁
 """
 
+from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backtest.bars import find_periods, read_bars
+from backtest.job import Job
+from backtest.options import Options, read_options
 from backtest.runs import (
     Contract,
     Run,
@@ -37,7 +44,14 @@ _STATIC = Path(__file__).parent / "static"
 
 def create_app(outputs: Path) -> FastAPI:
     """`outputs` 是放每一次執行的資料夾。"""
-    app = FastAPI()
+    job = Job()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        job.stop()  # 網頁關掉，正在跑的也停，不留在背景
+
+    app = FastAPI(lifespan=lifespan)
 
     def finished(name: str) -> Run:
         run = find_run(outputs, name)
@@ -97,6 +111,28 @@ def create_app(outputs: Path) -> FastAPI:
             raise HTTPException(404, f"{found.symbol} has no {period} bars")
         columns = read_bars(found.symbol, period, *read_days(folder))
         return JSONResponse(columns._asdict())
+
+    @app.get("/api/options")
+    def options() -> Options:
+        return read_options()
+
+    @app.get("/api/job")
+    def job_status():
+        return job.status()._asdict()
+
+    @app.post("/api/job")
+    def start_job(settings: dict[str, Any]):
+        if not job.start(settings):
+            raise HTTPException(409, "a backtest is already running")
+        return job.status()._asdict()
+
+    @app.delete("/api/job")
+    def stop_job():
+        job.stop()
+        return job.status()._asdict()
+
+    # 別的網站不能換個名字連進來，叫這台電腦跑東西
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.middleware("http")
     async def revalidate(request: Request, call_next):

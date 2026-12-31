@@ -59,3 +59,4 @@ addopts = "-q"
 "backtest/verify_stock.py" = ["E402"]
 "reconcile/run_reconcile.py" = ["E402"]
 "ui/run_backtest_ui.py" = ["E402"]
+"ui/backtest/run_job.py" = ["E402"]
