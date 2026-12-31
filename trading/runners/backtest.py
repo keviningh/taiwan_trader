@@ -10,7 +10,7 @@
 
 - 前一段剩下的現金是下一段的初始資金；策略每一段建一份新的，不帶之前的狀態。
 - 每次執行一個資料夾：這次填的參數（`settings.json`，開跑前就寫好）、每一段的紀錄各一個資料夾；
-  全部跑完，來回和權益再各合併一份，前面多一欄合約（單號每一段都從 1 開始）。
+  全部跑完，來回和權益再各合併一份，前面多一欄合約（單號每一段都從 1 開始），最後算績效指標（`metrics.json`）。
 """
 
 import csv
@@ -20,6 +20,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from analysis import metrics
 from risk_plans import RISK_PLANS
 from runners.months import split_months
 from strategies.registry import STRATEGIES
@@ -93,7 +94,7 @@ def run_backtest(
 
     output = OUTPUTS / f"{strategy}_{symbol}_{datetime.now():%Y%m%d_%H%M%S}"
     cash = initial_capital
-    results = {}
+    finished = []  # 跑完的合約
     for contract, (first, last) in spans.items():
         engine = build_backtest(
             instrument=Instrument(contract, spec, calendar),
@@ -110,10 +111,10 @@ def run_backtest(
             ),
             output=_folder(output, contract),
         )
-        if not results:  # 第一段建得起來，設定就沒問題，才留下紀錄
+        if not finished:  # 第一段建得起來，設定就沒問題，才留下紀錄
             _save(settings, output)
         result = engine.run()
-        results[contract] = result
+        finished.append(contract)
         cash = result.account.cash
         levels = _count_alerts(_folder(output, contract))
         print(
@@ -122,8 +123,11 @@ def run_backtest(
         )
 
     for name in _MERGED:
-        _merge(output, name, list(results))
-    _report(list(results.values()))
+        _merge(output, name, finished)
+    measured = metrics.measure(output, spec.multiplier)
+    metrics.save(measured, output)
+    print()
+    metrics.report(measured)
     return output
 
 
@@ -204,14 +208,3 @@ def _count_alerts(folder: Path) -> Counter[str]:
     """這一段要注意的事，每個層級各有幾件；是什麼事看 `alerts.csv`。"""
     with (folder / "alerts.csv").open(newline="", encoding="utf-8") as file:
         return Counter(row["level"] for row in csv.DictReader(file))
-
-
-def _report(results: list) -> None:
-    accounts = [r.account for r in results]
-    print(
-        f"{sum(len(r.round_trips) for r in results)} round trips, "
-        f"gross {sum(a.realized for a in accounts):,.0f}, "
-        f"commission {sum(a.commission for a in accounts):,.0f}, "
-        f"tax {sum(a.tax for a in accounts):,.0f}, "
-        f"cash {accounts[-1].cash:,.0f}, position {accounts[-1].position}"
-    )
