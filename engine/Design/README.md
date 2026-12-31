@@ -267,12 +267,7 @@ ui/
 
 ## 預約單
 
-日 K 收完時已經收盤，要等下一節開盤才能下單。策略收盤後給 `ReservedOrder`，OMS 留著，開盤那一刻當成一般的單送出。
-
-- **開盤後才送，不在開盤前送去交易所**：盤中的規則就夠用，Gateway 開盤前也不用收單。代價是不參加開盤的集合競價，成交在開盤之後的
-  價格；台指期的 tick 量過，開盤第一筆跟下一秒平均差約 0.06%。
-- **「下一節」是下一次開盤**：股票是隔天 09:00；台指期日盤 13:45 收盤後，是 15:00 的夜盤。
-- **要明確寫成預約單**：收盤後給的一般單會擋下，不會自己留到下一節。日內策略最後一根 K 的訊號，不該隔一節才成交。
+見 [oms.md](../../docs/engine/oms.md)。
 
 ### 參加開盤的集合競價（之後做）
 
@@ -313,7 +308,7 @@ ui/
 | 執行器 | 把一張單做完：轉成交易所收的單，平倉單分批、沒成交再送，撤單被拒再撤。之後停損也補送、切單 |
 | Client 的帳戶 `Account` | 自己的部位、損益、費用，從成交回報算出來，由 `Client` 記，策略只能看。只留現在的狀態，平掉的來回交出去，發到 `log`；當沖看交易日 |
 
-策略和 `Client` 的細節見 [strategy.md](strategy.md)；`MarketData` 見 [market-data.md](../../docs/engine/market-data.md)；OMS、兩組規則、條件單、執行器見 [oms.md](oms.md)。
+策略和 `Client` 的細節見 [strategy.md](../../docs/engine/strategy.md)；`MarketData` 見 [market-data.md](../../docs/engine/market-data.md)；OMS 見 [oms.md](../../docs/engine/oms.md)；規則見 [rules.md](../../docs/engine/rules.md)；條件單、執行器見 [executor.md](../../docs/engine/executor.md)。
 
 帳戶怎麼算、怎麼跟券商核對，見 [account.md](../../docs/engine/account.md)。
 
