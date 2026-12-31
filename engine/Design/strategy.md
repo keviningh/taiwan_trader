@@ -68,7 +68,7 @@ STRATEGIES = {
 | 來一份帳戶快照、到期結算 | `_on_account` | 快照：跟自己帳戶的部位、現金核對，收盤後的再記一次權益；結算：把剩下的部位結掉 |
 | 開盤期間每分鐘 | `_on_equity_time` | 記一次權益，只記錄，不影響決定 |
 
-收到的行情已經由 `MarketCleaner` 整理過（見 [source.md](source.md)），這裡不再檢查。
+收到的行情已經由 `MarketCleaner` 整理過（見 [source.md](../../docs/engine/source.md)），這裡不再檢查。
 
 OMS 的結果都走 `_handle_oms`：條件單 → 執行器。執行器的結果都走 `_handle_executor`：請求先送去 Gateway，再記錄，最後用 `_report_up` 處理回報。送出的請求、平掉的來回、擋下的單、平不掉的通知、風控的限制變了、有問題的成交、權益發到 `log`。
 
