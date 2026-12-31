@@ -66,6 +66,18 @@ const TEXTS = {
   warning: ["警告", "Warning"],
   error: ["錯誤", "Error"],
   more_alerts: ["還有 {} 件", "{} more"],
+  time: ["時間", "Time"],
+  contract: ["合約", "Contract"],
+  kind: ["發生什麼", "What happened"],
+  rule: ["規則", "Rule"],
+  detail: ["原因", "Reason"],
+  reduce_only: ["只准減倉", "Reduce only"],
+  halt: ["停止交易", "Trading stopped"],
+  flatten: ["平倉", "Position closed"],
+  stuck: ["平不掉", "Cannot close"],
+  trade_issue: ["有問題的成交", "Bad market data"],
+  margin: ["保證金", "Margin"],
+  daily_loss: ["單日虧損", "Daily loss"],
   equity_title: ["權益和回撤（元）", "Equity and drawdown (TWD)"],
   equity: ["權益", "Equity"],
   drawdown: ["回撤", "Drawdown"],
@@ -125,3 +137,6 @@ export function text(key, ...values) {
     TEXTS[key][current],
   );
 }
+
+/** 紀錄裡的名字換成人話：`names` 是紀錄裡的名字 -> 上面的 key，沒列的照原樣。 */
+export const nameOf = (names, raw) => (raw in names ? text(names[raw]) : raw);

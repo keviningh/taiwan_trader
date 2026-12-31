@@ -25,7 +25,8 @@ class Alert(NamedTuple):
     contract: str  # 哪一段，例如 202611
     dt: str
     level: str
-    kind: str
+    kind: str  # 發生什麼
+    rule: str  # 哪條風控規則，不是規則造成的是空的
     detail: str
 
 
@@ -56,7 +57,8 @@ def read_alerts(folder: Path) -> list[Alert]:
     for path in sorted(folder.glob("*/alerts.csv")):
         for row in _rows(path):
             if row["level"] != "info":
-                alerts.append(Alert(path.parent.name, **row))
+                # 以前跑的沒有 rule 這一欄，寫在 detail 前面
+                alerts.append(Alert(path.parent.name, **{"rule": "", **row}))
     return alerts
 
 

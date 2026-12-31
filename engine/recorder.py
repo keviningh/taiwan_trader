@@ -56,7 +56,8 @@ _HEADERS = {
         "reason",
     ),
     "equity": EquityPoint._fields,
-    "alerts": ("dt", "level", "kind", "detail"),
+    # kind 是發生什麼；rule 是哪條風控規則，不是規則造成的留空；detail 是原因
+    "alerts": ("dt", "level", "kind", "rule", "detail"),
 }
 
 # `alerts.csv` 的 kind -> level：error 是要人處理的，warning 是知道就好，info 只是留紀錄
@@ -156,11 +157,8 @@ class Recorder:
             )
 
     def _on_restriction(self, change: RestrictionChange) -> None:
-        if change.limit is None:
-            self._write_alert(change.dt, "released", change.tag)
-        else:
-            detail = f"{change.tag}: {change.reason}"
-            self._write_alert(change.dt, change.limit.name.lower(), detail)
+        kind = "released" if change.limit is None else change.limit.name.lower()
+        self._write_alert(change.dt, kind, change.reason, rule=change.tag)
 
     def _on_report(self, report: OrderReport) -> None:
         fields = {}
@@ -184,8 +182,10 @@ class Recorder:
         """照欄位名字填，沒給的留空。"""
         self._write("orders", [fields.get(name) for name in _HEADERS["orders"]])
 
-    def _write_alert(self, dt: datetime, kind: str, detail: str) -> None:
-        self._write("alerts", (dt, _LEVELS[kind], kind, detail))
+    def _write_alert(
+        self, dt: datetime, kind: str, detail: str, rule: str = ""
+    ) -> None:
+        self._write("alerts", (dt, _LEVELS[kind], kind, rule, detail))
 
     def _write(self, name: str, row: Iterable[Any]) -> None:
         """寫不進去（例如硬碟滿了）就通知一次、不再記，交易不能跟著停。"""

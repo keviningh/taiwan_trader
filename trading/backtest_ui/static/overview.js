@@ -12,9 +12,18 @@ import {
   signed,
 } from "./dom.js";
 import { drawEquity } from "./equity_chart.js";
-import { text } from "./text.js";
+import { nameOf, text } from "./text.js";
 
 const SHOWN_ALERTS = 5;
+// 紀錄裡的名字 -> 畫面上的；自己多寫的規則沒列在這裡，照紀錄裡的顯示
+const ALERT_KINDS = {
+  reduce_only: "reduce_only",
+  halt: "halt",
+  flatten: "flatten",
+  stuck: "stuck",
+  trade_issue: "trade_issue",
+};
+const ALERT_RULES = { margin: "margin", daily_loss: "daily_loss" };
 
 export async function renderOverview(page, run, signal) {
   const alerts = el("div");
@@ -93,28 +102,44 @@ function costs(m) {
 }
 
 function alertCard(alerts) {
-  const line = (a) =>
-    el(
-      "div",
-      { class: "alert" },
-      el(
-        "span",
-        {},
-        el("span", { class: `icon ${a.level}` }, a.level === "error" ? "✖" : "▲"),
-        text(a.level),
-      ),
-      el("span", {}, minute(a.dt)),
-      el("span", { class: "muted" }, a.contract),
-      el("span", {}, `${a.kind}: ${a.detail}`),
-    );
   const rest = alerts.slice(SHOWN_ALERTS);
   return el(
     "section",
     { class: "card" },
     el("h3", {}, text("alerts_title")),
-    ...alerts.slice(0, SHOWN_ALERTS).map(line),
+    alertTable(alerts.slice(0, SHOWN_ALERTS)),
     rest.length
-      ? el("details", {}, el("summary", {}, text("more_alerts", rest.length)), ...rest.map(line))
+      ? el("details", {}, el("summary", {}, text("more_alerts", rest.length)), alertTable(rest))
       : null,
+  );
+}
+
+function alertTable(alerts) {
+  const row = (a) =>
+    el(
+      "tr",
+      {},
+      el(
+        "td",
+        {},
+        el("span", { class: `icon ${a.level}` }, a.level === "error" ? "✖" : "▲"),
+        text(a.level),
+      ),
+      el("td", {}, minute(a.dt)),
+      el("td", {}, a.contract),
+      el("td", {}, nameOf(ALERT_KINDS, a.kind)),
+      el("td", {}, nameOf(ALERT_RULES, a.rule)),
+      el("td", {}, a.detail),
+    );
+  const headers = ["time", "contract", "kind", "rule", "detail"].map((name) => text(name));
+  return el(
+    "div",
+    { class: "table-scroll" },
+    el(
+      "table",
+      { class: "data alerts" },
+      el("thead", {}, el("tr", {}, ...["", ...headers].map((h) => el("th", {}, h)))),
+      el("tbody", {}, ...alerts.map(row)),
+    ),
   );
 }

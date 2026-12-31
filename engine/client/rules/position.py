@@ -76,16 +76,14 @@ class MarginRule(Rule):
         level = self._level(abs(s.position) or 1, s)
         if s.position == 0:
             if level < self.no_new_ratio:
-                reason = f"flat, margin level with one contract {level:.1%} is below {self.no_new_ratio:.1%}, halt"
+                reason = f"flat, margin level with one contract {level:.1%} is below {self.no_new_ratio:.1%}"
                 return Restriction(Limit.HALT, "margin", reason)
             return None
         if level < self.flatten_ratio:
-            reason = (
-                f"margin level {level:.1%} is below {self.flatten_ratio:.1%}, flatten"
-            )
+            reason = f"margin level {level:.1%} is below {self.flatten_ratio:.1%}"
             return Restriction(Limit.FLATTEN, "margin", reason)
         if level < self.no_new_ratio:
-            reason = f"margin level {level:.1%} is below {self.no_new_ratio:.1%}, no new position"
+            reason = f"margin level {level:.1%} is below {self.no_new_ratio:.1%}"
             return Restriction(Limit.REDUCE_ONLY, "margin", reason)
         return None
 

@@ -252,20 +252,35 @@ main h2 {
   border-radius: 4px 0 0 4px;
 }
 
-.alert {
-  display: grid;
-  grid-template-columns: 80px 150px 72px minmax(0, 1fr);
-  gap: 8px;
-  padding: 3px 0;
+/* 欄寬固定：展開的「還有幾件」是另一張表，要跟上面對齊 */
+.data.alerts {
+  table-layout: fixed;
+  min-width: 760px;
 }
-.alert .icon {
+.data.alerts th,
+.data.alerts td {
+  width: 110px;
+  text-align: left;
+  vertical-align: top;
+}
+.data.alerts :is(th, td):nth-child(1) {
+  width: 90px;
+}
+.data.alerts :is(th, td):nth-child(2) {
+  width: 140px;
+}
+.data.alerts :is(th, td):nth-child(6) {
+  width: auto;
+  white-space: normal;
+}
+.icon {
   display: inline-block;
   width: 1.2em;
 }
-.alert .icon.warning {
+.icon.warning {
   color: var(--warning);
 }
-.alert .icon.error {
+.icon.error {
   color: var(--error);
 }
 details summary {
@@ -320,9 +335,6 @@ button {
   }
   aside nav {
     max-height: 240px;
-  }
-  .alert {
-    grid-template-columns: 80px minmax(0, 1fr);
   }
 }
 

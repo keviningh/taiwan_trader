@@ -20,7 +20,7 @@ class Restriction(NamedTuple):
 
     limit: Limit
     tag: str  # 平倉單帶的標記，交易明細看得出為什麼出場
-    reason: str
+    reason: str  # 為什麼，不用寫變成哪一級，`limit` 已經說了
 
 
 class RestrictionChange(NamedTuple):

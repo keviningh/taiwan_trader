@@ -1,7 +1,7 @@
 // 拆開看：同一批來回照四種分法各分一次，每一組算一樣的統計。
 
 import { count, el, holding, money, percent, pnlTable, ratio } from "./dom.js";
-import { text } from "./text.js";
+import { nameOf, text } from "./text.js";
 
 // 四種分法，和裡面要換成人話的組名；其他的照紀錄裡寫的
 const GROUPINGS = {
@@ -32,7 +32,7 @@ export function renderBreakdown(page, run) {
   }
   for (const [grouping, names] of Object.entries(GROUPINGS)) {
     const rows = Object.entries(breakdown[grouping]).map(([name, t]) => ({
-      name: name in names ? text(names[name]) : name,
+      name: nameOf(names, name),
       pnl: t.total_pnl,
       cells: [
         count(t.count),
