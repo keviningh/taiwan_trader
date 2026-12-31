@@ -29,6 +29,9 @@ export const holding = orDash((seconds) =>
 /** `2026-10-29T09:20:59` 寫成 `2026-10-29 09:20`。 */
 export const minute = (time) => time.replace("T", " ").slice(0, 16);
 
+/** 伺服器給的秒數（台灣時間當成 UTC）寫成 `2026-10-29 09:20`。 */
+export const clock = (seconds) => minute(new Date(seconds * 1000).toISOString());
+
 export const paramsText = (params) =>
   Object.entries(params)
     .map(([name, value]) => `${name} ${value}`)
@@ -36,7 +39,7 @@ export const paramsText = (params) =>
 
 export const gainOrLoss = (value) => (value > 0 ? "gain" : value < 0 ? "loss" : "");
 
-/** 賺的綠色、賠的紅色；0 和沒有東西可以算的不上色。`write` 是怎麼把數字寫成文字。 */
+/** 賺、賠各一個顏色；0 和沒有東西可以算的不上色。`write` 是怎麼把數字寫成文字。 */
 export const signed = (value, write) =>
   el("span", { class: `signed ${gainOrLoss(value)}` }, write(value));
 

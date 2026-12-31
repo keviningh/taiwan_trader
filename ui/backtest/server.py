@@ -4,6 +4,9 @@
     /api/runs                  每一次執行：填的參數、指標
     /api/runs/<名字>/alerts    要注意的事
     /api/runs/<名字>/equity    權益和回撤
+    /api/runs/<名字>/contracts                   跑了哪些合約
+    /api/runs/<名字>/contracts/<合約>/trades     成交和來回，有哪些週期可以看
+    /api/runs/<名字>/contracts/<合約>/bars/<週期>  K 棒
     其他                        `static/` 裡的網頁
 """
 
@@ -13,7 +16,19 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backtest.runs import Run, find_run, list_runs, read_alerts, read_equity
+from backtest.bars import find_periods, read_bars
+from backtest.runs import (
+    Contract,
+    Run,
+    find_run,
+    list_contracts,
+    list_runs,
+    read_alerts,
+    read_days,
+    read_equity,
+    read_fills,
+    read_trips,
+)
 
 _STATIC = Path(__file__).parent / "static"
 
@@ -42,6 +57,38 @@ def create_app(outputs: Path) -> FastAPI:
         curve = read_equity(outputs / run.name, run.settings["initial_capital"])
         # 幾十萬點，直接轉 JSON，不讓 FastAPI 逐個檢查型別
         return JSONResponse(curve._asdict())
+
+    def contracts_of(run: Run) -> list[Contract]:
+        return list_contracts(outputs / run.name, run.settings["symbol"])
+
+    def find_contract(name: str, contract: str) -> tuple[Path, Contract]:
+        """這一段的資料夾和合約。"""
+        run = finished(name)
+        for found in contracts_of(run):
+            if found.name == contract:
+                return outputs / run.name / found.name, found
+        raise HTTPException(404, f"{name} has no contract {contract}")
+
+    @app.get("/api/runs/{name}/contracts")
+    def contracts(name: str):
+        return [c._asdict() for c in contracts_of(finished(name))]
+
+    @app.get("/api/runs/{name}/contracts/{contract}/trades")
+    def trades(name: str, contract: str):
+        folder, found = find_contract(name, contract)
+        return {
+            "periods": find_periods(found.symbol),
+            "fills": [f._asdict() for f in read_fills(folder)],
+            "trips": [t._asdict() for t in read_trips(folder)],
+        }
+
+    @app.get("/api/runs/{name}/contracts/{contract}/bars/{period}")
+    def bars(name: str, contract: str, period: str):
+        folder, found = find_contract(name, contract)
+        if period not in find_periods(found.symbol):
+            raise HTTPException(404, f"{found.symbol} has no {period} bars")
+        columns = read_bars(found.symbol, period, *read_days(folder))
+        return JSONResponse(columns._asdict())
 
     @app.middleware("http")
     async def revalidate(request: Request, call_next):

@@ -4,7 +4,7 @@
 - 每一趟的損益都扣掉手續費和稅。勝率、盈虧比不扣的話會太樂觀，台指期的稅很重。
 - 報酬率一天一個，用每個交易日最後的權益；回撤看每分鐘的權益，盤中掉下去的也算。
 - 沒有東西可以算的是 None，例如沒有交易就沒有勝率。
-- 拆開看：同一批來回照多空、日夜盤、出場原因、月份各分一次，每一組算一樣的統計。
+- 交易分類：同一批來回照多空、日夜盤、出場原因、月份各分一次，每一組算一樣的統計。
 """
 
 import csv
@@ -60,6 +60,8 @@ class Metrics(NamedTuple):
     max_drawdown_rate: float  # 除以那個最高點
     sharpe: float | None  # 年化，無風險利率當成 0，Sortino 也是
     sortino: float | None
+    start_date: str  # 實際跑到的第一個、最後一個交易日，例如 2026-07-03
+    end_date: str
     days: int
     days_in_market: int  # 有部位或有成交的交易日
     trips: TripStats
@@ -108,6 +110,8 @@ def measure(folder: Path, spec: ProductSpec) -> Metrics:
         max_drawdown_rate=max_drawdown_rate,
         sharpe=_sharpe(returns),
         sortino=_sortino(returns),
+        start_date=curve[0].trading_date,
+        end_date=curve[-1].trading_date,
         days=len(returns),
         days_in_market=_days_in_market(initial, curve),
         trips=summarize_trips(trips),
@@ -161,11 +165,14 @@ def _report_breakdown(b: Breakdown) -> None:
 # ---- 每一趟 ----
 
 
+def trip_pnl(trip: dict[str, str]) -> float:
+    """這一趟賺賠多少，扣掉手續費和稅。"""
+    return float(trip["gross_pnl"]) - float(trip["commission"]) - float(trip["tax"])
+
+
 def summarize_trips(trips: list[dict[str, str]]) -> TripStats:
     """`trips` 是 `round_trips.csv` 的列，照平倉先後；只給一部分，就是那一部分的統計。"""
-    pnls = [
-        float(t["gross_pnl"]) - float(t["commission"]) - float(t["tax"]) for t in trips
-    ]
+    pnls = [trip_pnl(t) for t in trips]
     wins = [x for x in pnls if x > 0]
     losses = [-x for x in pnls if x <= 0]
     has_both = bool(wins) and sum(losses) > 0

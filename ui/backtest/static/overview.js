@@ -11,6 +11,7 @@ import {
   ratio,
   signed,
 } from "./dom.js";
+import { read } from "./api.js";
 import { drawEquity } from "./equity_chart.js";
 import { explain } from "./help.js";
 import { nameOf, text } from "./text.js";
@@ -31,10 +32,11 @@ export async function renderOverview(page, run, signal) {
   const chart = el("section", { class: "card" }, el("p", { class: "muted" }, text("loading")));
   page.append(tiles(run.metrics), alerts, chart, costs(run.metrics));
 
-  const url = `api/runs/${encodeURIComponent(run.name)}`;
-  const read = async (path) => (await fetch(`${url}/${path}`, { signal })).json();
   try {
-    const [found, curve] = await Promise.all([read("alerts"), read("equity")]);
+    const [found, curve] = await Promise.all([
+      read(run, "alerts", signal),
+      read(run, "equity", signal),
+    ]);
     if (found.length) alerts.replaceWith(alertCard(found));
     drawEquity(chart, curve, run.settings.initial_capital, signal);
   } catch (error) {

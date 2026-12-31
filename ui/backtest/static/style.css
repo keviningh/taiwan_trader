@@ -9,8 +9,8 @@
   --border: rgba(11, 11, 11, 0.1);
   --selected: #eef4fc;
   --accent: #257de0;
-  --gain: #00801a; /* 賺綠賠紅，要換成台股的紅賺綠賠就對調，深色的也要 */
-  --loss: #d32f2f;
+  --gain: #d32f2f; /* 跟台股一樣：賺、漲、買是紅，賠、跌、賣是綠 */
+  --loss: #00801a;
   --warning: #fbb315;
   --error: #dc3c3d;
 }
@@ -26,8 +26,8 @@
     --border: rgba(255, 255, 255, 0.1);
     --selected: #18222e;
     --accent: #338ced;
-    --gain: #26a69a;
-    --loss: #ef5350;
+    --gain: #ef5350;
+    --loss: #26a69a;
   }
 }
 
@@ -330,6 +330,9 @@ details summary {
 .chart {
   height: 440px;
 }
+.chart.tall {
+  height: 520px;
+}
 .key {
   display: inline-block;
   width: 14px;
@@ -359,6 +362,78 @@ button {
   aside nav {
     max-height: 240px;
   }
+}
+
+/* ---- K 線與交易 ---- */
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+select {
+  padding: 2px 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--baseline);
+  border-radius: 6px;
+}
+.periods {
+  display: flex;
+  gap: 4px;
+}
+button[aria-pressed="true"] {
+  color: var(--surface);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.trips {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.trips th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.trips table {
+  table-layout: fixed;
+  min-width: 860px;
+}
+.trips th {
+  width: 90px;
+}
+.trips th:nth-child(-n + 2) {
+  width: 150px;
+}
+.trips th:nth-child(8) {
+  width: auto;
+}
+.trips :is(th, td):is(:nth-child(-n + 3), :nth-child(8)) {
+  text-align: left;
+}
+.trips td:nth-child(8) {
+  padding-left: 32px;
+}
+.trips th:nth-child(8) {
+  padding-left: 32px;
+}
+.trips tbody tr {
+  cursor: pointer;
+}
+.trips tbody tr:hover,
+.trips tbody tr[aria-current] {
+  background: var(--selected);
+}
+.sort {
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* ---- 設定 ---- */

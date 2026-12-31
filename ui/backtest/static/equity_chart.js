@@ -1,18 +1,15 @@
 // 權益和回撤的圖：上下兩格共用時間軸，每分鐘一點。
 
-import { el, gainOrLoss, money } from "./dom.js";
-import { language, text } from "./text.js";
+import { color, newChart } from "./chart_base.js";
+import { clock, el, gainOrLoss, money } from "./dom.js";
+import { text } from "./text.js";
 import {
   BaselineSeries,
   LineStyle,
-  createChart,
 } from "./vendor/lightweight-charts/lightweight-charts.standalone.production.mjs";
 
 /** `curve` 是 `/equity` 給的三個陣列；離開這頁（`signal`）時把圖拆掉。 */
 export function drawEquity(card, curve, initialCapital, signal) {
-  const style = getComputedStyle(document.documentElement);
-  const color = (name) => style.getPropertyValue(name).trim();
-
   const readout = el("span", { class: "muted" });
   const equityText = el("span");
   const drawdownText = el("span");
@@ -33,28 +30,8 @@ export function drawEquity(card, curve, initialCapital, signal) {
     box,
   );
 
-  const chart = createChart(box, {
-    autoSize: true,
-    layout: {
-      background: { color: color("--surface") },
-      textColor: color("--text-secondary"),
-      panes: { separatorColor: color("--text-secondary") },
-      attributionLogo: false, // 授權要的聲明和連結在 index.html 左下角，那邊不能拿掉
-    },
-    grid: {
-      vertLines: { visible: false },
-      horzLines: { color: color("--grid") },
-    },
-    localization: { locale: language(), dateFormat: "yyyy-MM-dd", priceFormatter: money },
-    rightPriceScale: { borderVisible: false, entireTextOnly: true },
-    timeScale: {
-      timeVisible: true,
-      borderColor: color("--baseline"),
-      minBarSpacing: 0.0005, // 預設最小 0.5，幾十萬點縮不進一個畫面
-      enableConflation: true, // 縮小時擠在同一個像素的點合成一點
-    },
-  });
-  // 塗在 `base` 和曲線之間，以上是 `above` 的顏色、以下是紅的
+  const chart = newChart(box, { priceFormatter: money });
+  // 塗在 `base` 和曲線之間，以上是 `above` 的顏色、以下是賠的顏色
   const curveAt = (pane, base, above) =>
     chart.addSeries(
       BaselineSeries,
@@ -73,7 +50,7 @@ export function drawEquity(card, curve, initialCapital, signal) {
       pane,
     );
   const equity = curveAt(0, initialCapital, "--gain");
-  const drawdown = curveAt(1, 0, "--loss"); // 不會高於 0，整條都是紅的
+  const drawdown = curveAt(1, 0, "--loss"); // 不會高於 0，整條都是賠的顏色
   equity.createPriceLine({
     price: initialCapital,
     color: color("--text-secondary"),
@@ -89,10 +66,7 @@ export function drawEquity(card, curve, initialCapital, signal) {
   chart.timeScale().fitContent();
 
   const show = (i) => {
-    readout.textContent = new Date(curve.times[i] * 1000)
-      .toISOString()
-      .slice(0, 16)
-      .replace("T", " ");
+    readout.textContent = clock(curve.times[i]);
     const side = gainOrLoss(curve.equity[i] - initialCapital) || "gain";
     equityKey.style.background = `var(--${side})`;
     equityText.textContent = money(curve.equity[i]);

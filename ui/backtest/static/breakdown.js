@@ -1,4 +1,4 @@
-// 拆開看：同一批來回照四種分法各分一次，每一組算一樣的統計。
+// 交易分類：同一批來回照四種分法各分一次，每一組算一樣的統計。
 
 import { count, el, holding, money, percent, pnlTable, ratio } from "./dom.js";
 import { explain } from "./help.js";

@@ -5,10 +5,12 @@ import { el, minute, paramsText, percent, signed } from "./dom.js";
 import { renderOverview } from "./overview.js";
 import { renderSettings } from "./settings.js";
 import { language, switchLanguage, text } from "./text.js";
+import { renderTrades } from "./trades.js";
 
 // 分頁：怎麼畫、要不要等跑完才有東西。畫的時候給它一塊空的地方、那一次執行、離開這頁時會通知的 signal
 const TABS = {
   overview: { render: renderOverview, needsMetrics: true },
+  trades: { render: renderTrades, needsMetrics: true },
   breakdown: { render: renderBreakdown, needsMetrics: true },
   settings: { render: renderSettings, needsMetrics: false },
 };
@@ -50,6 +52,16 @@ function showFrame() {
   document.getElementById("charts-by").textContent = text("charts_by");
 }
 
+/** 跑哪段期間、什麼參數、什麼時候執行的，一行一個。沒跑完的、舊的紀錄沒有期間。 */
+function facts(run) {
+  const { start_date: start, end_date: end } = run.metrics ?? {};
+  return [
+    ...(start ? [text("period", start, end)] : []),
+    paramsText(run.settings.params),
+    text("started", minute(run.started_at)),
+  ];
+}
+
 function showList() {
   const { run: current, tab } = selected();
   list.replaceChildren(
@@ -74,8 +86,7 @@ function showList() {
           ),
         ),
         el("div", { class: "small" }, run.settings.symbol),
-        el("div", { class: "small muted" }, paramsText(run.settings.params)),
-        el("div", { class: "small muted" }, minute(run.started_at)),
+        ...facts(run).map((fact) => el("div", { class: "small muted" }, fact)),
       ),
     ),
   );
@@ -92,11 +103,7 @@ function showRun() {
   const page = el("div");
   main.replaceChildren(
     el("h2", {}, `${run.settings.strategy} · ${run.settings.symbol}`),
-    el(
-      "p",
-      { class: "muted" },
-      `${paramsText(run.settings.params)} · ${text("started", minute(run.started_at))}`,
-    ),
+    ...facts(run).map((fact) => el("p", { class: "muted" }, fact)),
     el(
       "nav",
       { class: "tabs" },

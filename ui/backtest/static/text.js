@@ -9,7 +9,8 @@ const TEXTS = {
   other_language: ["EN", "中文"], // 按鈕寫的是按下去會變成哪一種
   charts_by: ["圖表：", "Charts: "],
   not_finished: ["沒跑完", "unfinished"],
-  started: ["{} 開始跑", "started {}"],
+  period: ["{} ～ {}", "{} to {}"],
+  started: ["執行於 {}", "started {}"],
   no_server: [
     "連不到伺服器，請確認 run_backtest_ui.py 還開著。",
     "Cannot reach the server. Is run_backtest_ui.py still running?",
@@ -23,7 +24,8 @@ const TEXTS = {
     "This run has not finished, or was stopped. Come back to this window once it is done.",
   ],
   overview: ["總覽", "Overview"],
-  breakdown: ["拆開看", "Breakdown"],
+  trades: ["K 線與交易", "Chart and trips"],
+  breakdown: ["交易分類", "Breakdown"],
   settings: ["設定", "Settings"],
 
   // 單位
@@ -122,7 +124,7 @@ const TEXTS = {
   loading: ["讀取中…", "Loading…"],
   no_equity: ["讀不到權益：{}", "Cannot read the equity curve: {}"],
 
-  // 拆開看
+  // 交易分類
   side: ["多空", "Long and short"],
   long: ["做多", "Long"],
   short: ["放空", "Short"],
@@ -133,10 +135,29 @@ const TEXTS = {
   no_tag: ["（沒有標記）", "(no tag)"],
   month: ["月份（看出場的交易日）", "Month (trading day of the exit)"],
   old_run: [
-    "這次是加上「拆開看」之前跑的，重跑一次就會有。",
+    "這次是加上「交易分類」之前跑的，重跑一次就會有。",
     "This run is from before the breakdown existed. Run it again to get one.",
   ],
   no_trips: ["這次沒有平掉的交易。", "This run has no closed trips."],
+
+  // K 線與交易
+  m1: ["1 分", "1 min"],
+  m5: ["5 分", "5 min"],
+  m15: ["15 分", "15 min"],
+  m60: ["60 分", "60 min"],
+  day_bar: ["日", "Day"],
+  ohlcv: ["開 {}　高 {}　低 {}　收 {}　量 {}", "O {}  H {}  L {}  C {}  Vol {}"],
+  zoom_in: ["買賣點太密，放大才會顯示", "Too many trades to mark, zoom in to see them"],
+  buy: ["買 {}", "Buy {}"],
+  sell: ["賣 {}", "Sell {}"],
+  entry: ["進場", "Entry"],
+  exit: ["出場", "Exit"],
+  trip_side: ["多空", "Side"],
+  trip_qty: ["數量", "Qty"],
+  trip_entry_price: ["進場價", "Entry price"],
+  trip_exit_price: ["出場價", "Exit price"],
+  no_trips_in_contract: ["這個合約沒有平掉的交易。", "No closed trips in this contract."],
+  no_trades: ["讀不到交易：{}", "Cannot read the trades: {}"],
 
   // 設定
   symbol: ["商品", "Symbol"],
