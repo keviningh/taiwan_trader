@@ -1,5 +1,5 @@
 """
-台灣市場的管理層：解析代號、切日期段、呼叫各網站（twse / tpex / taifex），把回應整理成通用的 bar dict / 代號清單。
+台灣市場的管理層：切日期段、呼叫各網站（twse / tpex / taifex），把回應整理成通用的 bar dict / 代號清單。
 不碰檔案、不做增量更新。
 """
 
@@ -20,12 +20,7 @@ _NO_TRADING_NAME = "市場無交易，僅辦理結算交割作業"
 
 
 class TaiwanServer:
-    """
-    代號格式：
-    - 上市股票 "TWSE.2330"、上櫃股票 "TPEX.6488"
-    - 期貨近月（每天取最近的月份）"TAIFEX.TX"、指定月份 "TAIFEX.TX.202609"
-    公開網頁只有日線歷史，所以 bar 只有日線。
-    """
+    """股票的公開網頁只有日線歷史，所以 bar 只有日線；期貨只有逐筆。"""
 
     def __init__(
         self, twse: TwseClient, tpex: TpexClient, taifex: TaifexClient
@@ -33,21 +28,6 @@ class TaiwanServer:
         self.twse = twse
         self.tpex = tpex
         self.taifex = taifex
-
-    def parse_inst_id(self, inst_id: str) -> tuple:
-        """代號 -> (exchange, code, month)；只有指定月份的期貨才有 month。"""
-        items = inst_id.split(".")
-        exchange = items[0].upper()
-        if exchange in ("TWSE", "TPEX"):
-            return exchange, items[1], None
-        elif exchange == "TAIFEX":
-            month = items[2].strip() if len(items) > 2 and items[2].strip() else None
-            return exchange, items[1].upper(), month
-        else:
-            raise Exception(
-                "Unsupported exchange in %s, only TWSE/TPEX/TAIFEX are supported"
-                % (inst_id)
-            )
 
     def fetch_holiday_schedule(self, year: int) -> dict[date, str]:
         """
@@ -104,8 +84,10 @@ class TaiwanServer:
         return {"TWSE": twse, "TPEX": tpex}
 
     def fetch_stock_bars(self, inst_id: str, start_date: date, end_date: date) -> list:
-        """上市或上櫃股票（"TWSE.2330"）的日線；兩邊的網址、日期格式、欄位單位都不同。"""
-        exchange, code, _month = self.parse_inst_id(inst_id)
+        """上市（"TWSE.2330"）或上櫃（"TPEX.6488"）股票的日線；兩邊的網址、日期格式、欄位單位都不同。"""
+        exchange, code = inst_id.split(".")
+        if exchange not in ("TWSE", "TPEX"):
+            raise ValueError(f"{inst_id} is not a TWSE or TPEX stock")
 
         bars = []
         months = self._month_starts(start_date, end_date)

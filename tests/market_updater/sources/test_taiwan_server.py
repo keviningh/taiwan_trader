@@ -127,9 +127,9 @@ def test_one_failed_month_gives_nothing():
     assert site.fetch_stock_bars("TWSE.2330", date(2026, 6, 1), JUL_7) == []
 
 
-def test_unknown_exchange_raises():
-    with pytest.raises(Exception, match="Unsupported exchange in NYSE.T"):
-        server().fetch_stock_bars("NYSE.T", JUL_6, JUL_7)
+def test_only_listed_and_otc_stocks_have_bars():
+    with pytest.raises(ValueError, match="TAIFEX.TX is not a TWSE or TPEX stock"):
+        server().fetch_stock_bars("TAIFEX.TX", JUL_6, JUL_7)
 
 
 # ---- 期貨 ----
