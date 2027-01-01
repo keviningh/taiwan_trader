@@ -32,7 +32,9 @@ def test_rollovers_after_through_are_left_out():
     def factors(through):
         return RolloverSchedule(ROLLOVERS, through).factors
 
-    assert factors(date(2026, 8, 19)) == pytest.approx([(date(2026, 7, 16), 1.1)])
+    [(switch, factor)] = factors(date(2026, 8, 19))
+    assert switch == date(2026, 7, 16)
+    assert factor == pytest.approx(1.1)
     assert factors(date(2026, 8, 20))[-1][0] == date(2026, 8, 20)  # 當天就算
     assert factors(date(2026, 7, 15)) == []
     assert RolloverSchedule(ROLLOVERS, date(2026, 8, 19)).factor(date(2026, 7, 15)) == pytest.approx(1.1)

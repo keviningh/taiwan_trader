@@ -86,18 +86,16 @@ python trading/run_backtest.py
 | `reconcile/` | 跟 WonderTrader 對帳 | [README](reconcile/README.md) | [docs/reconcile.md](docs/reconcile.md) |
 | `common/` | 日曆、商品規格、代號，大家共用 | | |
 | `storage/` | 資料。只有 `reference/` 進 git | | [裡面有什麼](docs/market_updater.md#storage-裡有什麼) |
-| `tests/` | 測試 | | |
+| `tests/` | 測試，資料夾跟程式的一樣。不用行情資料，也不連網 | | |
 | `tools/` | `inspect_dsb.py`：把一個逐筆檔轉成 CSV 來看 | | |
-| `backtest/`、`backtest_wt/` | 舊的回測引擎，**已退役**，新引擎的測試寫完就會刪掉 | | |
+| `backtest/`、`backtest_wt/` | 舊的回測引擎，**已退役**，接下來會刪掉 | | |
 
 ## 改程式之後
 
 | 改了什麼 | 跑什麼 |
 |---|---|
-| 撮合、委託、帳戶、結算 | `python reconcile/run_reconcile.py`，大約 20 秒，最後要是 `PASSED` |
-| `common/` | `python -m pytest` |
-
-新引擎的測試還沒寫，現在靠對帳檢查。
+| 任何程式 | `python -m pytest`，大約 5 秒 |
+| 撮合、委託、帳戶、結算 | 再跑 `python reconcile/run_reconcile.py`，大約 20 秒，最後要是 `PASSED` |
 
 ## 現在的狀態
 

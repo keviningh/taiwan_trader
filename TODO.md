@@ -4,16 +4,12 @@
 
 ## 先做，照順序
 
-- [ ] **測試** `engine` `common` `market_updater`
-  - pytest 更新到 9.2，`tests/common/test_rollover.py` 有一行比對要改寫法，新版不接受
-  - 照 `tests/backtest/` 列出要測什麼，新引擎一項一項補上
-  - `market_updater`：逐筆補缺、1 分 K 的邊界、臨時停市、換月
 - [ ] **CI** `全部`
   - 每次 push 跑 ruff 和不需要行情資料的測試
 - [ ] **刪掉舊引擎和連續合約** `market_updater` `common`
   - 先把「每個交易日，當天用的合約都要有 1 分 K」的檢查，從 `stitched_bars.py` 搬到建 1 分 K 的地方
   - 看過 `backtest/Design/`，還有用的搬進 `docs/`
-  - 刪 `backtest/`、`backtest_wt/`、`tests/backtest/`、`continuous.py`、`stitched_bars.py`、`CHANGELOG.md`
+  - 刪 `backtest/`、`backtest_wt/`、`continuous.py`、`stitched_bars.py`、`CHANGELOG.md`
   - 換月表要留。結算價兩欄和算係數的程式沒有人用了，一起拿掉
   - `market/bars.py` 的 `aggregate`、`back_adjust` 也沒有人用了，一起刪
   - `pyproject.toml`、`.gitignore`、README 裡跟它們有關的也拿掉

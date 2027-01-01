@@ -31,21 +31,17 @@ wt = [
     "wtpy @ https://github.com/wondertrader/wtpy/archive/c386cc0b54e481295260d6a5553600f22c14690b.zip",
     "requests>=2.34",
 ]
-dev = ["pytest>=9", "hypothesis>=6"]
+dev = ["pytest>=9.2", "hypothesis>=6"]
 
 [tool.setuptools.packages.find]
 include = ["engine*", "common*"]
 
 [tool.pytest.ini_options]
-# backtest 用的是平坦模組（from account import ...），不是套件，所以要把
-# 那個目錄本身推進 sys.path。pytest 預設只會推測試檔所在的目錄（也就是 tests/）。
-#
-# 進入點（run_*.py / verify_*.py）不受這個設定影響：以腳本方式執行時，Python 會把
-# 腳本自己的目錄放進 sys.path[0]，所以 `python3 backtest/run_futures.py`（或編輯器的
-# 執行按鈕）本來就找得到同目錄的模組。
-pythonpath = ["backtest", "."]
+# market_updater/、trading/ 裡是直接 import 同資料夾的模組（from market.bars import ...），要把那兩個資料夾放進 sys.path
+pythonpath = [".", "market_updater", "trading"]
 testpaths = ["tests"]
-addopts = "-q"
+# importlib：不同資料夾可以有同名的測試檔，不用放 __init__.py
+addopts = ["-q", "--import-mode=importlib"]
 
 # 字型不是 pip 裝得到的依賴，但缺了 report.py 只會畫出豆腐字、不會報錯，所以記在這裡：
 #   Debian/Ubuntu:  sudo apt install fonts-noto-cjk
