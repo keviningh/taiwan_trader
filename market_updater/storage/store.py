@@ -1,7 +1,6 @@
 """
-行情資料（storage/）的讀寫：放在哪、叫什麼名字、什麼格式都只在這裡。外面送進來、拿出去的都是 Bar / Tick
-（records.py）。檔名照 WT 的命名（`symbol` 是完整代號，見 common/symbol.py，例如 TAIFEX.TX.202611、
-TWSE.STK.2330、TAIFEX.TX.HOT），回測端與 WT 都靠它讀檔。tick 存成 WT 的 dsb（WtDsb），bar 存成 CSV。
+行情資料（storage/）的讀寫：放在哪、叫什麼名字、什麼格式都只在這裡，進出都是 Bar / Tick（records.py）。
+檔名用完整代號（例如 TAIFEX.TX.202611、TWSE.STK.2330），回測和 WonderTrader 都靠它讀檔。tick 存成 dsb，bar 存成 CSV。
 """
 
 from datetime import date, time

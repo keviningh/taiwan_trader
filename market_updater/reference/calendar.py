@@ -1,7 +1,6 @@
 """
-更新交易日曆 storage/reference/calendar.json 與核對到哪天 calendar_confirmed.json（格式與 TradingCalendar 在
-common/calendar.py；這裡是唯一的寫入者）。後者不進 git，沒有的話就從日曆的 start 重新核對。
-全部由程式寫，每次跑都更新：休市日表重抓今年和明年（公布後還會修改），實際交易日從 confirmed_through 那個月抓到這個月。
+更新交易日曆 `calendar.json` 與核對到哪天 `calendar_confirmed.json`，這裡是唯一的寫入者，格式見 common/calendar.py。
+休市日表每次重抓今年和明年，實際交易日從還沒核對的那個月抓到這個月；沒核對過就從日曆的 start 開始。
 """
 
 import json
@@ -35,10 +34,7 @@ _UNSCHEDULED_NAME = "臨時停市"
 
 
 class Calendars:
-    """
-    calendar.json，一份日曆一筆：load 讀檔，update 更新一份並寫回，get 用名字取出 TradingCalendar。
-    只讀不更新（例如回測）就不用呼叫 update，也就不需要 server。
-    """
+    """calendar.json，一份日曆一筆：load 讀檔，update 更新一份並寫回，get 用名字取出 TradingCalendar。"""
 
     def __init__(
         self, reference_path: Path, data: dict, confirmed: dict[str, date]

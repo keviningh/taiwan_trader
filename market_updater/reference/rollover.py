@@ -1,12 +1,10 @@
 """
-更新換月排程 storage/reference/rollovers.json（格式、RolloverSchedule 與係數規則在 common/rollover.py；這裡是唯一的寫入者）。
-- 換月日是新合約使用的第一天，由到期規則（common.contracts）往前推 _ROLL_DAYS_BEFORE_EXPIRY 個交易日算出，不看 tick 檔。
-  HOT 怎麼接只有這裡決定：連續合約（market/stitched_bars.py）與回測都讀 rollovers.json
-- 兩個價格都是換月日前一個交易日的結算價：先用每日結算價；到期合約在到期日當天沒有（是 0），改用最後結算價，
-  而且這天必須就是它的到期日
-- 換月日和合約不用連網就能記，結算價抓不到就空著，下次再補
+更新換月排程 `rollovers.json`，這裡是唯一的寫入者，格式見 common/rollover.py。
+從 `start` 那天的近月補到日曆核對過的那天，價格齊的不動。
 
-從 `start` 那天的近月補到日曆核對過的那天，價格齊的不動（`start` 往前調，缺的會補上）。
+- 換月日由到期規則算，不用連網，也不看有沒有 tick 檔
+- 兩個價格都是換月日前一個交易日的每日結算價；到期合約在到期日當天沒有（是 0），改用最後結算價
+- 結算價抓不到就空著，下次再補
 """
 
 import json
@@ -33,10 +31,7 @@ _ROLL_DAYS_BEFORE_EXPIRY = 0
 
 
 class Rollovers:
-    """
-    rollovers.json：load 讀檔，update 補上缺的換月並寫回，get 取出某個商品的換月排程。
-    只讀不更新就不用呼叫 update，也就不需要 server。
-    """
+    """rollovers.json：load 讀檔，update 補上缺的換月並寫回，get 取出某個商品的換月排程。"""
 
     def __init__(self, path: Path, data: dict) -> None:
         self.path = path

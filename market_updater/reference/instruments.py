@@ -1,14 +1,12 @@
 """
-標的名冊 -> storage/reference/instruments.json：{代號: 條目}，代號是「交易所.交易所自己的代號」（TWSE.2330、TAIFEX.TX202611）。
-只有身分（名稱、屬於哪個商品），規格在 products.json。欄位只放在有意義的地方：
-- 股票、ETF：{name, product, last_listed}。從證交所、櫃買中心的清單來；逐檔合併、不刪除，清單裡沒出現的留著，
-  `last_listed` 停在最後一次出現在清單上的那天。同一個交易所最大的 last_listed 就是上次抓清單的日期，
-  等於它的就是還在。跨月了、或追蹤清單裡有名冊沒有的股票才抓（要連網）
-- 期貨：{name, product}。由合約規則產生，跟 tick 存的是同一批合約（每個交易日的近月往後數 months 個月份）；
-  到期日、還在不在用規則算，不存。每次都算（不用連網），有新合約才寫檔
+標的名冊 `storage/reference/instruments.json`：{代號: 條目}，代號是「交易所.交易所自己的代號」（TWSE.2330、TAIFEX.TX202611）。
+只有名稱和屬於哪個商品，規格在 products.json。
 
-load 讀檔，update_* 更新並寫回（回傳有沒有變），get 取一筆。只讀不更新就不用呼叫 update_*。
-之後加別的市場（例如幣圈）的更新程式時，這份會有兩個寫入者，到時候照市場拆檔。
+- 股票、ETF：{name, product, last_listed}。逐檔合併、不刪除，`last_listed` 停在最後一次出現在清單上的那天；
+  等於同一個交易所裡最大的，就是還在。跨月了、或追蹤清單裡有名冊沒有的股票才抓
+- 期貨：{name, product}。由合約規則產生，跟 tick 存的是同一批合約。每次都算，不用連網
+
+load 讀檔，update_* 更新並寫回（回傳有沒有變），get 取一筆。之後加別的市場會有兩個寫入者，到時候照市場拆檔。
 """
 
 import json

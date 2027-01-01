@@ -4,8 +4,6 @@
 
 ## 先做，照順序
 
-- [ ] **精簡註解** `全部`
-  - 各種狀況、為什麼、代價已經寫在 `docs/`，註解不重複，也不連到文件
 - [ ] **測試** `engine` `common` `market_updater`
   - pytest 更新到 9.2，`tests/common/test_rollover.py` 有一行比對要改寫法，新版不接受
   - 照 `tests/backtest/` 列出要測什麼，新引擎一項一項補上
@@ -17,6 +15,7 @@
   - 看過 `backtest/Design/`，還有用的搬進 `docs/`
   - 刪 `backtest/`、`backtest_wt/`、`tests/backtest/`、`continuous.py`、`stitched_bars.py`、`CHANGELOG.md`
   - 換月表要留。結算價兩欄和算係數的程式沒有人用了，一起拿掉
+  - `market/bars.py` 的 `aggregate`、`back_adjust` 也沒有人用了，一起刪
   - `pyproject.toml`、`.gitignore`、README 裡跟它們有關的也拿掉
 - [ ] **部分成交** `engine`
   - 照那一筆的量成交，不再一律全部成交。K 棒拆出來的量是平均分的，只能當近似

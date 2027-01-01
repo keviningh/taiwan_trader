@@ -1,6 +1,6 @@
 """
-台灣市場的管理層：解析代號、切日期段、呼叫各網站（twse / tpex / taifex），把回應整理成
-通用的 bar dict / 代號清單。不碰檔案、不做增量更新 —— 那是 `reference/`、`market/` 的事。
+台灣市場的管理層：解析代號、切日期段、呼叫各網站（twse / tpex / taifex），把回應整理成通用的 bar dict / 代號清單。
+不碰檔案、不做增量更新。
 """
 
 import logging

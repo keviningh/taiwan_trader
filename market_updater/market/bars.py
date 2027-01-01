@@ -1,9 +1,10 @@
 """
 bar 的轉換，任何商品都適用。只做轉換：不讀檔、不決定要建哪些，進出都是 Bar / Tick。
-bar 標收完的時刻，涵蓋 [起點, 標籤)：09:01:00 的成交在 09:02 那根。每一節收盤那一刻的成交併進最後一根（標收盤）。
+bar 標收完的時刻，涵蓋 [起點, 標籤)：09:01:00 的成交在 09:02 那根。每一節收盤那一刻的成交併進最後一根。
+
 - ticks_to_bars：一個交易日的 tick -> 最細的底（例如 60 秒 = 1 分 K）
-- aggregate：細的 bar 照時鐘合成粗的週期（OHLCV 可結合，不失真），跟回測端的 TimeAggregator 同一套規則
-- back_adjust：照「交易日 -> 係數」往回復權。期貨換月（continuous.py）、之後股票的除權息都是這個
+- aggregate：1 分 K 合成粗的週期
+- back_adjust：照「交易日 -> 係數」往回復權
 """
 
 from collections.abc import Callable
@@ -21,9 +22,7 @@ def ticks_to_bars(
 ) -> list[Bar]:
     """
     一個交易日的 tick（照時間排）-> 每 `seconds` 秒一根 bar；`seconds` 要能整除 60，視窗才對齊整分鐘。
-
-    `sections`：這個合約那一天的每一節（ProductSessions.sections_on）。剛好在收盤那一刻的成交併進該節最後一根；不在
-    任何一節裡的成交報錯（日曆、交易時段或資料有錯）。
+    `sections` 是這個合約那一天的每一節。不在任何一節裡的成交報錯：日曆、交易時段或資料有錯。
     """
     if seconds <= 0 or 60 % seconds:
         raise ValueError(f"seconds must divide 60, got {seconds}")
@@ -61,8 +60,8 @@ def aggregate(
 ) -> list[Bar]:
     """
     1 分 K 合成 `period`（"mN" 或 "d"），不跨交易日。`sections_on`：交易日 -> 那天的每一節。
-    - "mN"：照時鐘切，視窗是一天中第幾分鐘 // N，中間少了幾根也不會錯位；標視窗的終點，最多到那一節收盤
-      （m60 的日盤最後一根標 13:45，結算日標 13:30）
+
+    - "mN"：照時鐘切，標視窗的終點，最多到那一節收盤（m60 的日盤最後一根標 13:45，結算日標 13:30）
     - "d"：一個交易日一根，標最後一節的收盤
     """
     if period == "d":
@@ -113,10 +112,7 @@ def _merge(bars: list[Bar], end: datetime) -> Bar:
 
 
 def back_adjust(bars: list[Bar], factor_of: Callable[[date], float]) -> list[Bar]:
-    """
-    `bars` 乘上那個交易日的係數往回復權，價格取到小數點兩位。`factor_of` 是「交易日 -> 係數」，
-    最後一段是 1.0（真實價格）；期貨換月傳 RolloverSchedule.factor。
-    """
+    """`bars` 乘上那個交易日的係數往回復權，價格取到小數點兩位。`factor_of`：交易日 -> 係數。"""
     adjusted = []
     for b in bars:
         factor = factor_of(b.trading_date)

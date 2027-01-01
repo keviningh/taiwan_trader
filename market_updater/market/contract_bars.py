@@ -1,9 +1,7 @@
 """
-tick -> 每個合約的 1 分 K（例如 TAIFEX.TX.202607_m1），透過 Storage。期貨 bar 的源頭：連續合約從這裡接，
-之後的引擎照合約播。update 寫檔並回傳有沒有變、get 拿結果。
+tick -> 每個合約的 1 分 K（例如 TAIFEX.TX.202607_m1），透過 Storage 讀寫。update 寫檔並回傳有沒有變，get 拿結果。
 
-已經建過的交易日不再從 tick 重算（tick 存了就是定案的）。只建到日曆核對過的那天（confirmed_through）：之後的日子
-可能是還沒發現的臨時停市（颱風），等日曆確認了再建。
+已經建過的交易日不再重算。只建到日曆核對過的那天（confirmed_through），之後的日子可能是還沒發現的臨時停市。
 """
 
 import logging
