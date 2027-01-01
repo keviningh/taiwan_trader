@@ -59,7 +59,11 @@ class Instruments:
             logging.info(f"[Stocks] Not in the registry yet: {', '.join(unknown)}")
 
         today = date.today().strftime("%Y%m%d")
-        listed = server.fetch_stock_list()
+        try:
+            listed = server.fetch_stock_list()
+        except Exception as e:
+            logging.error(f"[Stocks] Stock list failed: {e}")
+            return False  # 名冊照舊，下次再抓
         changed = False
         for exchange in STOCK_EXCHANGES:
             found = {}

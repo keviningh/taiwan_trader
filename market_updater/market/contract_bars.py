@@ -50,6 +50,7 @@ class ContractBars:
         self, product: str, sessions: ProductSessions, confirmed: date | None
     ) -> bool:
         if confirmed is None:
+            logging.error(f"[{product}] Skipped: the calendar has no confirmed day yet")
             return False
         days: dict[str, list[date]] = defaultdict(list)  # symbol -> 有 tick 的交易日
         waiting = False

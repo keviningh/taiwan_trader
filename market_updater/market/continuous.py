@@ -56,6 +56,9 @@ class ContinuousBars:
                 continue
 
             m1 = stitched.get(product)
+            if not m1:
+                logging.error(f"[{product}] HOT: Skipped, no 1-minute bars yet")
+                continue
             # 新合約還沒有資料的換月不算：只算到 1 分 K 的最後一天
             schedule = rollovers.get(EXCHANGE, product, through=m1[-1].trading_date)
             sessions = ProductSessions(catalog.get(EXCHANGE, product), calendar)

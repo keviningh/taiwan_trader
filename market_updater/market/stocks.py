@@ -39,6 +39,9 @@ class StockMarket:
     def update_daily_bars(self) -> bool:
         """回傳有沒有寫入。"""
         logging.info("=============== Stock Daily Bars ===============")
+        if self.calendar.confirmed_through is None:
+            logging.error("[Stocks] Skipped: the calendar has no confirmed day yet")
+            return False
         changed = False
         for inst_id in self.stocks:
             info = self.instruments.get(inst_id)
