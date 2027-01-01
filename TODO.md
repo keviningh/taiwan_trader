@@ -4,8 +4,6 @@
 
 ## 先做，照順序
 
-- [ ] **CI** `全部`
-  - 每次 push 跑 ruff 和不需要行情資料的測試
 - [ ] **刪掉舊引擎和連續合約** `market_updater` `common`
   - 先把「每個交易日，當天用的合約都要有 1 分 K」的檢查，從 `stitched_bars.py` 搬到建 1 分 K 的地方
   - 看過 `backtest/Design/`，還有用的搬進 `docs/`

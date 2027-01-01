@@ -6,7 +6,7 @@
 # 用 K 棒跑回測不需要其他套件，其他的用到才裝：
 #   wt     抓資料、讀寫逐筆、跟 WonderTrader 對帳
 #   ui     網頁
-#   dev    測試
+#   dev    測試、檢查寫法和排版
 #   plot   只有舊引擎 backtest/ 的報表用，跟它一起刪
 #
 # 版本下限是開發時實際用的版本，不是查過的最低版本。
@@ -31,7 +31,8 @@ wt = [
     "wtpy @ https://github.com/wondertrader/wtpy/archive/c386cc0b54e481295260d6a5553600f22c14690b.zip",
     "requests>=2.34",
 ]
-dev = ["pytest>=9.2", "hypothesis>=6"]
+# ruff 固定版本：換版本排版可能會變，CI 就會突然不過
+dev = ["pytest>=9.2", "hypothesis>=6", "ruff==0.15.13"]
 
 [tool.setuptools.packages.find]
 include = ["engine*", "common*"]
@@ -46,6 +47,10 @@ addopts = ["-q", "--import-mode=importlib"]
 # 字型不是 pip 裝得到的依賴，但缺了 report.py 只會畫出豆腐字、不會報錯，所以記在這裡：
 #   Debian/Ubuntu:  sudo apt install fonts-noto-cjk
 #   需要的 family:  Noto Sans CJK TC（見 report.py 的 plt.rcParams 設定）
+
+[tool.ruff]
+# 舊引擎不檢查，刪掉時這行一起拿掉。要寫 ./：只寫 backtest 會連 ui/backtest/ 也跳過
+extend-exclude = ["./backtest", "./backtest_wt"]
 
 [tool.ruff.lint.per-file-ignores]
 # 進入點先把專案根目錄加進 sys.path（common/ 在那裡），之後的 import 才找得到

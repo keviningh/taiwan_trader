@@ -29,6 +29,7 @@ def test_factors_multiply_backwards_from_the_last_rollover():
 
 def test_rollovers_after_through_are_left_out():
     """新合約還沒有資料的換月不算：否則整條會多乘一次，最後一段也不是真實價格。"""
+
     def factors(through):
         return RolloverSchedule(ROLLOVERS, through).factors
 
@@ -37,7 +38,9 @@ def test_rollovers_after_through_are_left_out():
     assert factor == pytest.approx(1.1)
     assert factors(date(2026, 8, 20))[-1][0] == date(2026, 8, 20)  # 當天就算
     assert factors(date(2026, 7, 15)) == []
-    assert RolloverSchedule(ROLLOVERS, date(2026, 8, 19)).factor(date(2026, 7, 15)) == pytest.approx(1.1)
+    assert RolloverSchedule(ROLLOVERS, date(2026, 8, 19)).factor(
+        date(2026, 7, 15)
+    ) == pytest.approx(1.1)
 
 
 @pytest.mark.parametrize(
@@ -55,7 +58,9 @@ def test_factor_picks_the_segment(day, expected):
 
 
 def test_empty_schedule_factor_is_one():
-    assert RolloverSchedule([], through=date(2026, 9, 30)).factor(date(2026, 7, 1)) == 1.0
+    assert (
+        RolloverSchedule([], through=date(2026, 9, 30)).factor(date(2026, 7, 1)) == 1.0
+    )
 
 
 # ---------------------------------------------------------------- 某天用哪個合約
@@ -75,7 +80,10 @@ def test_contract_on(day, expected):
 
 
 def test_empty_schedule_has_no_contract():
-    assert RolloverSchedule([], through=date(2026, 9, 30)).contract_on(date(2026, 7, 1)) is None
+    assert (
+        RolloverSchedule([], through=date(2026, 9, 30)).contract_on(date(2026, 7, 1))
+        is None
+    )
 
 
 # ---------------------------------------------------------------- 格式

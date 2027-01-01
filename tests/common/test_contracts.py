@@ -26,7 +26,9 @@ CAL = TradingCalendar(
 CATALOG = ProductCatalog(
     {
         "tick_sizes": {"T": [{"price_from": 0, "tick": 1}]},
-        "sessions": {"S": {"sections": [{"name": "day", "open": "08:45", "close": "13:45"}]}},
+        "sessions": {
+            "S": {"sections": [{"name": "day", "open": "08:45", "close": "13:45"}]}
+        },
         "tax_rates": {"X": {"buy": 0, "sell": 0}},
         "expiry_rules": {"MONTHLY": {"weekday": "wednesday", "nth_in_month": 3}},
         "exchanges": {
@@ -67,7 +69,10 @@ RULES = ContractRules(TX, CAL)
     [
         (date(2026, 7, 1), date(2026, 7, 15)),
         (date(2026, 8, 1), date(2026, 8, 19)),
-        (date(2026, 4, 1), date(2026, 4, 15)),  # 1 號就是星期三：第三個是 15 號，不是 22 號
+        (
+            date(2026, 4, 1),
+            date(2026, 4, 15),
+        ),  # 1 號就是星期三：第三個是 15 號，不是 22 號
         (date(2026, 9, 1), date(2026, 9, 17)),  # 第三個星期三休市：順延到下一個交易日
     ],
 )
@@ -96,7 +101,12 @@ def test_symbol_and_month_arithmetic():
 
 def test_rules_check_they_belong_to_the_product():
     with pytest.raises(ValueError, match="CRYPTO"):
-        ContractRules(TX, TradingCalendar("CRYPTO", parse_calendar(dict(_raw())), confirmed_through=None))
+        ContractRules(
+            TX,
+            TradingCalendar(
+                "CRYPTO", parse_calendar(dict(_raw())), confirmed_through=None
+            ),
+        )
     with pytest.raises(ValueError, match="has no expiry rule"):
         ContractRules(CATALOG.get("TAIFEX", "SPOT"), CAL)
 

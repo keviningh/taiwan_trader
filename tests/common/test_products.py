@@ -37,7 +37,12 @@ DATA = {
         },
         "TW_FUTURES": {
             "sections": [
-                {"name": "night", "open": "15:00", "close": "05:00", "opening_auction": ["14:50", "15:00"]},
+                {
+                    "name": "night",
+                    "open": "15:00",
+                    "close": "05:00",
+                    "opening_auction": ["14:50", "15:00"],
+                },
                 {"name": "day", "open": "08:45", "close": "13:45"},
             ],
         },
@@ -110,7 +115,9 @@ def with_product(exchg: str, product: str, **changes) -> ProductCatalog:
 def test_product_inherits_the_exchange_fields():
     """商品沒寫的欄位沿用交易所（calendar、timezone、currency）；name 用商品自己的，不是交易所的。"""
     tx = ProductCatalog(DATA).get("TAIFEX", "TX")
-    assert tx._replace(tick_sizes=None, session=None, tax_rates=None, expiry_rule=None) == ProductSpec(
+    assert tx._replace(
+        tick_sizes=None, session=None, tax_rates=None, expiry_rule=None
+    ) == ProductSpec(
         exchange="TAIFEX",
         product="TX",
         name="臺股期貨",
@@ -129,7 +136,10 @@ def test_product_inherits_the_exchange_fields():
 
 
 def test_product_field_overrides_the_exchange():
-    assert with_product("TAIFEX", "TX", currency="USD").get("TAIFEX", "TX").currency == "USD"
+    assert (
+        with_product("TAIFEX", "TX", currency="USD").get("TAIFEX", "TX").currency
+        == "USD"
+    )
 
 
 def test_tick_sizes_of_a_product():
@@ -173,7 +183,12 @@ def test_unknown_security_type_is_rejected():
 
 @pytest.mark.parametrize(
     "field, table",
-    [("session", "sessions"), ("tax_rates", "tax_rates"), ("tick_sizes", "tick_sizes"), ("expiry_rule", "expiry_rules")],
+    [
+        ("session", "sessions"),
+        ("tax_rates", "tax_rates"),
+        ("tick_sizes", "tick_sizes"),
+        ("expiry_rule", "expiry_rules"),
+    ],
 )
 def test_dangling_table_name_is_rejected(field, table):
     """商品引用的表不存在時，讀檔就擋，不等到查表那一刻。"""
@@ -212,7 +227,12 @@ def test_night_session_boundary_is_the_first_open():
     s = catalog.get("TAIFEX", "TX").session
     assert s.day_boundary == time(15, 0)
     assert s.sections == (
-        Section("night", time(15, 0), time(5, 0), opening_auction=(time(14, 50), time(15, 0))),
+        Section(
+            "night",
+            time(15, 0),
+            time(5, 0),
+            opening_auction=(time(14, 50), time(15, 0)),
+        ),
         Section("day", time(8, 45), time(13, 45)),
     )
 
@@ -248,13 +268,35 @@ def sec(name, open_, close):
     "sections, boundary",
     [
         ([sec("day", "09:00", "13:30")], time(0)),  # 沒跨午夜：日曆日
-        ([sec("night", "15:00", "05:00"), sec("day", "08:45", "13:45")], time(15, 0)),  # 一節跨午夜
+        (
+            [sec("night", "15:00", "05:00"), sec("day", "08:45", "13:45")],
+            time(15, 0),
+        ),  # 一節跨午夜
         # 中國期貨：夜盤 21:00-23:00 沒跨午夜，但隔天早上才開日盤 —— 跨在兩節中間
-        ([sec("night", "21:00", "23:00"), sec("am", "09:00", "11:30"), sec("pm", "13:30", "15:00")], time(21, 0)),
-        ([sec("all_day", "17:00", "17:00")], time(17, 0)),  # 外匯：一整天，前一天 17:00 開始
-        ([sec("all_day", "00:00", "00:00")], time(0)),  # 加密貨幣：一整天，當天 00:00 開始
+        (
+            [
+                sec("night", "21:00", "23:00"),
+                sec("am", "09:00", "11:30"),
+                sec("pm", "13:30", "15:00"),
+            ],
+            time(21, 0),
+        ),
+        (
+            [sec("all_day", "17:00", "17:00")],
+            time(17, 0),
+        ),  # 外匯：一整天，前一天 17:00 開始
+        (
+            [sec("all_day", "00:00", "00:00")],
+            time(0),
+        ),  # 加密貨幣：一整天，當天 00:00 開始
     ],
-    ids=["same_day", "night_section", "between_sections", "full_day_17", "full_day_midnight"],
+    ids=[
+        "same_day",
+        "night_section",
+        "between_sections",
+        "full_day_17",
+        "full_day_midnight",
+    ],
 )
 def test_day_boundary_is_derived_from_the_section_order(sections, boundary):
     assert stock_session(sections).day_boundary == boundary
@@ -263,10 +305,26 @@ def test_day_boundary_is_derived_from_the_section_order(sections, boundary):
 @pytest.mark.parametrize(
     "sections, match",
     [
-        ([sec("a", "09:00", "12:00"), sec("b", "12:00", "15:00")], "touches the previous section"),  # 收盤那一刻會屬於兩節
-        ([sec("a", "09:00", "13:00"), sec("b", "12:00", "15:00")], "overlap or exceed one day"),
-        ([sec("a", "21:00", "02:00"), sec("b", "03:00", "04:00"), sec("c", "01:00", "02:30")], "overlap or exceed one day"),
-        ([sec("day", "09:00", "12:00"), sec("day", "13:00", "15:00")], "duplicate section names"),
+        (
+            [sec("a", "09:00", "12:00"), sec("b", "12:00", "15:00")],
+            "touches the previous section",
+        ),  # 收盤那一刻會屬於兩節
+        (
+            [sec("a", "09:00", "13:00"), sec("b", "12:00", "15:00")],
+            "overlap or exceed one day",
+        ),
+        (
+            [
+                sec("a", "21:00", "02:00"),
+                sec("b", "03:00", "04:00"),
+                sec("c", "01:00", "02:30"),
+            ],
+            "overlap or exceed one day",
+        ),
+        (
+            [sec("day", "09:00", "12:00"), sec("day", "13:00", "15:00")],
+            "duplicate section names",
+        ),
     ],
     ids=["adjacent", "overlap", "wraps_twice", "duplicate_name"],
 )
@@ -295,14 +353,18 @@ def test_stock_has_no_expiry():
 def test_last_trading_day_section_must_be_in_the_session():
     """打錯節的名字會讓那一天的規則安靜地不生效 —— 讀檔就擋。"""
     data = copy.deepcopy(DATA)
-    data["expiry_rules"]["TW_INDEX_MONTHLY"]["last_trading_day_sections"] = {"dayy": {"close": "13:30"}}
+    data["expiry_rules"]["TW_INDEX_MONTHLY"]["last_trading_day_sections"] = {
+        "dayy": {"close": "13:30"}
+    }
     with pytest.raises(ValueError, match="dayy of .* is not in session"):
         ProductCatalog(data)
 
 
 def test_last_trading_day_changes_only_open_or_close():
     data = copy.deepcopy(DATA)
-    data["expiry_rules"]["TW_INDEX_MONTHLY"]["last_trading_day_sections"] = {"day": {"closee": "13:30"}}
+    data["expiry_rules"]["TW_INDEX_MONTHLY"]["last_trading_day_sections"] = {
+        "day": {"closee": "13:30"}
+    }
     with pytest.raises(ValueError, match="can only change open / close"):
         ProductCatalog(data)
 

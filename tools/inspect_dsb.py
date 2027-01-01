@@ -10,7 +10,9 @@ from wtpy.wrapper.WtDtHelper import WtDataHelper
 
 # ---- Settings: edit these before running ----
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SRC_PATH = PROJECT_ROOT / "storage" / "bin" / "ticks" / "TAIFEX.TX.202607"  # folder containing the .dsb file (one per contract)
+SRC_PATH = (
+    PROJECT_ROOT / "storage" / "bin" / "ticks" / "TAIFEX.TX.202607"
+)  # folder containing the .dsb file (one per contract)
 FILE = "TAIFEX.TX.202607_tick_20260715.dsb"  # the .dsb file to convert
 IS_BAR = False  # True if FILE holds bar data instead of tick data
 OUT_DIR = None  # None = write the .csv next to the source .dsb file
