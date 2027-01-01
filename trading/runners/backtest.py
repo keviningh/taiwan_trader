@@ -154,10 +154,7 @@ def _split(
     """要跑哪幾段：合約 -> 從哪天到哪天。"""
     if symbol != spec.key:
         return {symbol: (first_day, last_day)}
-    # `through` 只影響復權係數，這裡用不到
-    schedule = RolloverSchedule.load(
-        REFERENCE, spec.exchange, spec.product, through=date.max
-    )
+    schedule = RolloverSchedule.load(REFERENCE, spec.exchange, spec.product)
     if not schedule.rollovers:
         raise ValueError(f"{symbol} has no rollover schedule, give one symbol instead")
     return split_months(schedule, calendar, reader, first_day, last_day)

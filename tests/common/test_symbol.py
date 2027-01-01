@@ -26,7 +26,7 @@ def test_future_month_and_code():
     assert symbol.future_code == "TX202608"
 
 
-@pytest.mark.parametrize("text", ["TAIFEX.TX.HOT", "TWSE.STK.2330"])
+@pytest.mark.parametrize("text", ["TWSE.STK.2330", "TWSE.ETF.00631L"])
 def test_only_a_specific_month_has_a_future_month(text):
     with pytest.raises(ValueError, match="not a future of a specific month"):
         _ = Symbol.parse(text).future_month

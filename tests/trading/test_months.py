@@ -12,10 +12,9 @@ from tests.samples import CALENDAR
 JUL, AUG, SEP = (Symbol("TAIFEX", "TX", m) for m in ("202607", "202608", "202609"))
 SCHEDULE = RolloverSchedule(
     [
-        Rollover(date(2026, 7, 16), JUL, AUG, date(2026, 7, 15), None, None),
-        Rollover(date(2026, 8, 20), AUG, SEP, date(2026, 8, 19), None, None),
-    ],
-    through=date(2026, 9, 30),
+        Rollover(date(2026, 7, 16), from_symbol=JUL, to_symbol=AUG),
+        Rollover(date(2026, 8, 20), from_symbol=AUG, to_symbol=SEP),
+    ]
 )
 
 

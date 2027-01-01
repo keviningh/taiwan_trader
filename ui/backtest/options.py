@@ -60,7 +60,7 @@ def _params(defaults: dict[str, Any]) -> list[Param]:
 
 
 def _list_symbols() -> list[SymbolChoice]:
-    """有資料的每個合約、每檔股票，期貨再加上整個商品。連續合約（HOT）不能跑，不列。"""
+    """有資料的每個合約、每檔股票，期貨再加上整個商品。"""
     bars, ticks = STORAGE / "csv", STORAGE / "bin" / "ticks"
     readers = {
         "m1": BarReader(bars, "m1"),
@@ -72,7 +72,7 @@ def _list_symbols() -> list[SymbolChoice]:
 
     days: dict[str, dict[str, tuple[date, date]]] = {}
     for name in names:
-        if name.count(".") != 2 or name.endswith(".HOT"):
+        if name.count(".") != 2:
             continue
         found = {source: reader.days(name) for source, reader in readers.items()}
         days[name] = {source: (d[0], d[-1]) for source, d in found.items() if d}

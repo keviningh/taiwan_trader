@@ -201,41 +201,6 @@ class TaiwanServer:
 
         return by_month
 
-    def fetch_futures_settlements(self, product: str, d: date) -> dict[date, float]:
-        """
-        `d` 那天 `product` 各月份（只有月契約）一般時段的每日結算價，{月份: 價格}。
-        到期合約在到期日當天沒有每日結算價，值是 0（改看 fetch_final_settlements）。連線失敗直接丟例外。
-        """
-        rows = self.taifex.fetch_futures_daily_range(product, d, d) or []
-        settlements = {}
-        for r in rows:
-            month = r.get("到期月份(週別)", "").strip()
-            if r.get("交易時段", "").strip() != "一般" or not (
-                month.isdigit() and len(month) == 6
-            ):
-                continue
-            settlements[date(int(month[:4]), int(month[4:]), 1)] = self._to_float(
-                r["結算價"]
-            )
-        return settlements
-
-    def fetch_final_settlements(self, product: str, year: int) -> dict[date, tuple]:
-        """
-        `product` 在 `year` 到期的月契約的最後結算日與最後結算價，{月份: (最後結算日, 價格)}。
-        連線失敗直接丟例外。
-        """
-        result = {}
-        for row in self.taifex.fetch_final_settlements(product, year):
-            month = row["契約月份"]
-            if not (month.isdigit() and len(month) == 6):
-                continue  # 週契約
-            settle_day = date.fromisoformat(row["最後結算日"].replace("/", "-"))
-            result[date(int(month[:4]), int(month[4:]), 1)] = (
-                settle_day,
-                self._to_float(row["最後結算價"]),
-            )
-        return result
-
     # ---- 網站格式的轉換 ----
 
     @staticmethod

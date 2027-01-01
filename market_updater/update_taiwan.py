@@ -12,10 +12,8 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 from common.products import ProductCatalog
-from market.continuous import ContinuousBars
 from market.contract_bars import ContractBars
 from market.futures import FuturesMarket
-from market.stitched_bars import StitchedBars
 from market.stocks import StockMarket
 from reference.calendar import Calendars
 from reference.instruments import Instruments
@@ -31,8 +29,7 @@ CALENDAR = "TAIWAN"  # 這個進入點處理的市場
 STOCKS = ["TWSE.2330", "TPEX.3374"]
 FUTURES = ["TX"]
 TICK_MONTHS = 2  # 期貨 tick 每天存近月往後數幾個月份：近月與下個月
-BAR_PERIODS = ["m1"]  # 期貨從 tick 建的週期，標籤跟回測端的 Period 一樣（"m5"、"d"）
-# 期貨的資料從這天開始（tick 從 2026-07-03 起）：換月排程與名冊的期貨合約都從這天的近月算起
+# 期貨的資料從這天開始（tick 從 2026-07-03 起）：換月表與名冊的期貨合約都從這天的近月算起
 FUTURES_START = date(2026, 7, 1)
 
 
@@ -54,9 +51,8 @@ if __name__ == "__main__":
     calendars = Calendars.load(reference_path)
     calendars.update(CALENDAR, server)
     calendar = calendars.get(CALENDAR)
-    rollovers = Rollovers.load(reference_path)
-    rollovers_changed = rollovers.update(
-        server, catalog, calendar, FUTURES, start=FUTURES_START
+    Rollovers.load(reference_path).update(
+        catalog, calendar, FUTURES, start=FUTURES_START
     )
     instruments = Instruments.load(reference_path)
     instruments.update_stocks(server, STOCKS)
@@ -70,16 +66,5 @@ if __name__ == "__main__":
         months=TICK_MONTHS
     )
 
-    # 行情建構：每個合約的 1 分 K 從 tick 建；連續合約照換月排程把各合約接起來、復權，上游有變才重建
-    contract_bars = ContractBars(storage)
-    contract_changed = contract_bars.update(catalog, calendar, FUTURES)
-    stitched = StitchedBars(storage, contract_bars, calendar, rollovers)
-    ContinuousBars(storage).update(
-        catalog,
-        calendar,
-        stitched,
-        rollovers,
-        FUTURES,
-        BAR_PERIODS,
-        inputs_changed=contract_changed or rollovers_changed,
-    )
+    # 每個合約的 1 分 K 從 tick 建
+    ContractBars(storage).update(catalog, calendar, FUTURES)
