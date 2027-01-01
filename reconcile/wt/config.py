@@ -1,6 +1,4 @@
-"""
-WonderTrader 的設定：把一個期貨合約的規格、日曆、稅轉成它的格式。只寫這個合約用得到的，每次重新產生，不手動維護第二份。
-"""
+"""WonderTrader 的設定：把一個期貨合約的規格、日曆、稅轉成它的格式，每次重新產生。"""
 
 import json
 from datetime import time

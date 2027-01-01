@@ -1,12 +1,11 @@
 """
-用 WonderTrader 跑一個合約。資料、設定、結果全部放在這次的資料夾，不會讀到別次留下的快取。
+用 WonderTrader 跑一個合約。資料、設定、結果全部放在這次的資料夾：
 
     wt/common/        設定，見 `config.py`
     wt/storage/csv/   補好平盤的 1 分 K
     wt/outputs/wt/    WonderTrader 的結果
 
-- 沒有成交的分鐘要補平盤 K：engine 每分鐘都會問策略，WonderTrader 沒有 K 就不問。
-- 一個程序只能跑一次，而且會換掉工作目錄，所以每次都要在新的程序裡叫。
+一個程序只能跑一次，而且會換掉工作目錄，所以每次都要在新的程序裡叫。
 """
 
 import csv

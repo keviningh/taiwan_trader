@@ -27,7 +27,7 @@ LIMIT_GAP = "limit_gap"
 SETTLEMENT = "settlement"
 MISMATCH = "mismatch"
 
-# 印在結果下面的說明；為什麼這樣選見 `docs/engine/gateway.md` 的「成交在什麼價」和「收盤和到期」
+# 印在結果下面的說明
 REASONS = {
     LIMIT_GAP: "price jumped past a limit order: WonderTrader fills at the open, "
     "engine at the limit",

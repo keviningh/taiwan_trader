@@ -1,10 +1,7 @@
 """
 對帳用的策略，WonderTrader 這一版。規則見 `engine_strategy.py`，數字也從那裡拿。
 
-跟 engine 不同、要自己處理的：
-- 每一節的最後一根不下單：WonderTrader 的單會留到下一節開盤才成交，engine 收盤後不收單。
-- 收盤前平倉要自己算離收盤多久，engine 由規則做。
-- K 還不滿 `WINDOW` 根時不動：WonderTrader 有幾根給幾根，engine 湊滿才問策略。
+跟 engine 不同、要自己處理的：每一節的最後一根不下單；算離收盤多久；K 滿 `WINDOW` 根才動。
 """
 
 from datetime import datetime, timedelta
