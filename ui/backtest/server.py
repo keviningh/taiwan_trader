@@ -2,6 +2,7 @@
 網頁要的資料從這裡拿：
 
     /api/runs                  每一次執行：填的參數、指標
+    /api/runs/<名字>           DELETE 刪掉這一次，還在跑的不能刪
     /api/runs/<名字>/alerts    要注意的事
     /api/runs/<名字>/equity    權益和回撤
     /api/runs/<名字>/returns   每個交易日的累計報酬率
@@ -28,6 +29,7 @@ from backtest.options import Options, read_options
 from backtest.runs import (
     Contract,
     Run,
+    delete_run,
     find_run,
     list_contracts,
     list_runs,
@@ -62,6 +64,16 @@ def create_app(outputs: Path) -> FastAPI:
     @app.get("/api/runs")
     def runs():
         return [run._asdict() for run in list_runs(outputs)]
+
+    @app.delete("/api/runs/{name}")
+    def delete(name: str):
+        run = find_run(outputs, name)
+        if run is None:
+            raise HTTPException(404, f"no run named {name}")
+        if run.is_running:
+            raise HTTPException(409, f"{name} is still running")
+        delete_run(outputs / run.name)
+        return {"deleted": run.name}
 
     @app.get("/api/runs/{name}/alerts")
     def alerts(name: str):

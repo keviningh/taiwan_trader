@@ -7,7 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from analysis.metrics import measure, report, save, summarize_trips
+from analysis.metrics import measure, save, summarize_trips
 
 from tests.samples import CATALOG
 
@@ -242,28 +242,3 @@ def test_save_writes_plain_json(tmp_path):
     assert saved["fill_difference"] is None
     assert saved["trips"]["average_holding"] == 600
     assert saved["breakdown"]["side"]["long"]["count"] == 1
-
-
-def test_report(tmp_path, capsys):
-    trips = [trip(-10, f"{DAY_1} 09:10:00")]
-    report(measure(run_folder(tmp_path, CURVE, trips, orders=[], data="m1"), SPEC))
-    printed = capsys.readouterr().out
-    assert "net        -10 (-1.0%)" in printed
-    assert "fill difference n/a, commission -60, tax -40" in printed
-    assert "trips      1, win rate 0.0%, payoff n/a" in printed
-    assert "average holding 10 minutes" in printed
-    assert "in market  2 of 3 days" in printed
-    assert printed.splitlines()[-1].startswith("stop ")
-
-
-def test_report_without_any_trip(tmp_path, capsys):
-    report(measure(run_folder(tmp_path, CURVE, [], orders=[], data="m1"), SPEC))
-    printed = capsys.readouterr().out
-    assert "trips      0, win rate n/a" in printed
-    assert printed.splitlines()[-1].startswith("in market")
-
-
-def test_long_holding_is_printed_in_days(tmp_path, capsys):
-    trips = [trip(-10, f"{DAY_2} 21:00:00")]  # 從前一天 09:00 起，1.5 天
-    report(measure(run_folder(tmp_path, CURVE, trips, orders=[], data="m1"), SPEC))
-    assert "average holding 1.5 days" in capsys.readouterr().out

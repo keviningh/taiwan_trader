@@ -11,7 +11,7 @@ import json
 from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from analysis import metrics
 from risk_plans import RISK_PLANS
@@ -32,11 +32,17 @@ from engine import (
     build_backtest,
 )
 
+try:
+    import fcntl
+except ImportError:  # Windows 沒有，就不鎖
+    fcntl = None
+
 STORAGE = Path(__file__).resolve().parents[2] / "storage"
 REFERENCE = STORAGE / "reference"
 OUTPUTS = Path(__file__).resolve().parents[1] / "outputs"
 
 _MERGED = ("round_trips.csv", "equity.csv")
+_SETTINGS_FILE = "settings.json"  # 跑的時候鎖著，見 `_save`
 
 
 def find_spec(symbol: str):
@@ -108,7 +114,7 @@ def run_backtest(
             output=_folder(output, contract),
         )
         if not finished:  # 第一段建得起來，設定就沒問題，才留下紀錄
-            _save(settings, output)
+            lock = _save(settings, output)
         result = engine.run()
         finished.append(contract)
         cash = result.account.cash
@@ -124,7 +130,20 @@ def run_backtest(
     metrics.save(measured, output)
     print()
     metrics.report(measured)
+    lock.close()
     return output
+
+
+def is_running(output: Path) -> bool:
+    """`output` 那一次還在跑。中斷、當掉的不算。"""
+    if fcntl is None:
+        return False
+    with (output / _SETTINGS_FILE).open(encoding="utf-8") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
 
 
 def _filled(
@@ -168,10 +187,14 @@ def _folder(output: Path, contract: str) -> Path:
     return output / contract.rpartition(".")[2]
 
 
-def _save(settings: dict[str, Any], output: Path) -> None:
-    """存這次填的參數。"""
-    text = json.dumps(settings, indent=2, default=_plain)
-    (output / "settings.json").write_text(text + "\n", encoding="utf-8")
+def _save(settings: dict[str, Any], output: Path) -> TextIO:
+    """存這次填的參數。回傳的檔案關掉之前都鎖著，代表還在跑；程式中斷時系統會放開。"""
+    file = (output / _SETTINGS_FILE).open("w", encoding="utf-8")
+    if fcntl:
+        fcntl.flock(file, fcntl.LOCK_EX)
+    file.write(json.dumps(settings, indent=2, default=_plain) + "\n")
+    file.flush()
+    return file
 
 
 def _plain(value: Any) -> Any:

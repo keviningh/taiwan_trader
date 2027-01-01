@@ -32,7 +32,7 @@ python ui/run_backtest_ui.py
 | 回測結果 | 點左邊某一次，看指標、K 線、每一趟交易 |
 | 比較 | 在左邊勾 2 到 5 次，按「執行」 |
 
-清單就是 `trading/outputs/` 裡的資料夾。不想要的，刪掉那個資料夾就好。
+清單就是 `trading/outputs/` 裡的資料夾。不想要的，在「回測結果」按右上角的「刪除」；正在跑的要先停掉。
 
 策略寫在 `trading/strategies/`，加了新策略要重開才選得到，見 [trading/README.md](../trading/README.md)。
 

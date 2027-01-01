@@ -6,6 +6,7 @@
 import { call } from "./api.js";
 import { renderBreakdown } from "./breakdown.js";
 import { renderCompare } from "./compare.js";
+import { askDelete } from "./delete_run.js";
 import { el, minute, paramsText, percent, signed } from "./dom.js";
 import { renderOverview } from "./overview.js";
 import { forgetDraft, renderRunForm } from "./run_form.js";
@@ -47,7 +48,8 @@ const address = () => location.hash.slice(1).split("/").map(decodeURIComponent);
 function selected() {
   const [name, ...rest] = address();
   if (!name || name === "new") {
-    return { mode: "new", source: rest[0] ?? runs[0]?.name };
+    const source = runs.find((r) => r.name === rest[0]) ?? runs[0]; // 可能刪掉了
+    return { mode: "new", source: source?.name };
   }
   if (name === "compare") {
     const found = rest.map((one) => runs.find((r) => r.name === one && r.metrics));
@@ -110,6 +112,8 @@ function syncTicks() {
   const { compared } = selected();
   if (compared?.length) ticked = new Set(compared.map((run) => run.name));
 }
+
+const runTitle = (run) => `${run.settings.strategy} · ${run.settings.symbol}`;
 
 /** 跑哪段期間、什麼參數、什麼時候執行的，一行一個。沒跑完的、舊的紀錄沒有期間。 */
 function facts(run) {
@@ -230,7 +234,15 @@ function showPage() {
   }
   const page = el("div");
   main.replaceChildren(
-    el("h2", {}, `${run.settings.strategy} · ${run.settings.symbol}`),
+    el(
+      "div",
+      { class: "heading" },
+      el("h2", {}, runTitle(run)),
+      run.is_running
+        ? el("span", { class: "small muted" }, text("still_running"))
+        : null,
+      deleteButton(run),
+    ),
     ...facts(run).map((fact) => el("p", { class: "muted" }, fact)),
     el(
       "nav",
@@ -250,6 +262,27 @@ function showPage() {
     return;
   }
   TABS[tab].render(page, run, leaving.signal);
+}
+
+function deleteButton(run) {
+  const button = el(
+    "button",
+    { type: "button", disabled: run.is_running ? "" : null },
+    text("delete"),
+  );
+  button.addEventListener("click", () =>
+    askDelete(run, [runTitle(run), ...facts(run)], finishDelete, leaving.signal),
+  );
+  return button;
+}
+
+/** 刪掉了：清單少了它，改看最新的一次。 */
+async function finishDelete(name) {
+  ticked.delete(name);
+  history.replaceState(null, "", "#results");
+  remember();
+  main.replaceChildren(); // 空的，重讀完才會重畫
+  await refresh();
 }
 
 /** 從網頁跑的結束了：清單多了它，跑完的就打開。`name` 是跑完的資料夾，沒跑完是 null。 */
