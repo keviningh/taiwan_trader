@@ -399,7 +399,7 @@ def _report_costs(
     WT 的費用欄位含手續費時（股票），拿自己的手續費 + 稅跟它比；只有稅時（期貨），只比稅。
     比的那一行有個量級檢查 —— 它擋不了小數點後的差異（本來也不該擋），但擋得住
     「WT 把設定解讀錯」那一類，例如比率沒乘上合約乘數會差 200 倍。這是目前唯一在守
-    `products.json` 的稅 + `brokers.json` 的手續費 → `wt_config.py` → WT 這條鏈的東西。
+    `products.json` 的稅 + `fee_plans.json` 的手續費 → `wt_config.py` → WT 這條鏈的東西。
     """
     if not wt_rows:
         return True

@@ -27,8 +27,8 @@ if __name__ == "__main__":
     if analysis_dir.exists():
         shutil.rmtree(analysis_dir)
 
-    # 每次跑都從正本重新折算 WT 的費用設定。正本把稅（products.json）與手續費（brokers.json）分開，
-    # WT 的格式塞不下兩種型態 —— 生成而不是手動維護兩份，才不會無聲分岔。券商跟 verify_stock.py 的 BROKER 一致
+    # 每次跑都從正本重新折算 WT 的費用設定。正本把稅（products.json）與手續費（fee_plans.json）分開，
+    # WT 的格式塞不下兩種型態 —— 生成而不是手動維護兩份，才不會無聲分岔。收費方案跟 verify_stock.py 的 FEE_PLAN 一致
     reference_dir = storage_dir / "reference"
     write_wt_fees(reference_dir, "TW_RETAIL", BACKTEST_DIR / "common" / "fees.json")
     # 品種、合約、交易時段、假日同理：configbt.yaml 的 basefiles 指向這裡產生的檔

@@ -1,16 +1,15 @@
 """
 股票市場的資料（StockMarket）：只抓追蹤清單裡的，每種資料一個 update_* 方法，都透過 Storage 寫。
 
-update_daily_bars：股票日線（<交易所>.<商品>.<代號>_d）。商品（STK / ETF）從名冊查，所以要在名冊的
-`update_stocks()` 之後跑。每次從檔案最後一列那個月的 1 號重抓（沒有檔案就從 _DEFAULT_START），照日期合併：新的加入、數字不同的
-換成新的、這次沒抓到的留著。網站會在事後修正成交量（盤後定價、零股晚一點才算進當天），只往後接會留著舊數字。
-只抓到日曆核對過的那天（confirmed_through），跟 1 分 K 一致。
+update_daily_bars：股票日線。商品（STK / ETF）從名冊查，所以要在名冊的 `update_stocks()` 之後跑。每次從檔案最後一列
+那個月的 1 號重抓（網站會在事後修正成交量），照日期合併，這次沒抓到的留著。只抓到日曆核對過的那天。
 """
 
 import logging
 from datetime import date
 
 from common.calendar import TradingCalendar
+from common.symbol import Symbol
 from reference.instruments import Instruments
 from sources.taiwan_server import TaiwanServer
 from storage.records import Bar
@@ -38,6 +37,9 @@ class StockMarket:
     def update_daily_bars(self) -> bool:
         """回傳有沒有寫入。"""
         logging.info("=============== Stock Daily Bars ===============")
+        if self.calendar.confirmed_through is None:
+            logging.error("[Stocks] Skipped: the calendar has no confirmed day yet")
+            return False
         changed = False
         for inst_id in self.stocks:
             info = self.instruments.get(inst_id)
@@ -45,13 +47,13 @@ class StockMarket:
                 logging.error(f"[{inst_id}] Not in the instrument registry; skipped")
                 continue
 
-            exchg, symbol = inst_id.split(".")
-            code = f"{exchg}.{info['product']}.{symbol}"
-            changed |= self._update_daily_bars(inst_id, code)
+            exchange, code = inst_id.split(".")
+            symbol = str(Symbol(exchange, info["product"], code))
+            changed |= self._update_daily_bars(inst_id, symbol)
         return changed
 
-    def _update_daily_bars(self, inst_id: str, code: str) -> bool:
-        rows = self.storage.read_bars(code, "d")
+    def _update_daily_bars(self, inst_id: str, symbol: str) -> bool:
+        rows = self.storage.read_bars(symbol, "d")
         start_date = rows[-1].date.replace(day=1) if rows else _DEFAULT_START
         end_date = self.calendar.confirmed_through
 
@@ -89,5 +91,5 @@ class StockMarket:
             logging.info(f"[{inst_id}]   revised {bar_date}: " + ", ".join(changes))
         if not (added or revised):
             return False
-        self.storage.write_bars(code, "d", [by_date[d] for d in sorted(by_date)])
+        self.storage.write_bars(symbol, "d", [by_date[d] for d in sorted(by_date)])
         return True

@@ -1,6 +1,6 @@
 """
-更新交易日曆 storage/reference/calendar.json（格式與 TradingCalendar 在 common/calendar.py；這裡是唯一的寫入者）。
-全部由程式寫，每次跑都更新：休市日表重抓今年和明年（公布後還會修改），實際交易日從 confirmed_through 那個月抓到這個月。
+更新交易日曆 `calendar.json` 與核對到哪天 `calendar_confirmed.json`，這裡是唯一的寫入者，格式見 common/calendar.py。
+休市日表每次重抓今年和明年，實際交易日從還沒核對的那個月抓到這個月；沒核對過就從日曆的 start 開始。
 """
 
 import json
@@ -10,18 +10,21 @@ from pathlib import Path
 
 from common.calendar import (
     CALENDAR_FILE,
+    CONFIRMED_FILE,
     TradingCalendar,
-    dump_entry,
-    parse_entry,
+    dump_calendar,
+    dump_confirmed,
+    parse_calendar,
     read_calendars,
+    read_confirmed,
 )
+from common.contracts import add_months
 from sources.taiwan_server import TaiwanServer
 
-# 新市場的初始值（檔案裡的字串格式）
+# 新日曆的初始值（檔案裡的字串格式）
 _EMPTY_ENTRY = {
     "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday"],
     "start": "20210101",
-    "confirmed_through": "",
     "scheduled_through": "",
     "holidays": {},
     "closures": {},
@@ -30,54 +33,64 @@ _EMPTY_ENTRY = {
 _UNSCHEDULED_NAME = "臨時停市"
 
 
-def _next_month(d: date) -> date:
-    return (d.replace(day=1) + timedelta(days=32)).replace(day=1)
-
-
 class Calendars:
-    """
-    calendar.json，一個市場一筆：load 讀檔，update 更新一個市場並寫回，get 取出某個市場的 TradingCalendar。
-    只讀不更新（例如回測）就不用呼叫 update，也就不需要 server。
-    """
+    """calendar.json，一份日曆一筆：load 讀檔，update 更新一份並寫回，get 用名字取出 TradingCalendar。"""
 
-    def __init__(self, path: Path, data: dict) -> None:
-        self.path = path
-        self._data = data  # 跟檔案一樣的格式（日期是字串）
+    def __init__(
+        self, reference_path: Path, data: dict, confirmed: dict[str, date]
+    ) -> None:
+        self.reference_path = reference_path
+        self._data = data  # 跟 calendar.json 一樣的格式（日期是字串）
+        self._confirmed = confirmed  # 日曆的名字 -> 核對到哪天
 
     @classmethod
     def load(cls, reference_path: Path) -> "Calendars":
-        return cls(reference_path / CALENDAR_FILE, read_calendars(reference_path))
+        return cls(
+            reference_path,
+            read_calendars(reference_path),
+            read_confirmed(reference_path),
+        )
 
-    def get(self, market: str) -> TradingCalendar:
-        if market not in self._data:
-            raise KeyError(f"{CALENDAR_FILE} 沒有 {market}")
-        return TradingCalendar(market, parse_entry(self._data[market]))
+    def get(self, name: str) -> TradingCalendar:
+        if name not in self._data:
+            raise KeyError(f"{CALENDAR_FILE} has no {name}")
+        return TradingCalendar(
+            name, parse_calendar(self._data[name]), self._confirmed.get(name)
+        )
 
-    def update(self, market: str, server: TaiwanServer) -> bool:
-        """抓最新的休市日表與實際交易日，有變就寫回檔案；回傳有沒有變。"""
+    def update(self, name: str, server: TaiwanServer) -> bool:
+        """抓最新的休市日表與實際交易日，有變的檔案才寫回；回傳有沒有變。"""
         logging.info("=============== Calendar Update ===============")
-        raw = self._data.get(market)
-        entry = parse_entry({**_EMPTY_ENTRY, **(raw or {})})
+        raw = self._data.get(name)
+        old_confirmed = self._confirmed.get(name)
+        entry = parse_calendar({**_EMPTY_ENTRY, **(raw or {})})
         today = date.today()
         self._update_holidays(server, entry, today)
-        self._update_closures(server, entry, today)
-        dumped = dump_entry(entry)
-        if dumped == raw:
+        confirmed = self._update_closures(server, entry, old_confirmed, today)
+
+        # 先寫日曆再寫核對日期：中間斷掉的話下次會重新核對，不會漏掉臨時停市
+        dumped = dump_calendar(entry)
+        if dumped != raw:
+            self._data[name] = dumped
+            self._write(CALENDAR_FILE, self._data)
+        if confirmed != old_confirmed:
+            self._confirmed[name] = confirmed
+            self._write(CONFIRMED_FILE, dump_confirmed(self._confirmed))
+        if dumped == raw and confirmed == old_confirmed:
             logging.info("[Calendar] No update needed (unchanged)")
             return False
-
-        self._data[market] = dumped
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(
-            json.dumps(self._data, indent=4, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
         logging.info(
             f"[Calendar] Updated ({len(entry['holidays'])} holidays, "
             f"{len(entry['closures'])} closures; confirmed through "
-            f"{entry['confirmed_through']}, scheduled through {entry['scheduled_through']})"
+            f"{confirmed}, scheduled through {entry['scheduled_through']})"
         )
         return True
+
+    def _write(self, file_name: str, data: dict) -> None:
+        self.reference_path.mkdir(parents=True, exist_ok=True)
+        (self.reference_path / file_name).write_text(
+            json.dumps(data, indent=4, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
 
     @staticmethod
     def _update_holidays(server: TaiwanServer, entry: dict, today: date) -> None:
@@ -113,13 +126,14 @@ class Calendars:
             )
 
     @staticmethod
-    def _update_closures(server: TaiwanServer, entry: dict, today: date) -> None:
+    def _update_closures(
+        server: TaiwanServer, entry: dict, confirmed: date | None, today: date
+    ) -> date | None:
         """
-        從 confirmed_through 的隔天那個月抓到這個月：平日沒開市、又不在 holidays 的就是 closures。
+        從 `confirmed` 的隔天那個月抓到這個月，回傳新的核對日期：平日沒開市、又不在 holidays 的就是 closures。
         過去的月份整個月都算確認；這個月確認到最後一個有資料的交易日。
         """
         weekdays = set(entry["weekdays"])
-        confirmed = entry["confirmed_through"]
         start = confirmed + timedelta(days=1) if confirmed else entry["start"]
         month = start.replace(day=1)
         while month <= today:
@@ -127,28 +141,30 @@ class Calendars:
                 traded = set(server.fetch_trading_days(month))
             except Exception as e:
                 logging.error(f"[Calendar] Trading days {month:%Y-%m} failed: {e}")
-                return
+                return confirmed
 
-            next_month = _next_month(month)
+            next_month = add_months(month, 1)
             if next_month <= today:
                 if not traded:
                     logging.error(
                         f"[Calendar] No trading days for past month {month:%Y-%m}"
                     )
-                    return
+                    return confirmed
                 through = next_month - timedelta(days=1)
             elif traded:
                 through = max(traded)
             else:
-                return  # 這個月還沒有資料
+                return confirmed  # 這個月還沒有資料
 
             for d in traded:
                 if d.weekday() not in weekdays:
-                    logging.error(f"[Calendar] {d} 是週末卻有開市，weekdays 表達不了")
-                    return
+                    logging.error(
+                        f"[Calendar] {d} is a weekend but the market opened, weekdays cannot express it"
+                    )
+                    return confirmed
                 if d in entry["holidays"]:
                     logging.warning(
-                        f"[Calendar] {d} 在休市日表（{entry['holidays'][d]}）但實際有開市，以實際為準"
+                        f"[Calendar] {d} is listed as a holiday ({entry['holidays'][d]}) but the market opened, keeping it open"
                     )
                     del entry["holidays"][d]
                 entry["closures"].pop(d, None)
@@ -165,5 +181,5 @@ class Calendars:
 
             # 只往前不往後：這個月最後一天的資料偶爾時有時無（剛收盤時的快取），確認過的不收回
             confirmed = max(through, confirmed) if confirmed else through
-            entry["confirmed_through"] = confirmed
             month = next_month
+        return confirmed

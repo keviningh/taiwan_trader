@@ -9,8 +9,8 @@
 才需要係數。原本它們是散落的 `load_*` 呼叫，用位置參數塞進引擎建構子，**沒有任何東西
 在檢查**：傳錯商品的係數程式照跑，安靜地給你錯的答案。
 
-products.json 的商品條目本身就是入口 —— 它指向 `session`、`tax`、`calendar` 的鍵，而
-`rollovers.json` / `brokers.json` / `storage/` 都以 `EXCHG.PRODUCT` 為鍵。這裡只是把連結走完。
+products.json 的商品條目本身就是入口 —— 它指向 `session`、`tax_rates`、`calendar` 的鍵，而
+`rollovers.json` / `fee_plans.json` / `storage/` 都以 `EXCHG.PRODUCT` 為鍵。這裡只是把連結走完。
 
 市場資料的型別（`Bar` / `Tick` / `Period`）不在這裡，在 `model/market.py` —— 那是策略
 與平台共用的詞彙，這裡是參考資料。
@@ -24,6 +24,7 @@ from common.calendar import TradingCalendar
 from common.contracts import ContractRules
 from common.products import ProductCatalog
 from common.rollover import RolloverSchedule
+from common.symbol import Symbol
 
 # 自己管自己要的路徑 —— 路徑屬於「誰要讀它」，不屬於一個全域設定檔。
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -124,9 +125,9 @@ class Instrument:
     `contract` 是合約：期貨是 `HOT`（主力連續合約）或月份（`202608`），股票是個股代碼。**必填**。
 
     建構時把這個商品要用的參考資料一次讀好、組好，之後都是一般的欄位：
-        spec       products.json 那一筆（名稱、乘數、日曆名……，common.products.Product）
-        tax        交易稅（common.products.Tax）
-        ticks      跳動表（common.products.TickTable）
+        spec       products.json 那一筆（名稱、乘數、日曆名……，common.products.ProductSpec）
+        tax        交易稅（common.products.TaxRates）
+        ticks      跳動表（common.products.TickSizes）
         session    交易時段（回測執行面的規則：哪一節、收盤收不收單）
         calendar   日曆（common.calendar.TradingCalendar）
         rollovers  換月排程與復權係數（common.rollover.RolloverSchedule），係數算到日曆核對過的那天
@@ -134,18 +135,21 @@ class Instrument:
     """
 
     def __init__(self, exchg: str, product: str, contract: str) -> None:
-        catalog = ProductCatalog.load(REFERENCE_DIR)
         self.contract = contract
-        self.spec = catalog.get(exchg, product)
-        self.tax = catalog.tax_of(self.spec)
-        self.ticks = catalog.ticks_of(self.spec)
-        common_session = catalog.session_of(self.spec)
+        self.spec = ProductCatalog.load(REFERENCE_DIR).get(exchg, product)
+        self.tax = self.spec.tax_rates
+        self.ticks = self.spec.tick_sizes
+        common_session = self.spec.session
         self.session = Session(
             name=common_session.name,
             day_boundary=common_session.day_boundary,
             sections=tuple((s.name, s.open, s.close) for s in common_session.sections),
         )
-        self.calendar = TradingCalendar.load(REFERENCE_DIR, self.spec.calendar)
+        self.calendar = TradingCalendar.load(REFERENCE_DIR, self.spec.calendar_name)
+        if self.calendar.confirmed_through is None:
+            raise FileNotFoundError(
+                f"不知道 {self.calendar.name} 日曆核對到哪天：先跑 market_updater/update_taiwan.py 更新資料"
+            )
         # 係數只算到日曆核對過的那天：1 分 K 也只建到那天，跟 HOT csv 最後一根一致
         self.rollovers = RolloverSchedule.load(
             REFERENCE_DIR, exchg, product, through=self.calendar.confirmed_through
@@ -156,11 +160,10 @@ class Instrument:
         # 到期合約在最後交易日換掉的節（台指期日盤 13:30 收），與這個商品哪幾天交易的是到期合約的最後一天
         self._last_day_changes: dict[str, dict[str, time]] = {}
         self._last_trading_days: frozenset[date] = frozenset()
-        if self.spec.expiry is not None:
-            expiry = catalog.expiry_of(self.spec)
-            self._last_day_changes = expiry.last_trading_day_sections
+        if self.spec.expiry_rule is not None:
+            self._last_day_changes = self.spec.expiry_rule.last_trading_day_sections
             self._last_trading_days = self._find_last_trading_days(
-                ContractRules(self.spec, expiry, self.calendar)
+                ContractRules(self.spec, self.calendar)
             )
 
     def _find_last_trading_days(self, rules: ContractRules) -> frozenset[date]:
@@ -169,19 +172,17 @@ class Instrument:
         而且那天用的還是那個月（換月在到期之後才換時）。
         """
         if not self.is_continuous:
-            return frozenset({rules.expiry_date(_month_of(self.contract))})
+            return frozenset({rules.expiry_date(Symbol.parse(self.code).future_month)})
 
-        # 換月排程裡出現過的每個合約月份（換出去的、換進來的），例如 TX202608 -> "202608"
-        product = self.spec.product
+        # 換月排程裡出現過的每個合約（換出去的、換進來的）
         contracts = set()
         for r in self.rollovers.rollovers:
-            contracts.add(r.from_symbol.removeprefix(product))  # 換出去的舊合約
-            contracts.add(r.to_symbol.removeprefix(product))  # 換進來的新合約
+            contracts |= {r.from_symbol, r.to_symbol}
         days = set()
         for contract in contracts:
-            last_day = rules.expiry_date(_month_of(contract))
+            last_day = rules.expiry_date(contract.future_month)
             # 到期之後才換月時，那天用的還是它；提前換月的話那天已經在用下個月，不算
-            if self.contract_on(last_day) == contract:
+            if self.contract_on(last_day) == contract.code:
                 days.add(last_day)
         return frozenset(days)
 
@@ -189,7 +190,7 @@ class Instrument:
 
     @property
     def key(self) -> str:
-        """`rollovers.json` / `brokers.json` / `storage/` 共用的鍵，例如 `TAIFEX.TX`。"""
+        """`rollovers.json` / `fee_plans.json` / `storage/` 共用的鍵，例如 `TAIFEX.TX`。"""
         return self.spec.key
 
     @property
@@ -244,7 +245,10 @@ class Instrument:
         """
         if not self.calendar.is_trading_day(trading_date):
             raise ValueError(f"{trading_date} 不是交易日，沒有開盤")
-        previous = self.calendar.previous_trading_day(trading_date)
+        previous = trading_date
+        if self.session.day_boundary != time(0):
+            # 開在當天的（股票）不問：日曆的第一天沒有前一個交易日可查
+            previous = self.calendar.previous_trading_day(trading_date)
         return self.session.day_start(trading_date, previous)
 
     def day_end(self, trading_date: date) -> datetime:
@@ -294,11 +298,4 @@ class Instrument:
         if not self.is_continuous:
             return self.contract
         symbol = self.rollovers.contract_on(trading_date)
-        return (
-            symbol.removeprefix(self.spec.product) if symbol else None
-        )  # "TX202608" -> "202608"
-
-
-def _month_of(contract: str) -> date:
-    """合約月份 -> 該月 1 號，例如 "202608" -> 2026-08-01。"""
-    return date(int(contract[:4]), int(contract[4:6]), 1)
+        return symbol.code if symbol else None

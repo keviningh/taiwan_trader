@@ -23,7 +23,7 @@ equity   = cash + unrealized(現價)
 ## #9 契約規格不寫死
 
 乘數（`Instrument.spec.multiplier`）、跳動（`Instrument.ticks`）、稅（`Instrument.tax`）都來自 `products.json`（TX：乘數 200、
-跳動 1、稅率 0.00002 雙邊）；手續費是 `Account` 的 `Commission`，由 `brokers.json` 照券商讀（`TW_RETAIL`：TX 40 元/口）。
+跳動 1、稅率 0.00002 雙邊）；手續費是 `Account` 的 `Commission`，由 `fee_plans.json` 照收費方案讀（`TW_RETAIL`：TX 40 元/口）。
 `Account(initial_capital, multiplier=, tax=, commission=)` 三個都由呼叫端明確給。寫死會跟
 來源不同步而且不會報錯。兩份是費用的唯一真相，WT 吃的格式由 `backtest_wt/wt_config.py` 產生（[reconciliation.md](reconciliation.md)）。
 
@@ -33,13 +33,13 @@ equity   = cash + unrealized(現價)
 ## #16 手續費與交易稅分開記
 
 兩者性質不同：手續費是券商收的、可能按口也可能按金額；稅是政府收的、一定按金額、而且**買賣不對稱**。混成一個
-`fee` 就再也拆不開，所以從 `Tax` / `Commission` 一路到 `Lot` / `Trade` 全程分開記。
+`fee` 就再也拆不開，所以從 `TaxRates` / `Commission` 一路到 `Lot` / `Trade` 全程分開記。
 
 | 欄位 | 意義 |
 |---|---|
 | `multiplier` | 每點價值（TX = 200） |
-| `Tax.buy` / `Tax.sell` | 稅率，按成交金額 `price × multiplier × |qty|` |
-| `Tax.sell_daytrade` | 當沖賣出稅率；沒有當沖優惠的，讀檔時補成等於 `sell` |
+| `TaxRates.buy` / `TaxRates.sell` | 稅率，按成交金額 `price × multiplier × |qty|` |
+| `TaxRates.sell_daytrade` | 當沖賣出稅率；沒有當沖優惠的，讀檔時補成等於 `sell` |
 | `Commission.amount` | 手續費，**買賣同價** |
 | `Commission.by_volume` | `True` = 每口固定額；`False` = 按成交金額的比率 |
 

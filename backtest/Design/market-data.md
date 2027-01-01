@@ -33,11 +33,11 @@
   回測用日曆的 `confirmed_through`：market_updater 只把 1 分 K 建到核對過的那天，所以兩者一樣，不用等讀完 bar 才算。
 - **要不要復權是 `Instrument` 決定的**：換月排程是商品的（TX 只有一份）。`is_continuous` 是照排程逐日換約（HOT、RAW），
   `is_adjusted` 是價格乘係數（只有 HOT）；`TX202611`、RAW 的價格就是真實價格，`factor_for` 直接報錯。
-  `test_factor_table_matches_the_hot_file` 逐根驗 RAW × 係數 = HOT，HOT csv 沒跟著更新時會變紅燈。
+  `test_factor_table_matches_the_hot_file` 逐根驗「每個合約的 1 分 K 照換月排程接起來 × 係數 = HOT」，HOT csv 沒跟著更新時會變紅燈。
 - **座標系在 API 上是明確的**：bar 是 HOT、`ticks_in` 回的是 RAW、`stream()` 交出的 tick 換成了 HOT（#34）。
   資料層只提供係數，價格轉換跟成交、計費綁在一起（成交價留 HOT、費用按真實金額課，見 [accounting.md](accounting.md)）。
 - **RAW：每天用當天的合約、價格不復權，只從 tick 讀。** tick 封存本來就照排程找當天的合約（`TickArchive.path`），
-  RAW 只是不乘係數。RAW 的 bar 檔仍是 market_updater 為了算 HOT 留的中間產物，`MarketHistory(RAW, m1)` 直接報錯。
+  RAW 只是不乘係數。RAW 沒有 bar 檔（market_updater 只存每個合約的 1 分 K 與 HOT），`MarketHistory(RAW, m1)` 直接報錯。
   - 給日內用：每天都空手，部位不跨換月，就不需要復權，成交價、交易明細都是真的。HOT 是乘法復權，點數跟著放大 ——
     2026-07-14 係數 1.017，同一筆交易 HOT 比實際多賠約 1.7%。
   - **每天都要空手**：不復權的部位跨過換月，會拿舊合約的成本去比新合約的價格。引擎建構時檢查收盤前平倉涵蓋每一節，
@@ -48,7 +48,7 @@
   月（換月成本沒算，見 [execution.md](execution.md) 的「本引擎不模擬的事」）。
 - **到期合約的最後交易日，日盤 13:30 收**：換月在到期之後的第一個交易日，所以到期日當天 HOT 還是那個月，資料只到 13:29。
   `Instrument` 建構時算出哪幾個交易日交易的是到期合約的最後一天（HOT 是排程裡每個月的到期日、而且那天還在用那個月；
-  特定月份就是它的到期日），`section_at` / `day_end` 那幾天套用 `products.json` `expiries` 的 `last_trading_day_sections`。
+  特定月份就是它的到期日），`section_at` / `day_end` 那幾天套用 `products.json` `expiry_rules` 的 `last_trading_day_sections`。
   到期規則（第 n 個星期幾、遇休市順延）在 `common/contracts.py`。
 
 ## #19、#33 資料層分兩層：參考資料與歷史資料
@@ -98,32 +98,37 @@ archive 只忠實交出原始資料；換座標系是整理，放在 `MarketHist
 - **測試的資料替身**：`tests/backtest/helpers.py` 的 `FakeHistory` 只有 `instrument` / `period` / `stream()` ——
   因為引擎實際只用到這些，它本身就是「引擎對資料層的相依有多少」的文件。
 
-## #20 Bar 的時間語意：標籤是視窗起點，收盤那一瞬間屬於該節最後一根
+## #20 Bar 的時間語意：檔案標收完的時刻，記憶體裡起點與終點都有；收盤那一刻屬於該節最後一根
 
-**標籤是視窗起點，區間 `[start, end)`**：`10:00` 這根涵蓋 `[10:00:00, 10:01:00)`。這是主流（pandas `resample`
-預設 `label='left'`、TradingView、IB），WT 也這樣解讀。**不做「開盤 / 收盤標籤」開關**：標籤是生產者與每個
-消費者之間的契約，做成開關後 CSV 自己看不出是哪個模式產生的；真需要轉換時是匯出時 `+1 分鐘`。
+**CSV 的時間是收完的時刻，涵蓋 `[標籤 − 長度, 標籤)`**：`10:01` 這根是 `[10:00:00, 10:01:00)`，剛好 10:01:00 的成交算
+下一根。標籤就是看得到這根的時刻，跟 WT 對 csv 的讀法一致（日盤 08:46 ~ 13:45），也跟即時合出來的 K 同一套。
+**不做「開盤 / 收盤標籤」開關**：標籤是生產者與每個消費者之間的契約，做成開關後 CSV 自己看不出是哪個模式產生的。
+
+**`Bar` 同時帶起點 `dt` 與終點 `end_dt`**（#36），`BarArchive` 讀檔時從標籤換出來：分鐘線的終點是標籤，起點是標籤所在視窗
+照時鐘對齊的開頭；日線是交易日的 `day_start` / `day_end`。撮合看起點、決策看終點，都不看標籤。成交記在那根的起點，WT 記在
+標籤，所以 `verify_*.py` 比對前把 WT 的時間換成起點。
 
 **兩端都含的交易時段必有一端多一個瞬間**：台指日盤 `08:45:00`–`13:45:00` 兩端都含，任何等長半開分桶都鋪不滿，
-特例只能選長在哪一端。開盤標籤讓它落在安靜的收盤端（收盤那一刻偶爾 1~4 口；開盤那一刻是集合競價，每天幾百口）。
+特例只能選長在哪一端。放在安靜的收盤端（收盤那一刻偶爾 1~4 口；開盤那一刻是集合競價，每天幾百口）。
 
-- **收盤那一刻的成交併進該節最後一分鐘**：13:45:00 屬於 13:44 那根、05:00:00 屬於 04:59 那根。產生資料的兩條
-  路徑都這樣做 —— market_updater 的 `ticks_to_bars`（CSV，用 `common` 的 `Session.closes`），與引擎內的
-  `TimeAggregator`（問 `section_at`：那一刻是那一節的收盤才併）。兩條路徑產生的 m1 一致。7×24 的分界不是收盤，不併。
+- **收盤那一刻的成交併進該節最後一根，標收盤**：13:45:00 屬於標 13:45 那根、05:00:00 屬於標 05:00 那根。產生資料的兩條
+  路徑都這樣做 —— market_updater 的 `ticks_to_bars`（CSV，用 `common/sessions.py` 那個合約當天的每一節；不在任何一節裡的成交報錯），與引擎內的
+  `TimeAggregator`（問 `section_at`：那一刻是那一節的收盤才併）。兩條路徑產生的 m1 一致，結算日的 13:30:00 也一樣。7×24 的分界不是收盤，不併。
 - **`ticks_in` 對該節最後一根右端是閉的**：否則那根的 OHLC 含了 13:45:00 的成交，`ticks_in` 卻取不到。
-- **日線的標籤也是開盤那一分鐘**：股票 `09:00`；台指期是**前一個營業日** `15:00`（交易日 07-13 的日線標 07-09 15:00
-  —— 07-10 颱風停市）。所有週期同一條規則，日線跟 m1 放在同一條時間軸上排序也是對的。WT 讀日線不看 time。
-  讀檔仍接受舊的 `0`。
-- ⚠️ **結算日 13:30:00 那一刻**：引擎這邊照那一天的時段併（`section_at`），market_updater 的 `ticks_to_bars` 只認得每天
-  固定的收盤時刻，那一刻的 tick 會自己開一根 13:30。現在的資料那一刻沒有成交，所以 CSV 沒有這一根（TODO [1.5]）。
+- **粗週期的標籤最多到那一節收盤**：m60 日盤最後一根標 13:45，結算日標 13:30。
+- **日線標當天最後一節的收盤**：股票 `13:30`；台指期 `13:45`（結算日 `13:30`），日期就是交易日。
+- **所有 CSV 同一種欄位，最後一欄是 `trading_date`**（HOT、各月份、股票，每個週期都一樣）：夜盤屬於下一個交易日，檔案直接寫明，
+  讀的人不用先知道拿到哪一種檔。代價是日線的這一欄永遠等於 `date`。WT 照欄名讀，多的欄位會忽略。
+- **第一根的標籤要對得上，不然報錯**（`BarArchive._check_label`）：標起點的舊檔讀進來每根都會早一分鐘，不會壞、只會算錯。
+  代價是只驗第一根，同一個檔裡混了兩種標籤抓不到。
 
 ## #21 前視的判準：交付時刻，不是內容的包含關係
 
 **一根 bar 的交付時刻早於它的視窗結束時刻，才是前視。**「粗 bar 含有細 bar」不是 —— 那就是彙總的定義。
-會混淆是標籤造成的：m5 標 `13:40` 看起來比 m1 標 `13:44` 舊，但兩者的視窗終點都是 13:45:00、也都在那一刻交付。
-所以用交付時刻（`end_dt`，#36）思考，不用標籤 —— 這是選開盤標籤的代價。
+會混淆的是起點：從 `13:40` 開始的 m5 看起來比從 `13:44` 開始的 m1 舊，但兩者的視窗終點都是 13:45:00、也都在那一刻交付。
+所以用交付時刻（`end_dt`，#36）思考，不用起點。
 
-真正的前視長這樣：13:42 就把一根標 `13:40`、高低點卻涵蓋到 13:45 的 m5 交出去 —— 影響大多數時點，而且不會報錯。
+真正的前視長這樣：13:42 就把一根從 `13:40` 開始、高低點卻涵蓋到 13:45 的 m5 交出去 —— 影響大多數時點，而且不會報錯。
 
 ## #22 `Period` 分三類；量別彙總只吃 tick、不切單
 
@@ -153,13 +158,13 @@ archive 只忠實交出原始資料；換座標系是整理，放在 `MarketHist
   一趟來回對應兩個。部分平倉時剩下的批次保留原 tag；反手時新批次的開倉標籤就是那張單的 tag；不傳是空字串。
   ⚠️ `dual_thrust.py` 沒填 tag —— 對帳階段一只比 `(entry_dt, exit_dt, qty)`，規則不同但時間口數恰好相同時照樣是綠的。
 
-## #15 交易區間：用交易日、兩端都包含、看 bar 的標籤
+## #15 交易區間：用交易日、兩端都包含、看 bar 的起點
 
 `set_trading_range(first, last)` 給交易日（`date`），不給時間 —— 一天就是一個交易日，不用想夜盤從前一天 15:00 開始、
 週一要推回上週五：
 
     first  起點 = 區間裡第一個交易日的 `Instrument.day_start`（台指期是前一個交易日 15:00 的夜盤）；決策依據的那根
-           main bar 標籤 >= 起點才下單，權益從分鐘標籤 >= 起點開始記
+           main bar 從起點（含）之後開始才下單，權益從起點那一分鐘開始記
     last   終點 = 區間裡最後一個交易日的 `day_end` 前一分鐘：這一筆所屬的分鐘 > 終點就結束（收盤那一刻算該節最後一分鐘）
     沒設   整份資料，從頭讀
 
@@ -172,12 +177,12 @@ archive 只忠實交出原始資料；換座標系是整理，放在 `MarketHist
 沒有長度，當一天；取最多的再多留一天。跑一天 R-Breaker（RAW tick）從頭讀 76 秒，只讀暖身 3 秒。
 ⚠️ 資料不夠早（或暖身期間剛好缺 tick）時，策略暖好才開始交易 —— 不報錯、也不提醒，起點等於往後挪。
 
-**看標籤、不看觸發決策的那一筆的時間**：tick base 的決策可能被下一分鐘的第一筆觸發（那筆已經跨過邊界）；main
-比 base 粗時，m5 那根 09:00 是在 09:04 那根 m1 收。START 要限制的是「策略在看哪一根」，不是「哪一筆觸發了決策」。
-終點同理：用 `item.dt > end`，tick base 會在 10:00:01 就結束，09:59 那根收不起來。
+**看 bar 的起點、不看觸發決策的那一筆的時間**：tick base 的決策可能被下一分鐘的第一筆觸發（那筆已經跨過邊界）；main
+比 base 粗時，從 09:00 開始的 m5 是在 09:04 開始的那根 m1 收。START 要限制的是「策略在看哪一根」，不是「哪一筆觸發了決策」。
+終點同理：用 `item.dt > end`，tick base 會在 10:00:01 就結束，從 09:59 開始的那根收不起來。
 
-**跟 WT 對齊靠設定**：WT 的起點是「標籤 > start」，所以 `bt_futures.py` 設 `202607031459`、`verify_futures.py` 設交易日
-07-06，兩邊都從 07-03 15:00 那根開始決策；兩個檔案都註明了為什麼差一分鐘。只改一邊的話，第一筆的損益會一直留在累計
+**跟 WT 對齊靠設定**：WT 的起點是「標籤 > start」，所以 `bt_futures.py` 設 `202607031500`、`verify_futures.py` 設交易日
+07-06，兩邊都從 07-03 15:00 開始（標 15:01）的那根開始決策。只改一邊的話，第一筆的損益會一直留在累計
 已實現裡，逐日權益全部不同。
 
 ## #34 引擎走訪行情串流：同一個迴圈跑 bar 或 tick
@@ -204,9 +209,10 @@ archive 只忠實交出原始資料；換座標系是整理，放在 `MarketHist
     storage/reference/calendar.json  ──wt_config.to_wt_holidays()──>  backtest_wt/common/holidays.json
       （market_updater 寫）               （bt_*.py 啟動時跑）           （configbt.yaml 讀這個）
 
-格式與 `TradingCalendar` 在 `common/calendar.py`（market_updater、backtest、`wt_config` 共用）：一個市場一筆（`TAIWAN`），有 `weekdays`、`holidays`（證交所休市日表）、
+格式與 `TradingCalendar` 在 `common/calendar.py`（market_updater、backtest、`wt_config` 共用）：一份日曆一筆（`TAIWAN`），有 `weekdays`、`holidays`（證交所休市日表）、
 `closures`（臨時停市，比對證交所的實際交易日找出來）、`scheduled_through`（休市日表涵蓋到哪天）。商品用哪份日曆看
-`products.json` 的 `calendar`。
+`products.json` 的 `calendar`。實際交易日核對到哪天（`confirmed_through`）在 `calendar_confirmed.json`，不進 git；沒有它 `Instrument` 直接報錯，
+要先跑 market_updater。
 
 - `Instrument.calendar` 是那份 `TradingCalendar`；休市日（`closed_days`，平日卻不開市的日子）是 `holidays` 與 `closures` 的聯集，`weekdays` 決定哪幾天固定開市。
 - **超出涵蓋範圍就報錯**：日期在 `start` 之前或 `scheduled_through` 之後時 `is_trading_day` 直接報錯，所以 `trading_date`
@@ -214,14 +220,15 @@ archive 只忠實交出原始資料；換座標系是整理，放在 `MarketHist
 - **跟費用同一個模式**：WT 吃的格式每次跑都重新產生，不手動維護第二份（`wt_config.py`）。
 - WT `funds.csv` 在假日附近的讀法見 [reconciliation.md](reconciliation.md)。
 
-**日曆與交易所交叉檢查**：CSV 與 WT 用同一份日曆，日曆漏記停市日時兩邊錯得一樣、對帳抓不到。但交易所自己分了
+**日曆與交易所交叉檢查**：回測與 WT 用同一份日曆，日曆漏記停市日時兩邊錯得一樣、對帳抓不到。但交易所自己分了
 交易日 —— tick 檔名就是交易日，跨假日的夜盤放在假日後第一個交易日的檔裡；日曆少一天或多一天，`trading_date`
 就會停在別天。
 
 - **讀 tick 時**（`TickArchive.day`）：頭尾兩筆用日曆算的交易日要等於檔名，否則報錯。日曆少了休市日只有頭一筆
   （夜盤）會錯；多標休市日整天都錯。驗兩筆是因為某一盤可能缺資料。
-- **測試**（`test_calendar_agrees_with_the_exchanges_trading_dates`）：verify 與 bar base 不讀 tick，所以另外逐根比
-  RAW 快取的 `trading_date` 欄（建 bar 時從 tick 檔名帶過來的）。
+- **讀 CSV 時**（`BarArchive.bars`）：每一根的 `trading_date` 欄（建 bar 時從 tick 檔名帶過來的）要等於日曆算的，否則報錯。
+  股票的這一欄就是 `date`，擋得住日曆多標休市日，抓不到漏標。
+- **測試**（`test_calendar_agrees_with_the_exchanges_trading_dates`）：回測只讀 HOT，所以另外逐根比每個合約的 1 分 K。
 - **不檢查**日曆說是交易日、卻沒有 tick 檔：封存本來就有缺天。
 
 ## #36 `Bar` 帶 `end_dt`；彙總器由時鐘收 bar
@@ -232,7 +239,7 @@ archive 只忠實交出原始資料；換座標系是整理，放在 `MarketHist
 
 | 產生者 | `end_dt` |
 |---|---|
-| `BarArchive`（CSV） | 分鐘線 `dt + 長度`（13:44 那根 → 13:45）；日線 = `Instrument.day_end(交易日)` |
+| `BarArchive`（CSV） | csv 的標籤（m60 日盤最後一根 13:45）；日線 = `Instrument.day_end(交易日)` |
 | `TimeAggregator` | **視窗終點，截在收盤**：第一根 bar 所在那一節的收盤（m60 的 13:00 那根 → 13:45，結算日 → 13:30）；日線 = `day_end` |
 | `tick_as_bar` | `= dt` |
 | `VolumeAggregator` | 最後一筆的時間 |
@@ -263,6 +270,6 @@ archive 只忠實交出原始資料；換座標系是整理，放在 `MarketHist
   會整個晚一根（10:04 那根 m1 進來時 m5 已經完整，但下一筆 10:05 不嚴格大於終點）；剛好落在終點的一筆 tick 只能靠
   `push` 收；`MarketData` 也不一定有引擎在旁邊（測試、實盤 feed 只呼叫 `push`）。
 - **收了什麼由回傳值交出**：`MarketData.push` / `advance` 回傳 main 剛收掉的那根（沒收是 `None`），引擎交給
-  `_decide(bar)` —— 交易區間看它的標籤、委託時間用它的終點。同一根不會決策兩次；同一個 item 可能叫兩次 `_decide`，
+  `_decide(bar)` —— 交易區間看它的起點、委託時間用它的終點。同一根不會決策兩次；同一個 item 可能叫兩次 `_decide`，
   那是兩根不同的 bar（時鐘收上一根、`push` 填滿下一根）。
 - ⚠️ main 是日線時，決策在 13:45（收盤）—— 盤別規則開著時會盤外拒單，跟日線 base 是同一個問題（[#29](execution.md)）。

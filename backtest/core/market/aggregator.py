@@ -226,8 +226,7 @@ class TimeAggregator:
         粗 bar 的時間戳用**視窗起點**而不是第一根的時間。有缺口時兩者不同（視窗是
         10:00-10:05 但第一根可能是 10:02），而 `ticks_in` 靠 `bar.dt` 取區間。
 
-        日線是**第一根所在的那一分鐘**，跟 market_updater 的 `aggregate` 一樣 ——
-        台指期是前一個營業日 15:00 的夜盤，不是交易日當天。
+        日線是**第一根所在的那一分鐘**：台指期是前一個營業日 15:00 的夜盤，不是交易日當天。
         """
         if self.target.minutes is None:
             return bar.dt.replace(second=0, microsecond=0)

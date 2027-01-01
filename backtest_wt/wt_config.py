@@ -5,7 +5,7 @@
 基本檔：`products.json` -> 品種、交易時段；`instruments.json` -> 合約；`calendar.json` -> 假日。
 產生的檔都放在 `backtest_wt/common/`（不進 git、不要手改），configbt.yaml 讀那裡。
 
-費用：`products.json` 的稅 + `brokers.json` 的手續費（完整的費用模型）-> `common/fees.json`。
+費用：`products.json` 的稅 + `fee_plans.json` 的手續費（完整的費用模型）-> `common/fees.json`。
 WT 每個方向只有一個數字（open/close/closetoday）加一個 byvolume 開關，塞不下「固定手續費 + 比例稅」兩種型態，
 所以期貨必須捨棄其中一項 —— **我們保留稅、捨棄手續費**（理由見 `to_wt_fees` 的 docstring）。
 """
@@ -14,7 +14,7 @@ import json
 from datetime import time
 from pathlib import Path
 
-from common.calendar import TradingCalendar, parse_entry, read_calendars
+from common.calendar import TradingCalendar, read_calendars
 from common.products import ProductCatalog
 
 
@@ -72,15 +72,15 @@ def to_wt_fees(source: dict) -> dict:
     return out
 
 
-def combine_fees(products: ProductCatalog, brokers: dict, broker: str) -> dict:
+def combine_fees(catalog: ProductCatalog, fee_plans: dict, fee_plan: str) -> dict:
     """
-    稅（products.json 的 `taxes` 表）+ 某一家券商的手續費（brokers.json）
+    稅（products.json 的 `tax_rates` 表）+ 某個收費方案的手續費（fee_plans.json）
     -> `to_wt_fees` 吃的 {"交易所.商品": {commission, commission_by_volume, tax_*}}。
     """
     out = {}
-    for key, fee in brokers[broker].items():
-        exchg, product = key.split(".")
-        tax = products.tax_of(products.get(exchg, product))
+    for key, fee in fee_plans[fee_plan].items():
+        exchange, product = key.split(".")
+        tax = catalog.get(exchange, product).tax_rates
         out[key] = {
             "commission_by_volume": fee["commission_by_volume"],
             "commission": fee["commission"],
@@ -91,12 +91,12 @@ def combine_fees(products: ProductCatalog, brokers: dict, broker: str) -> dict:
     return out
 
 
-def write_wt_fees(reference_dir: Path, broker: str, dest_path: Path) -> Path:
+def write_wt_fees(reference_dir: Path, fee_plan: str, dest_path: Path) -> Path:
     """讀正本、折算、寫出給 WT 的設定檔。回傳實際寫出的路徑。"""
     source = combine_fees(
         ProductCatalog.load(reference_dir),
-        json.loads((reference_dir / "brokers.json").read_text(encoding="utf-8")),
-        broker,
+        json.loads((reference_dir / "fee_plans.json").read_text(encoding="utf-8")),
+        fee_plan,
     )
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     dest_path.write_text(
@@ -112,7 +112,7 @@ def to_wt_holidays(calendars: list[TradingCalendar]) -> dict:
     正本把證交所公告的假日（`holidays`）與臨時停市（`closures`，例如颱風）分開、各帶名稱；
     WT 只要一串休市日期：`TradingCalendar.closed_days` 就是兩者的聯集，只留日期。
     """
-    return {cal.market: sorted(d.strftime("%Y%m%d") for d in cal.closed_days) for cal in calendars}
+    return {cal.name: sorted(d.strftime("%Y%m%d") for d in cal.closed_days) for cal in calendars}
 
 
 # WT 品種設定裡正本沒有的欄位，照 security_type 給
@@ -123,19 +123,19 @@ _WT_COMMODITY_FIELDS = {
 }
 
 
-def to_wt_commodities(products: ProductCatalog) -> dict:
+def to_wt_commodities(catalog: ProductCatalog) -> dict:
     """products.json -> WT 的品種設定 {交易所: {商品: {...}}}。"""
     out = {}
-    for p in products.all():
-        out.setdefault(p.exchg, {})[p.product] = {
+    for p in catalog.all():
+        out.setdefault(p.exchange, {})[p.product] = {
             **_WT_COMMODITY_FIELDS[p.security_type],
             # WT 只吃單一跳動：取最小的一級，分級跳動（股票）的任何合法價都不會被擋掉
-            "pricetick": products.ticks_of(p).levels[0].tick,
+            "pricetick": p.tick_sizes.levels[0].tick,
             "volscale": p.multiplier,
             "name": p.name,
-            "exchg": p.exchg,
-            "session": p.session,
-            "holiday": p.calendar,
+            "exchg": p.exchange,
+            "session": p.session.name,
+            "holiday": p.calendar_name,
         }
     return out
 
@@ -149,7 +149,7 @@ def _hhmm(t: time) -> int:
     return t.hour * 100 + t.minute
 
 
-def to_wt_sessions(products: ProductCatalog) -> dict:
+def to_wt_sessions(catalog: ProductCatalog) -> dict:
     """
     商品用到的交易時段 -> WT 的格式。WT 一個時段只有一個集合競價，用第一段的開盤集合競價。
 
@@ -158,7 +158,7 @@ def to_wt_sessions(products: ProductCatalog) -> dict:
     = 24:00 整算進前一天，逐日權益整條錯開。前提是收盤到下一段開盤的空檔比它長（台指期 13:45 -> 15:00）。
     """
     out = {}
-    sessions = {s.name: s for s in (products.session_of(p) for p in products.all())}
+    sessions = {p.session.name: p.session for p in catalog.all()}
     for name, s in sessions.items():
         if s.day_boundary == time(0):  # 交易日就是日曆日
             offset = 0
@@ -197,13 +197,13 @@ def write_wt_basefiles(reference_dir: Path, dest_dir: Path) -> list[Path]:
     def read(name: str) -> dict:
         return json.loads((reference_dir / name).read_text(encoding="utf-8"))
 
-    products = ProductCatalog.load(reference_dir)
+    catalog = ProductCatalog.load(reference_dir)
     files = {
-        "commodities.json": to_wt_commodities(products),
+        "commodities.json": to_wt_commodities(catalog),
         "contracts.json": to_wt_contracts(read("instruments.json")),
-        "sessions.json": to_wt_sessions(products),
+        "sessions.json": to_wt_sessions(catalog),
         "holidays.json": to_wt_holidays(
-            [TradingCalendar(m, parse_entry(raw)) for m, raw in read_calendars(reference_dir).items()]
+            [TradingCalendar.load(reference_dir, name) for name in read_calendars(reference_dir)]
         ),
     }
     dest_dir.mkdir(parents=True, exist_ok=True)

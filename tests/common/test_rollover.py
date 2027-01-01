@@ -7,9 +7,13 @@ from datetime import date
 
 import pytest
 from common.rollover import Rollover, RolloverSchedule, dump_rollovers, parse_rollovers
+from common.symbol import Symbol
 
-JUL = Rollover(date(2026, 7, 16), "TX202607", "TX202608", date(2026, 7, 15), 100.0, 110.0)  # × 1.1
-AUG = Rollover(date(2026, 8, 20), "TX202608", "TX202609", date(2026, 8, 19), 200.0, 180.0)  # × 0.9
+TX = "TAIFEX.TX"
+TX07, TX08, TX09 = (Symbol("TAIFEX", "TX", m) for m in ("202607", "202608", "202609"))
+
+JUL = Rollover(date(2026, 7, 16), TX07, TX08, date(2026, 7, 15), 100.0, 110.0)  # × 1.1
+AUG = Rollover(date(2026, 8, 20), TX08, TX09, date(2026, 8, 19), 200.0, 180.0)  # × 0.9
 ROLLOVERS = [AUG, JUL]  # 給的順序不重要
 SCHEDULE = RolloverSchedule(ROLLOVERS, through=date(2026, 9, 30))  # 兩次換月都有資料
 
@@ -25,13 +29,18 @@ def test_factors_multiply_backwards_from_the_last_rollover():
 
 def test_rollovers_after_through_are_left_out():
     """新合約還沒有資料的換月不算：否則整條會多乘一次，最後一段也不是真實價格。"""
+
     def factors(through):
         return RolloverSchedule(ROLLOVERS, through).factors
 
-    assert factors(date(2026, 8, 19)) == pytest.approx([(date(2026, 7, 16), 1.1)])
+    [(switch, factor)] = factors(date(2026, 8, 19))
+    assert switch == date(2026, 7, 16)
+    assert factor == pytest.approx(1.1)
     assert factors(date(2026, 8, 20))[-1][0] == date(2026, 8, 20)  # 當天就算
     assert factors(date(2026, 7, 15)) == []
-    assert RolloverSchedule(ROLLOVERS, date(2026, 8, 19)).factor(date(2026, 7, 15)) == pytest.approx(1.1)
+    assert RolloverSchedule(ROLLOVERS, date(2026, 8, 19)).factor(
+        date(2026, 7, 15)
+    ) == pytest.approx(1.1)
 
 
 @pytest.mark.parametrize(
@@ -49,7 +58,9 @@ def test_factor_picks_the_segment(day, expected):
 
 
 def test_empty_schedule_factor_is_one():
-    assert RolloverSchedule([], through=date(2026, 9, 30)).factor(date(2026, 7, 1)) == 1.0
+    assert (
+        RolloverSchedule([], through=date(2026, 9, 30)).factor(date(2026, 7, 1)) == 1.0
+    )
 
 
 # ---------------------------------------------------------------- 某天用哪個合約
@@ -58,10 +69,10 @@ def test_empty_schedule_factor_is_one():
 @pytest.mark.parametrize(
     "day, expected",
     [
-        (date(2026, 7, 1), "TX202607"),  # 第一次換月之前：換出去的那個合約
-        (date(2026, 7, 16), "TX202608"),  # 換月日當天已經是新合約
-        (date(2026, 8, 19), "TX202608"),
-        (date(2026, 8, 20), "TX202609"),
+        (date(2026, 7, 1), TX07),  # 第一次換月之前：換出去的那個合約
+        (date(2026, 7, 16), TX08),  # 換月日當天已經是新合約
+        (date(2026, 8, 19), TX08),
+        (date(2026, 8, 20), TX09),
     ],
 )
 def test_contract_on(day, expected):
@@ -69,7 +80,10 @@ def test_contract_on(day, expected):
 
 
 def test_empty_schedule_has_no_contract():
-    assert RolloverSchedule([], through=date(2026, 9, 30)).contract_on(date(2026, 7, 1)) is None
+    assert (
+        RolloverSchedule([], through=date(2026, 9, 30)).contract_on(date(2026, 7, 1))
+        is None
+    )
 
 
 # ---------------------------------------------------------------- 格式
@@ -85,7 +99,7 @@ def test_parse_and_dump_round_trip():
         "old_settle": 100.0,
         "new_settle": 110.0,
     }
-    assert parse_rollovers(raw) == [JUL, AUG]
+    assert parse_rollovers(TX, raw) == [JUL, AUG]
 
 
 def test_load_missing_product_is_an_empty_schedule(tmp_path):

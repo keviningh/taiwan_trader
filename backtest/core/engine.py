@@ -181,7 +181,7 @@ class BacktestEngine:
             return
 
         orders = self._strategy.decide(self._market, self._account)
-        # 只用 START 之後開始的 bar 做決策：看那根的標籤，不是觸發它交付的那一筆的時間
+        # 只用 START 之後開始的 bar 做決策：看那根的起點，不是觸發它交付的那一筆的時間
         if bar.dt >= self._trade_start:
             self._broker.submit(self._oms.reconcile(orders, bar.end_dt, prices=prices))
 

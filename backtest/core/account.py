@@ -19,15 +19,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from common.products import Tax
+from common.products import TaxRates
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-BROKERS_PATH = PROJECT_ROOT / "storage" / "reference" / "brokers.json"
+FEE_PLANS_PATH = PROJECT_ROOT / "storage" / "reference" / "fee_plans.json"
 
 
 class Commission(NamedTuple):
     """
-    手續費：券商給帳戶的條件，來自 brokers.json（帳戶開在哪一家就用哪一家）。
+    手續費：券商給帳戶的條件，來自 fee_plans.json（帳戶用哪個收費方案就讀哪一個）。
     **不分開倉平倉**（台指期與台股都是買賣同價），見 Design 決策 #16。
     """
 
@@ -35,14 +35,14 @@ class Commission(NamedTuple):
     by_volume: bool  # True：`amount` 是元/口（期貨）。False：是成交金額的比率（股票）
 
     @classmethod
-    def load(cls, broker: str, key: str) -> "Commission":
-        """某一家券商、某個商品（`key` 例如 "TAIFEX.TX"）的手續費。"""
-        data = json.loads(BROKERS_PATH.read_text(encoding="utf-8"))
-        if broker not in data:
-            raise KeyError(f"brokers.json 沒有 {broker}")
-        if key not in data[broker]:
-            raise KeyError(f"brokers.json 的 {broker} 沒有 {key}")
-        entry = data[broker][key]
+    def load(cls, fee_plan: str, key: str) -> "Commission":
+        """某個收費方案、某個商品（`key` 例如 "TAIFEX.TX"）的手續費。"""
+        data = json.loads(FEE_PLANS_PATH.read_text(encoding="utf-8"))
+        if fee_plan not in data:
+            raise KeyError(f"fee_plans.json 沒有 {fee_plan}")
+        if key not in data[fee_plan]:
+            raise KeyError(f"fee_plans.json 的 {fee_plan} 沒有 {key}")
+        entry = data[fee_plan][key]
         return cls(amount=entry["commission"], by_volume=entry["commission_by_volume"])
 
 
@@ -83,7 +83,7 @@ class Trade(NamedTuple):
 
     @property
     def fee(self) -> float:
-        """總費用 = 手續費 + 交易稅。分開記：稅照商品（`Tax`），手續費照帳戶的券商（`Commission`）。"""
+        """總費用 = 手續費 + 交易稅。分開記：稅照商品（`TaxRates`），手續費照帳戶的券商（`Commission`）。"""
         return self.commission + self.tax
 
 
@@ -93,7 +93,7 @@ class Account:
         initial_capital: float,
         *,
         multiplier: float,
-        tax: Tax,
+        tax: TaxRates,
         commission: Commission,
     ) -> None:
         """`multiplier` 是契約乘數（TX = 200、股票 = 1）；稅率是商品的（法律規定），手續費是帳戶的（券商）。"""

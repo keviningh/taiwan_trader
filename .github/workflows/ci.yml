@@ -1,0 +1,34 @@
+# 每次 push 檢查寫法、排版和測試。對帳要行情資料，不在 git 裡，這裡跑不了。
+name: CI
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 只裝 dev：確認 engine 不用其他套件也能跑；market_updater 的測試要 wt
+        extras: ["dev", "wt,dev"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[${{ matrix.extras }}]"
+      - run: python -m pytest

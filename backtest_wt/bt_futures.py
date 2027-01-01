@@ -28,8 +28,8 @@ if __name__ == "__main__":
     if analysis_dir.exists():
         shutil.rmtree(analysis_dir)
 
-    # 每次跑都從正本重新折算 WT 的費用設定。正本把稅（products.json）與手續費（brokers.json）分開，
-    # WT 的格式塞不下兩種型態 —— 生成而不是手動維護兩份，才不會無聲分岔。券商跟 verify_futures.py 的 BROKER 一致
+    # 每次跑都從正本重新折算 WT 的費用設定。正本把稅（products.json）與手續費（fee_plans.json）分開，
+    # WT 的格式塞不下兩種型態 —— 生成而不是手動維護兩份，才不會無聲分岔。收費方案跟 verify_futures.py 的 FEE_PLAN 一致
     reference_dir = storage_dir / "reference"
     write_wt_fees(reference_dir, "TW_RETAIL", BACKTEST_DIR / "common" / "fees.json")
     # 品種、合約、交易時段、假日同理：configbt.yaml 的 basefiles 指向這裡產生的檔
@@ -42,9 +42,9 @@ if __name__ == "__main__":
         cfgfile=str(cfg_path),
     )
     # 從交易日 07-06 的開盤開始：夜盤開在前一個交易日（週五 07-03）15:00。WT 的起點是「標籤 > start」，
-    # 設在前一分鐘才會從 15:00 那根開始決策 —— 對應 verify_futures.py 的 START = 交易日 07-06。07-03 那一天
+    # 第一根標 15:01（收完的時刻）—— 對應 verify_futures.py 的 START = 交易日 07-06。07-03 那一天
     # 是兩邊共同的暖身（資料從 07-02 15:00 開始）
-    engine.configBacktest(202607031459, 202609301345)
+    engine.configBacktest(202607031500, 202609301345)
     engine.configBTStorage(mode="csv", path=str(storage_dir))
     engine.commitBTConfig()
 

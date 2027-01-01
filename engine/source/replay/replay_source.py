@@ -1,0 +1,109 @@
+"""
+歷史資料源：播一個合約，照日曆一天一天播，處理完一筆才放下一筆。
+
+- 交易狀態照日曆產生，不看有沒有資料。
+- 同一時刻：換交易日 → 開盤 → 五檔 → 成交 → 收盤。
+- 成交不在那個合約的任何一節裡就報錯。
+"""
+
+from collections.abc import Callable, Iterator
+from datetime import date, datetime
+from functools import partial
+
+from common.sessions import DatedSection
+from engine.messages.market import Status, StatusKind, Trade
+from engine.reference.instrument import Instrument
+from engine.runtime.clock import Clock
+from engine.source.replay.trade_reader import TradeReader
+
+Item = Status | Trade
+OnData = Callable[[Item], None]
+_Entry = tuple[datetime, int, Item]  # (放出時間, 同一時刻的先後, 訊息)
+
+# 同一時刻的先後。五檔還沒有資料
+_DAY_CHANGE, _OPEN, _BOOK, _TRADE, _CLOSE = 0, 1, 2, 3, 4
+
+
+class ReplaySource:
+    def __init__(
+        self,
+        clock: Clock,
+        instrument: Instrument,
+        reader: TradeReader,
+        first_day: date,
+        last_day: date,
+    ) -> None:
+        """`reader` 決定成交從哪讀；`first_day`、`last_day` 是交易日（含）。"""
+        if first_day > last_day:
+            raise ValueError(f"first_day is after last_day: {first_day} > {last_day}")
+        self._clock = clock
+        self._instrument = instrument
+        self._reader = reader
+        self._first_day = first_day
+        self._last_day = last_day
+        self._items: Iterator[_Entry] | None = None
+        self._on_data: OnData | None = None
+
+    def start(self, on_data: OnData) -> None:
+        """放第一筆；之後每處理完一筆放下一筆。"""
+        self._items = self._entries()
+        self._on_data = on_data
+        self._post_next()
+
+    def _post_next(self) -> None:
+        entry = next(self._items, None)
+        if entry is not None:
+            when, _, item = entry
+            self._clock.post_data(when, partial(self._deliver, item))
+
+    def _deliver(self, item: Item) -> None:
+        self._on_data(item)
+        self._post_next()
+
+    # ---- 一天一天產生 ----
+
+    def _entries(self) -> Iterator[_Entry]:
+        instrument = self._instrument
+        for day in instrument.calendar.trading_days(self._first_day, self._last_day):
+            if instrument.expires_at and day > instrument.expires_at.date():
+                return
+            sections = instrument.sections_on(day)
+            entries = self._statuses(instrument.symbol, day, sections)
+            entries += self._trades(self._reader, instrument.symbol, day, sections)
+            # 同一時刻同一類照產生的順序（sort 是穩定的）
+            entries.sort(key=lambda e: e[:2])
+            yield from entries
+
+    @staticmethod
+    def _statuses(symbol: str, day: date, sections: list[DatedSection]) -> list[_Entry]:
+        """這個合約這一天的交易狀態。"""
+
+        def entry(
+            dt: datetime,
+            order: int,
+            kind: StatusKind,
+            section: str | None = None,
+            closes_at: datetime | None = None,
+        ) -> _Entry:
+            return dt, order, Status(dt, symbol, day, kind, section, closes_at)
+
+        entries = [entry(sections[0].opens_at, _DAY_CHANGE, StatusKind.DAY_CHANGE)]
+        for s in sections:
+            entries.append(
+                entry(s.opens_at, _OPEN, StatusKind.OPEN, s.name, s.closes_at)
+            )
+            entries.append(entry(s.closes_at, _CLOSE, StatusKind.CLOSE, s.name))
+        return entries
+
+    @staticmethod
+    def _trades(
+        reader: TradeReader, symbol: str, day: date, sections: list[DatedSection]
+    ) -> list[_Entry]:
+        entries = []
+        for t in reader.trades(symbol, day, sections):
+            if not any(s.opens_at <= t.dt <= s.closes_at for s in sections):
+                raise ValueError(
+                    f"{symbol} trade at {t.dt} is not in any section of {day}"
+                )
+            entries.append((t.dt, _TRADE, t))
+        return entries

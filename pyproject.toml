@@ -1,45 +1,56 @@
-# 依賴宣告與測試設定。
+# 安裝和測試的設定。
 #
-# 為什麼要分層：這個專案的三個部分依賴程度差很多，混在一起宣告會逼人裝用不到的東西，
-# 也讓 CI 沒辦法只跑「不需要 wtpy 與 storage/ 資料」的那一層。
+# `pip install -e .` 只裝 engine 和 common，裝好後在哪裡都能 import，改程式馬上生效、不用重裝。
+# 其他資料夾是拿來執行的，不裝。只裝在自己的環境，不發佈：這兩個名字太通用，要發佈得先改名。
 #
-#   核心引擎   backtest/{engine,account,metrics,compare,config}.py
-#              零第三方依賴，純標準函式庫。0.1 / 0.2 的測試只需要 dev 這組。
-#   plot       backtest/analysis/report.py  需要 matplotlib + numpy
-#   wt         backtest_wt/、market_updater/、tools/  需要 wtpy + requests
+# 用 K 棒跑回測不需要其他套件，其他的用到才裝：
+#   wt     抓資料、讀寫逐筆、跟 WonderTrader 對帳
+#   ui     網頁
+#   dev    測試、檢查寫法和排版
+#   plot   只有舊引擎 backtest/ 的報表用，跟它一起刪
 #
-# 版本下限寫的是「開發當下實測可用的版本」，不是查證過的最低相容版本。真的需要往下
-# 相容時再逐一驗，不要憑印象放寬。
+# 版本下限是開發時實際用的版本，不是查過的最低版本。
 #
-# 沒有 [build-system]：這個 repo 不是要打包發佈的套件，只是要宣告依賴與讓 pytest
-# 找得到 backtest。若哪天要 pip install -e . 再補。
+# wtpy 直接指定 GitHub 上的一個 commit（0.9.10）：PyPI 最新的 0.9.9.3 綁了很舊的 pandas，Python 3.12 裝不起來。
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "taiwan-trader"
 version = "0.1.0"
-description = "台指期資料管線、WonderTrader 回測，以及一個自己手寫的最小回測引擎"
+description = "A backtesting engine for Taiwan index futures and stocks"
 requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.11", "numpy>=2.5"]
-wt = ["wtpy>=0.9.10", "requests>=2.34"]
-dev = ["pytest>=9", "hypothesis>=6"]
+ui = ["fastapi>=0.139", "uvicorn>=0.51"]
+wt = [
+    "wtpy @ https://github.com/wondertrader/wtpy/archive/c386cc0b54e481295260d6a5553600f22c14690b.zip",
+    "requests>=2.34",
+]
+# ruff 固定版本：換版本排版可能會變，CI 就會突然不過
+dev = ["pytest>=9.2", "hypothesis>=6", "ruff==0.15.13"]
+
+[tool.setuptools.packages.find]
+include = ["engine*", "common*"]
 
 [tool.pytest.ini_options]
-# backtest 用的是平坦模組（from account import ...），不是套件，所以要把
-# 那個目錄本身推進 sys.path。pytest 預設只會推測試檔所在的目錄（也就是 tests/）。
-#
-# 進入點（run_*.py / verify_*.py）不受這個設定影響：以腳本方式執行時，Python 會把
-# 腳本自己的目錄放進 sys.path[0]，所以 `python3 backtest/run_futures.py`（或編輯器的
-# 執行按鈕）本來就找得到同目錄的模組。
-pythonpath = ["backtest", "."]
+# market_updater/、trading/ 裡是直接 import 同資料夾的模組（from market.bars import ...），要把那兩個資料夾放進 sys.path
+pythonpath = [".", "market_updater", "trading"]
 testpaths = ["tests"]
-addopts = "-q"
+# importlib：不同資料夾可以有同名的測試檔，不用放 __init__.py
+addopts = ["-q", "--import-mode=importlib"]
 
 # 字型不是 pip 裝得到的依賴，但缺了 report.py 只會畫出豆腐字、不會報錯，所以記在這裡：
 #   Debian/Ubuntu:  sudo apt install fonts-noto-cjk
 #   需要的 family:  Noto Sans CJK TC（見 report.py 的 plt.rcParams 設定）
+
+[tool.ruff]
+# 舊引擎不檢查，刪掉時這行一起拿掉。要寫 ./：只寫 backtest 會連 ui/backtest/ 也跳過
+extend-exclude = ["./backtest", "./backtest_wt"]
 
 [tool.ruff.lint.per-file-ignores]
 # 進入點先把專案根目錄加進 sys.path（common/ 在那裡），之後的 import 才找得到
@@ -48,3 +59,6 @@ addopts = "-q"
 "backtest/run_stock.py" = ["E402"]
 "backtest/verify_futures.py" = ["E402"]
 "backtest/verify_stock.py" = ["E402"]
+"reconcile/run_reconcile.py" = ["E402"]
+"ui/run_backtest_ui.py" = ["E402"]
+"ui/backtest/run_job.py" = ["E402"]

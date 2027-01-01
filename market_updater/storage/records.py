@@ -8,16 +8,16 @@ from typing import NamedTuple
 
 
 class Bar(NamedTuple):
-    date: date  # 日曆日（夜盤是實際發生的那天）
-    time: time  # 視窗的起點
+    date: date  # 收完那一刻的日曆日（夜盤 23:59 開始的那根是隔天 00:00）
+    time: time  # 收完的時刻，見 market/bars.py
     open: float
     high: float
     low: float
     close: float
     volume: float
-    turnover: float = 0.0
-    open_interest: float = 0.0
-    trading_date: date | None = None  # 只有 with_trading_date=True 才寫進檔案
+    turnover: float
+    open_interest: float
+    trading_date: date  # 夜盤屬於下一個交易日；股票就是 date
 
 
 class Tick(NamedTuple):
@@ -28,6 +28,6 @@ class Tick(NamedTuple):
 
 
 class TickFile(NamedTuple):
-    code: str  # 例如 TAIFEX.TX.202611
+    symbol: str  # 例如 TAIFEX.TX.202611
     day: date  # 交易日
     path: Path

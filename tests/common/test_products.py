@@ -1,6 +1,6 @@
 """
 products.json 的讀法：商品沿用交易所的欄位、用名字引用的表、必填檢查、交易時段的分界與節的順序；
-跳動級距（TickTable）的對齊與走幾跳。
+跳動級距（TickSizes）的對齊與走幾跳。
 """
 
 import copy
@@ -9,17 +9,17 @@ from datetime import time
 
 import pytest
 from common.products import (
-    Expiry,
-    Product,
+    ExpiryRule,
+    ProductSpec,
     ProductCatalog,
     Section,
-    Tax,
+    TaxRates,
     TickLevel,
-    TickTable,
+    TickSizes,
 )
 
 DATA = {
-    "ticks": {
+    "tick_sizes": {
         "TW_STOCK": [{"price_from": 0, "tick": 0.01}, {"price_from": 10, "tick": 0.05}],
         "TW_FUTURES": [{"price_from": 0, "tick": 1}],
     },
@@ -37,19 +37,24 @@ DATA = {
         },
         "TW_FUTURES": {
             "sections": [
-                {"name": "night", "open": "15:00", "close": "05:00", "opening_auction": ["14:50", "15:00"]},
+                {
+                    "name": "night",
+                    "open": "15:00",
+                    "close": "05:00",
+                    "opening_auction": ["14:50", "15:00"],
+                },
                 {"name": "day", "open": "08:45", "close": "13:45"},
             ],
         },
     },
-    "expiries": {
+    "expiry_rules": {
         "TW_INDEX_MONTHLY": {
             "weekday": "wednesday",
             "nth_in_month": 3,
             "last_trading_day_sections": {"day": {"close": "13:30"}},
         },
     },
-    "taxes": {
+    "tax_rates": {
         "TW_STOCK": {"buy": 0.0, "sell": 0.003, "sell_daytrade": 0.0015},
         "TW_FUTURES": {"buy": 0.00002, "sell": 0.00002},
     },
@@ -64,9 +69,9 @@ DATA = {
                     "name": "台股上市股票",
                     "security_type": "stock",
                     "multiplier": 1,
-                    "tick": "TW_STOCK",
+                    "tick_sizes": "TW_STOCK",
                     "session": "TW_STOCK",
-                    "tax": "TW_STOCK",
+                    "tax_rates": "TW_STOCK",
                 }
             },
         },
@@ -80,10 +85,10 @@ DATA = {
                     "name": "臺股期貨",
                     "security_type": "future",
                     "multiplier": 200,
-                    "tick": "TW_FUTURES",
+                    "tick_sizes": "TW_FUTURES",
                     "session": "TW_FUTURES",
-                    "tax": "TW_FUTURES",
-                    "expiry": "TW_INDEX_MONTHLY",
+                    "tax_rates": "TW_FUTURES",
+                    "expiry_rule": "TW_INDEX_MONTHLY",
                     "initial_margin": 701000,
                 }
             },
@@ -110,47 +115,51 @@ def with_product(exchg: str, product: str, **changes) -> ProductCatalog:
 def test_product_inherits_the_exchange_fields():
     """商品沒寫的欄位沿用交易所（calendar、timezone、currency）；name 用商品自己的，不是交易所的。"""
     tx = ProductCatalog(DATA).get("TAIFEX", "TX")
-    assert tx == Product(
-        exchg="TAIFEX",
+    assert tx._replace(
+        tick_sizes=None, session=None, tax_rates=None, expiry_rule=None
+    ) == ProductSpec(
+        exchange="TAIFEX",
         product="TX",
         name="臺股期貨",
         security_type="future",
         timezone="Asia/Taipei",
         currency="TWD",
-        calendar="TAIWAN",
+        calendar_name="TAIWAN",
         multiplier=200,
-        tick="TW_FUTURES",
-        session="TW_FUTURES",
-        tax="TW_FUTURES",
-        expiry="TW_INDEX_MONTHLY",
+        tick_sizes=None,  # 接上來的表在各自的測試裡
+        session=None,
+        tax_rates=None,
+        expiry_rule=None,
         initial_margin=701000,
     )
     assert tx.key == "TAIFEX.TX"
 
 
 def test_product_field_overrides_the_exchange():
-    assert with_product("TAIFEX", "TX", currency="USD").get("TAIFEX", "TX").currency == "USD"
+    assert (
+        with_product("TAIFEX", "TX", currency="USD").get("TAIFEX", "TX").currency
+        == "USD"
+    )
 
 
-def test_ticks_of_a_product():
-    """每個商品的 tick 都是 `ticks` 的表名：分級跳動（股票）好幾級，固定跳動（期貨）只有一級。"""
+def test_tick_sizes_of_a_product():
+    """每個商品的 tick_sizes 都引用一張表：分級跳動（股票）好幾級，固定跳動（期貨）只有一級。"""
     catalog = ProductCatalog(DATA)
     stk, tx = catalog.get("TWSE", "STK"), catalog.get("TAIFEX", "TX")
-    assert (stk.tick, tx.tick) == ("TW_STOCK", "TW_FUTURES")
-    assert catalog.ticks_of(stk).levels == (TickLevel(0, 0.01), TickLevel(10, 0.05))
-    assert catalog.ticks_of(tx).levels == (TickLevel(0, 1),)
+    assert stk.tick_sizes.levels == (TickLevel(0, 0.01), TickLevel(10, 0.05))
+    assert tx.tick_sizes.levels == (TickLevel(0, 1),)
 
 
 def test_numeric_tick_is_rejected():
-    """tick 要寫表名：直接寫數字（以前期貨的寫法）讀檔就擋。"""
-    with pytest.raises(ValueError, match="tick 要寫 ticks 的表名"):
-        with_product("TAIFEX", "TX", tick=1)
+    """tick_sizes 要寫表名：直接寫數字（以前期貨的寫法）讀檔就擋。"""
+    with pytest.raises(ValueError, match="must be a table name"):
+        with_product("TAIFEX", "TX", tick_sizes=1)
 
 
 def test_unknown_product_says_which_file_and_key():
-    with pytest.raises(KeyError, match=r"products\.json 沒有 TAIFEX\.NOPE"):
+    with pytest.raises(KeyError, match=r"products\.json has no TAIFEX\.NOPE"):
         ProductCatalog(DATA).get("TAIFEX", "NOPE")
-    with pytest.raises(KeyError, match=r"products\.json 沒有 NOPE\.TX"):
+    with pytest.raises(KeyError, match=r"products\.json has no NOPE\.TX"):
         ProductCatalog(DATA).get("NOPE", "TX")
 
 
@@ -158,27 +167,32 @@ def test_unknown_product_says_which_file_and_key():
     "exchg, product, field",
     [
         ("TAIFEX", "TX", "multiplier"),  # 所有商品都要有的
-        ("TAIFEX", "TX", "expiry"),  # 期貨另外要有的
-        ("TWSE", "STK", "tax"),
+        ("TAIFEX", "TX", "expiry_rule"),  # 期貨另外要有的
+        ("TWSE", "STK", "tax_rates"),
     ],
 )
 def test_missing_required_field_is_rejected(exchg, product, field):
-    with pytest.raises(ValueError, match=f"少了 {field}"):
+    with pytest.raises(ValueError, match=f"is missing {field}"):
         with_product(exchg, product, **{field: None}).get(exchg, product)
 
 
 def test_unknown_security_type_is_rejected():
-    with pytest.raises(ValueError, match="security_type 'bond' 不認得"):
+    with pytest.raises(ValueError, match="unknown security_type 'bond'"):
         with_product("TWSE", "STK", security_type="bond").get("TWSE", "STK")
 
 
 @pytest.mark.parametrize(
     "field, table",
-    [("session", "sessions"), ("tax", "taxes"), ("tick", "ticks"), ("expiry", "expiries")],
+    [
+        ("session", "sessions"),
+        ("tax_rates", "tax_rates"),
+        ("tick_sizes", "tick_sizes"),
+        ("expiry_rule", "expiry_rules"),
+    ],
 )
 def test_dangling_table_name_is_rejected(field, table):
     """商品引用的表不存在時，讀檔就擋，不等到查表那一刻。"""
-    with pytest.raises(KeyError, match=f"{table} 沒有 NOPE"):
+    with pytest.raises(KeyError, match=f"{table} has no NOPE"):
         with_product("TAIFEX", "TX", **{field: "NOPE"}).get("TAIFEX", "TX")
 
 
@@ -196,10 +210,10 @@ def test_load_reads_products_json(tmp_path):
 
 def test_tax_without_daytrade_rate_uses_the_sell_rate():
     catalog = ProductCatalog(DATA)
-    assert catalog.tax_of(catalog.get("TWSE", "STK")) == Tax(
+    assert catalog.get("TWSE", "STK").tax_rates == TaxRates(
         buy=0.0, sell=0.003, sell_daytrade=0.0015
     )
-    assert catalog.tax_of(catalog.get("TAIFEX", "TX")) == Tax(
+    assert catalog.get("TAIFEX", "TX").tax_rates == TaxRates(
         buy=0.00002, sell=0.00002, sell_daytrade=0.00002
     )
 
@@ -210,18 +224,22 @@ def test_tax_without_daytrade_rate_uses_the_sell_rate():
 def test_night_session_boundary_is_the_first_open():
     """第一段開在前一個交易日（期交所夜盤）：交易日在第一段開盤（15:00）換到下一天。"""
     catalog = ProductCatalog(DATA)
-    s = catalog.session_of(catalog.get("TAIFEX", "TX"))
+    s = catalog.get("TAIFEX", "TX").session
     assert s.day_boundary == time(15, 0)
     assert s.sections == (
-        Section("night", time(15, 0), time(5, 0), opening_auction=(time(14, 50), time(15, 0))),
+        Section(
+            "night",
+            time(15, 0),
+            time(5, 0),
+            opening_auction=(time(14, 50), time(15, 0)),
+        ),
         Section("day", time(8, 45), time(13, 45)),
     )
-    assert s.closes == (time(5, 0), time(13, 45))  # 照段的順序
 
 
 def test_same_day_session_changes_day_at_midnight():
     catalog = ProductCatalog(DATA)
-    s = catalog.session_of(catalog.get("TWSE", "STK"))
+    s = catalog.get("TWSE", "STK").session
     assert s.day_boundary == time(0)
     assert s.sections[0].closing_auction == (time(13, 25), time(13, 30))
 
@@ -230,7 +248,7 @@ def test_last_section_crossing_midnight_is_rejected():
     """sections 要照交易日裡的順序排：夜盤排在最後，就看不出交易日在哪裡收。"""
     data = copy.deepcopy(DATA)
     data["sessions"]["TW_FUTURES"]["sections"].reverse()
-    with pytest.raises(ValueError, match="最後一節跨過午夜"):
+    with pytest.raises(ValueError, match="last section crosses midnight"):
         ProductCatalog(data)
 
 
@@ -239,7 +257,7 @@ def stock_session(sections):
     data = copy.deepcopy(DATA)
     data["sessions"]["TW_STOCK"]["sections"] = sections
     catalog = ProductCatalog(data)
-    return catalog.session_of(catalog.get("TWSE", "STK"))
+    return catalog.get("TWSE", "STK").session
 
 
 def sec(name, open_, close):
@@ -250,13 +268,35 @@ def sec(name, open_, close):
     "sections, boundary",
     [
         ([sec("day", "09:00", "13:30")], time(0)),  # 沒跨午夜：日曆日
-        ([sec("night", "15:00", "05:00"), sec("day", "08:45", "13:45")], time(15, 0)),  # 一節跨午夜
+        (
+            [sec("night", "15:00", "05:00"), sec("day", "08:45", "13:45")],
+            time(15, 0),
+        ),  # 一節跨午夜
         # 中國期貨：夜盤 21:00-23:00 沒跨午夜，但隔天早上才開日盤 —— 跨在兩節中間
-        ([sec("night", "21:00", "23:00"), sec("am", "09:00", "11:30"), sec("pm", "13:30", "15:00")], time(21, 0)),
-        ([sec("all_day", "17:00", "17:00")], time(17, 0)),  # 外匯：一整天，前一天 17:00 開始
-        ([sec("all_day", "00:00", "00:00")], time(0)),  # 加密貨幣：一整天，當天 00:00 開始
+        (
+            [
+                sec("night", "21:00", "23:00"),
+                sec("am", "09:00", "11:30"),
+                sec("pm", "13:30", "15:00"),
+            ],
+            time(21, 0),
+        ),
+        (
+            [sec("all_day", "17:00", "17:00")],
+            time(17, 0),
+        ),  # 外匯：一整天，前一天 17:00 開始
+        (
+            [sec("all_day", "00:00", "00:00")],
+            time(0),
+        ),  # 加密貨幣：一整天，當天 00:00 開始
     ],
-    ids=["same_day", "night_section", "between_sections", "full_day_17", "full_day_midnight"],
+    ids=[
+        "same_day",
+        "night_section",
+        "between_sections",
+        "full_day_17",
+        "full_day_midnight",
+    ],
 )
 def test_day_boundary_is_derived_from_the_section_order(sections, boundary):
     assert stock_session(sections).day_boundary == boundary
@@ -265,10 +305,26 @@ def test_day_boundary_is_derived_from_the_section_order(sections, boundary):
 @pytest.mark.parametrize(
     "sections, match",
     [
-        ([sec("a", "09:00", "12:00"), sec("b", "12:00", "15:00")], "相連"),  # 收盤那一刻會屬於兩節
-        ([sec("a", "09:00", "13:00"), sec("b", "12:00", "15:00")], "重疊或超過一天"),
-        ([sec("a", "21:00", "02:00"), sec("b", "03:00", "04:00"), sec("c", "01:00", "02:30")], "重疊或超過一天"),
-        ([sec("day", "09:00", "12:00"), sec("day", "13:00", "15:00")], "名字重複"),
+        (
+            [sec("a", "09:00", "12:00"), sec("b", "12:00", "15:00")],
+            "touches the previous section",
+        ),  # 收盤那一刻會屬於兩節
+        (
+            [sec("a", "09:00", "13:00"), sec("b", "12:00", "15:00")],
+            "overlap or exceed one day",
+        ),
+        (
+            [
+                sec("a", "21:00", "02:00"),
+                sec("b", "03:00", "04:00"),
+                sec("c", "01:00", "02:30"),
+            ],
+            "overlap or exceed one day",
+        ),
+        (
+            [sec("day", "09:00", "12:00"), sec("day", "13:00", "15:00")],
+            "duplicate section names",
+        ),
     ],
     ids=["adjacent", "overlap", "wraps_twice", "duplicate_name"],
 )
@@ -277,17 +333,12 @@ def test_sections_must_follow_the_trading_day(sections, match):
         stock_session(sections)
 
 
-def test_full_day_section_has_no_closing_instant():
-    """一整天的一節的收盤只是交易日的分界（下一個交易日的開盤），不併進前一分鐘。"""
-    assert stock_session([sec("all_day", "00:00", "00:00")]).closes == ()
-
-
 # ---------------------------------------------------------------- 到期規則
 
 
 def test_expiry_is_parsed_from_its_table():
     catalog = ProductCatalog(DATA)
-    assert catalog.expiry_of(catalog.get("TAIFEX", "TX")) == Expiry(
+    assert catalog.get("TAIFEX", "TX").expiry_rule == ExpiryRule(
         name="TW_INDEX_MONTHLY",
         weekday=2,  # wednesday -> date.weekday()
         nth_in_month=3,
@@ -296,37 +347,39 @@ def test_expiry_is_parsed_from_its_table():
 
 
 def test_stock_has_no_expiry():
-    catalog = ProductCatalog(DATA)
-    with pytest.raises(ValueError, match="沒有到期規則"):
-        catalog.expiry_of(catalog.get("TWSE", "STK"))
+    assert ProductCatalog(DATA).get("TWSE", "STK").expiry_rule is None
 
 
 def test_last_trading_day_section_must_be_in_the_session():
     """打錯節的名字會讓那一天的規則安靜地不生效 —— 讀檔就擋。"""
     data = copy.deepcopy(DATA)
-    data["expiries"]["TW_INDEX_MONTHLY"]["last_trading_day_sections"] = {"dayy": {"close": "13:30"}}
-    with pytest.raises(ValueError, match="dayy 不在交易時段"):
+    data["expiry_rules"]["TW_INDEX_MONTHLY"]["last_trading_day_sections"] = {
+        "dayy": {"close": "13:30"}
+    }
+    with pytest.raises(ValueError, match="dayy of .* is not in session"):
         ProductCatalog(data)
 
 
 def test_last_trading_day_changes_only_open_or_close():
     data = copy.deepcopy(DATA)
-    data["expiries"]["TW_INDEX_MONTHLY"]["last_trading_day_sections"] = {"day": {"closee": "13:30"}}
-    with pytest.raises(ValueError, match="只能換 open / close"):
+    data["expiry_rules"]["TW_INDEX_MONTHLY"]["last_trading_day_sections"] = {
+        "day": {"closee": "13:30"}
+    }
+    with pytest.raises(ValueError, match="can only change open / close"):
         ProductCatalog(data)
 
 
 def test_unknown_weekday_is_rejected():
     data = copy.deepcopy(DATA)
-    data["expiries"]["TW_INDEX_MONTHLY"]["weekday"] = "wed"
-    with pytest.raises(ValueError, match="不認得的星期 'wed'"):
+    data["expiry_rules"]["TW_INDEX_MONTHLY"]["weekday"] = "wed"
+    with pytest.raises(ValueError, match="unknown weekday 'wed'"):
         ProductCatalog(data)
 
 
 # ---------------------------------------------------------------- 跳動級距
 
 # 台股的分級跳動（證交所的級距）
-TW_STOCK = TickTable(
+TW_STOCK = TickSizes(
     (
         TickLevel(0, 0.01),
         TickLevel(10, 0.05),
@@ -391,11 +444,11 @@ def test_step_walks_along_the_grid(price, n, expected):
 
 
 def test_single_level_table_is_a_fixed_tick():
-    t = TickTable((TickLevel(0, 1),))
+    t = TickSizes((TickLevel(0, 1),))
     assert (t.snap(46001.7, up=False), t.snap(46001.7, up=True)) == (46001.0, 46002.0)
     assert t.step(46001, -3) == 45998.0
 
 
 def test_tick_table_must_start_at_zero():
-    with pytest.raises(ValueError, match="從 0 開始"):
-        TickTable((TickLevel(10, 0.05),))
+    with pytest.raises(ValueError, match="must start from 0"):
+        TickSizes((TickLevel(10, 0.05),))
