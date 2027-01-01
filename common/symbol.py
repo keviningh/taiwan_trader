@@ -1,8 +1,9 @@
 """
 標的的代號 `<交易所>.<商品類別>.<商品名稱>`，整個專案共用（檔名、訊息、設定）：
 
-    TAIFEX.TX.202608   台指期 8 月        TWSE.STK.2330   台積電
-    TAIFEX.TX.HOT      台指連續合約        TWSE.ETF.0050   元大台灣50
+    TAIFEX.TX.202608   台指期 8 月
+    TWSE.STK.2330      台積電
+    TWSE.ETF.0050      元大台灣50
 
 前兩段決定規則（交易時段、跳動、稅、乘數，見 products.json），第三段是哪一檔。平常就用字串傳，要用到其中一段才 parse。
 """
@@ -14,7 +15,7 @@ from typing import NamedTuple
 class Symbol(NamedTuple):
     exchange: str
     product: str
-    code: str  # 期貨是月份（202608）或 HOT，股票是代號（2330）
+    code: str  # 期貨是月份（202608），股票是代號（2330）
 
     @classmethod
     def parse(cls, text: str) -> "Symbol":
@@ -35,7 +36,7 @@ class Symbol(NamedTuple):
 
     @property
     def future_month(self) -> date:
-        """期貨的契約月份，用該月 1 號表示。不是月份的（HOT、股票）報錯。"""
+        """期貨的契約月份，用該月 1 號表示。不是月份的（股票）報錯。"""
         if len(self.code) != 6 or not self.code.isdigit():
             raise ValueError(f"{self} is not a future of a specific month")
         return date(int(self.code[:4]), int(self.code[4:]), 1)

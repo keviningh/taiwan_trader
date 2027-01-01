@@ -12,7 +12,7 @@ class Instrument:
     def __init__(
         self, symbol: str, spec: ProductSpec, calendar: TradingCalendar
     ) -> None:
-        """`symbol` 是具體的合約（TAIFEX.TX.202608、TWSE.STK.2330）；連續合約（HOT）會報錯。"""
+        """`symbol` 是具體的合約，例如 TAIFEX.TX.202608、TWSE.STK.2330。"""
         self._parsed = Symbol.parse(symbol)
         self._sessions = ProductSessions(spec, calendar)
         self.symbol = symbol

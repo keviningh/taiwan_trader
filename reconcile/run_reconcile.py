@@ -70,8 +70,7 @@ def run_reconcile(product: str, contracts: list[str], intraday: bool) -> bool:
     exchange, name = product.split(".")
     spec = ProductCatalog.load(REFERENCE).get(exchange, name)
     calendar = TradingCalendar.load(REFERENCE, spec.calendar_name)
-    # `through` 只影響復權係數，這裡用不到
-    schedule = RolloverSchedule.load(REFERENCE, exchange, name, through=date.max)
+    schedule = RolloverSchedule.load(REFERENCE, exchange, name)
     spans = split_months(schedule, calendar, _reader(), None, None)
     if contracts:
         spans = {f"{product}.{c}": spans[f"{product}.{c}"] for c in contracts}

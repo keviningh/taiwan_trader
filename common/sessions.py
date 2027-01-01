@@ -23,8 +23,7 @@ class DatedSection(NamedTuple):
 
 class ProductSessions:
     """
-    一個商品的每一檔，某個交易日有哪幾節。`symbol` 是具體的那一檔：TAIFEX.TX.202607、TWSE.STK.2330；
-    連續合約（HOT）要先查出當天是哪個月份。
+    一個商品的每一檔，某個交易日有哪幾節。`symbol` 是具體的那一檔：TAIFEX.TX.202607、TWSE.STK.2330。
     """
 
     def __init__(self, spec: ProductSpec, calendar: TradingCalendar) -> None:

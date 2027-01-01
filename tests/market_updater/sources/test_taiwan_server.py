@@ -127,9 +127,9 @@ def test_one_failed_month_gives_nothing():
     assert site.fetch_stock_bars("TWSE.2330", date(2026, 6, 1), JUL_7) == []
 
 
-def test_unknown_exchange_raises():
-    with pytest.raises(Exception, match="Unsupported exchange in NYSE.T"):
-        server().fetch_stock_bars("NYSE.T", JUL_6, JUL_7)
+def test_only_listed_and_otc_stocks_have_bars():
+    with pytest.raises(ValueError, match="TAIFEX.TX is not a TWSE or TPEX stock"):
+        server().fetch_stock_bars("TAIFEX.TX", JUL_6, JUL_7)
 
 
 # ---- 期貨 ----
@@ -170,29 +170,3 @@ def test_futures_ticks_that_cannot_be_fetched_are_empty():
     for fetch in (down, lambda day: None):
         taifex = SimpleNamespace(fetch_daily_ticks=fetch)
         assert server(taifex=taifex).fetch_futures_ticks(JUL_7, "TX") == {}
-
-
-def test_settlements_of_the_regular_session():
-    def row(month: str, session: str, price: str) -> dict[str, str]:
-        return {"到期月份(週別)": month, "交易時段": session, "結算價": price}
-
-    rows = [
-        row("202607  ", "一般", "-"),  # 到期日當天沒有
-        row("202611  ", "一般", "20,010"),
-        row("202611  ", "盤後", "1"),
-        row("202607W2", "一般", "1"),
-    ]
-    taifex = SimpleNamespace(fetch_futures_daily_range=lambda product, start, end: rows)
-    settlements = server(taifex=taifex).fetch_futures_settlements("TX", JUL_7)
-    assert settlements == {JUL: 0.0, NOV: 20_010.0}
-
-
-def test_final_settlements_of_monthly_contracts():
-    def row(month: str, price: str) -> dict[str, str]:
-        return {"最後結算日": "2026/07/15", "契約月份": month, "最後結算價": price}
-
-    rows = [row("202607", "45,830"), row("202607W3", "1")]
-    taifex = SimpleNamespace(fetch_final_settlements=lambda product, year: rows)
-    assert server(taifex=taifex).fetch_final_settlements("TX", 2026) == {
-        JUL: (date(2026, 7, 15), 45_830.0)
-    }

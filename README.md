@@ -88,7 +88,6 @@ python trading/run_backtest.py
 | `storage/` | 資料。只有 `reference/` 進 git | | [裡面有什麼](docs/market_updater.md#storage-裡有什麼) |
 | `tests/` | 測試，資料夾跟程式的一樣。不用行情資料，也不連網 | | |
 | `tools/` | `inspect_dsb.py`：把一個逐筆檔轉成 CSV 來看 | | |
-| `backtest/`、`backtest_wt/` | 舊的回測引擎，**已退役**，接下來會刪掉 | | |
 
 ## 改程式之後
 

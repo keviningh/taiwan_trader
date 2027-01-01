@@ -38,9 +38,6 @@ class HttpClient:
         resp.encoding = "utf-8"
         return resp.json()
 
-    def post_bytes(self, url: str, data: dict | None = None) -> bytes:
-        return self.request("POST", url, data=data).content
-
     def _throttle(self) -> None:
         elapsed = time.time() - self._last_request
         if elapsed < self._request_interval:
