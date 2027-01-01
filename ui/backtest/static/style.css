@@ -137,6 +137,9 @@ aside footer {
 .run:has(:checked) {
   background: var(--selected);
 }
+.run:has(:disabled) {
+  opacity: 0.5;
+}
 .run input {
   flex: none;
   width: 16px;

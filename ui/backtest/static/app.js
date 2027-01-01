@@ -52,8 +52,11 @@ function selected() {
     return { mode: "new", source: source?.name };
   }
   if (name === "compare") {
-    const found = rest.map((one) => runs.find((r) => r.name === one && r.metrics));
-    return { mode: "compare", compared: found.filter(Boolean).slice(0, MOST) };
+    const found = rest
+      .map((one) => runs.find((r) => r.name === one && r.metrics))
+      .filter(Boolean);
+    const same = found.filter((r) => r.settings.symbol === found[0].settings.symbol);
+    return { mode: "compare", compared: same.slice(0, MOST) };
   }
   const run =
     runs.find((r) => r.name === name) ?? runs.find((r) => r.metrics) ?? runs[0];
@@ -177,14 +180,25 @@ const summary = (run) =>
     ...facts(run).map((fact) => el("div", { class: "small muted" }, fact)),
   );
 
-/** 比較時的一次，點整塊都可以勾。沒跑完的不能勾。 */
+/** 跑完的才能勾，而且商品要跟已經勾的一樣，不然差別大多是行情造成的。 */
+function canTick(run) {
+  const first = runs.find((r) => ticked.has(r.name));
+  const isSame = !first || run.settings.symbol === first.settings.symbol;
+  return Boolean(run.metrics) && isSame;
+}
+
+/** 比較時的一次，點整塊都可以勾。 */
 function tickRow(run) {
-  const box = el("input", { type: "checkbox", disabled: run.metrics ? null : "" });
+  const box = el("input", { type: "checkbox" });
   box.checked = ticked.has(run.name);
+  box.disabled = !canTick(run);
   box.addEventListener("change", () => {
     if (box.checked) ticked.add(run.name);
     else ticked.delete(run.name);
     showStart();
+    list.querySelectorAll("input").forEach((other, i) => {
+      other.disabled = !canTick(runs[i]);
+    });
   });
   return el("label", { class: "run" }, box, summary(run));
 }

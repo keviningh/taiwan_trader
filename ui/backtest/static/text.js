@@ -23,11 +23,14 @@ const TEXTS = {
   results: ["回測結果", "Results"],
   compare: ["比較", "Compare"],
   start: ["執行", "Start"],
-  ticked: ["勾 2 到 {} 次，已勾 {} 次", "Tick 2 to {} runs, {} ticked"],
+  ticked: [
+    "勾 2 到 {} 次，要同一個商品，已勾 {} 次",
+    "Tick 2 to {} runs of the same symbol, {} ticked",
+  ],
   copy_hint: ["點哪一次，就帶入那次的設定", "Click a run to copy its settings"],
   compare_hint: [
-    "在左邊勾 2 到 {} 次，再按「執行」。",
-    "Tick 2 to {} runs on the left, then press Start.",
+    "在左邊勾 2 到 {} 次同一個商品的，再按「執行」。",
+    "Tick 2 to {} runs of the same symbol on the left, then press Start.",
   ],
   wait_for_finish: [
     "這次還沒跑完，或中途停掉了。跑完再回到這個視窗就會更新。",
