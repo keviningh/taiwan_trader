@@ -137,6 +137,9 @@ aside footer {
 .run:has(:checked) {
   background: var(--selected);
 }
+.run:has(:disabled) {
+  opacity: 0.5;
+}
 .run input {
   flex: none;
   width: 16px;
@@ -165,6 +168,16 @@ main {
 }
 main h2 {
   font-size: 20px;
+}
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.heading h2 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .tabs {
   display: flex;
@@ -470,6 +483,43 @@ button {
   aside nav {
     max-height: 240px;
   }
+}
+
+/* ---- 刪除前的確認 ---- */
+
+dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 20px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+}
+dialog h3 {
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+dialog .warning {
+  margin-top: 12px;
+}
+dialog .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+dialog button {
+  padding: 4px 20px;
+  font-size: 14px;
+}
+.danger {
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--error);
+  border-color: var(--error);
 }
 
 /* ---- K 線與交易 ---- */

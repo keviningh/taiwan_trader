@@ -1,14 +1,17 @@
 """
-讀跑過的回測，給網頁用。只讀不改。一次執行一個資料夾，裡面有什麼見 `trading/runners/backtest.py`。
+讀跑過的回測，給網頁用；除了刪掉一整次，都不改。一次執行一個資料夾，裡面有什麼見
+`trading/runners/backtest.py`。
 """
 
 import csv
 import json
+import shutil
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from analysis.metrics import METRICS_FILE, trip_pnl
+from runners.backtest import is_running
 
 _SETTINGS_FILE = "settings.json"
 _EPOCH = datetime(1970, 1, 1)
@@ -19,6 +22,7 @@ class Run(NamedTuple):
     started_at: datetime
     settings: dict[str, Any]
     metrics: dict[str, Any] | None  # None 是還沒跑完，或中途停掉
+    is_running: bool
 
 
 class Alert(NamedTuple):
@@ -89,6 +93,11 @@ def list_runs(outputs: Path) -> list[Run]:
 def find_run(outputs: Path, name: str) -> Run | None:
     """`name` 是網址來的，只認清單裡有的，不能拿來讀別的資料夾。"""
     return next((run for run in list_runs(outputs) if run.name == name), None)
+
+
+def delete_run(folder: Path) -> None:
+    """整個資料夾刪掉，不能復原。還在跑的不能刪，叫之前要先看 `is_running`。"""
+    shutil.rmtree(folder)
 
 
 def read_alerts(folder: Path) -> list[Alert]:
@@ -191,6 +200,7 @@ def _read_run(folder: Path) -> Run:
         metrics=json.loads(metrics.read_text(encoding="utf-8"))
         if metrics.exists()
         else None,
+        is_running=is_running(folder),
     )
 
 
