@@ -1,12 +1,9 @@
 """
 委託管理（OMS）：策略想要的單 → 照規則的限制改寫 → 跟在外的單比對 → 要送、要改、要撤的單。
 
-不認得時鐘、匯流排、行情、帳戶：狀況由外面傳進來，要送的東西放在回傳值裡，要晚一點再看的用 `next_check` 說。
-該不該有哪張單只在這裡決定，策略的規則和風控都只給限制，所以不會重複平倉。一張單怎麼做完（分批、重試）是執行器的事。
-
-條件單還沒觸發時（`UNTRIGGERED`）就在自己的程式裡，改和撤馬上生效，下面說的等待都跟它無關。
-改單、撤單還沒有結果時，策略的新要求先留著（`_held`），等回報到了再做；策略又講一次就整份換掉。
-預約單也留在 `_held`，開盤那次 `review` 才當成一般的單送出，規則照那時候的狀況檢查。
+- 狀況由外面傳進來，要做的事放在回傳值裡，要晚一點再看的用 `next_check` 說。
+- 改單、撤單還沒有結果時，策略的新要求先留在 `_held`；預約單也留在這裡，開盤那次 `review` 才送。
+- 待觸發的條件單（`UNTRIGGERED`）還在自己的程式裡，改和撤馬上生效，不用等。
 """
 
 import itertools
@@ -112,7 +109,7 @@ class OrderManager:
 
     def review(self, s: Situation) -> OmsResult:
         """
-        狀況變了（成交、時間到、開收盤）：拿在外的單當意圖再走一次，限制才會隨時生效。
+        狀況變了（成交、時間到、開收盤）：拿在外的單當意圖再走一次。
         收盤時一定要叫：待觸發的條件單在這裡撤掉，其他掛著的由 Gateway 回報失效。
         """
         if not s.is_open:
@@ -154,8 +151,8 @@ class OrderManager:
 
     def risk_change(self, s: Situation) -> RestrictionChange | None:
         """
-        風控的限制跟上次問的時候比，有變才回傳。級別或規則不同才算，理由裡的數字一直在動。
-        策略自己的規則不算：收盤前平倉是每天都有的正常動作。
+        風控的限制跟上次問的時候比，級別或規則變了才回傳；理由裡的數字一直在動，不算。
+        策略自己的規則不算。
         """
         _, risk_rules = self._rule_sets
         was, now = self._last_risk, risk_rules.strictest(s)
@@ -203,10 +200,7 @@ class OrderManager:
         )
 
     def _update_held(self, position: int) -> None:
-        """
-        等的期間成交了、部位變了：開倉和反手是照舊部位算的，作廢，等策略重講；出場單留著，口數縮到現在的部位，
-        不然部位會沒有保護。
-        """
+        """等的期間部位變了：開倉和反手作廢，等策略重講；出場單留著，口數縮到現在的部位。"""
         if position == self._held_position:
             return
         exits = {
@@ -243,10 +237,7 @@ class OrderManager:
     def _reduce_only(
         self, intent: list[OrderIntent], position: int
     ) -> tuple[list[OrderIntent], list[OrderIntent]]:
-        """
-        只留減倉的單，每張各自不超過部位，停損和停利才會都留著。其中一張成交後，另一張會跟著部位縮小。
-        回傳（留下的, 拿掉的）。
-        """
+        """只留減倉的單，每張各自不超過部位。回傳（留下的, 拿掉的）。"""
         kept, dropped = [], []
         for order in intent:
             exit_order = self._exit_for(order, position)
@@ -259,10 +250,7 @@ class OrderManager:
     def _flatten(
         self, intent: list[OrderIntent], tag: str, s: Situation
     ) -> tuple[list[OrderIntent], list[OrderIntent]]:
-        """
-        先撤、後平：還有別的單在外面就只撤不平。它們可能在路上成交，平倉單一起送會變成反向開倉。
-        回傳（改寫後的意圖, 拿掉的）。
-        """
+        """先撤、後平：還有別的單在外面就只撤不平，一起送可能變成反向開倉。回傳（改寫後的意圖, 拿掉的）。"""
         flat = self._open.get(self._flat_id)
         if flat is not None:  # 平倉單還在外面：留著它
             return [flat.target], [o for o in intent if o != flat.target]
@@ -283,8 +271,7 @@ class OrderManager:
         `is_flat`：正在平倉，這時候的新單只會是平倉單，交代執行器做到完。
 
         先撤、後送：還有不要的單沒結束，新單就留著，一起送會重複成交；改單照送，它只有一張。
-        不要的市價單撤不掉，等它自己結束。
-        條件單觸發後放出去的是市價單，馬上就會有結果：策略還要它就不動，改了價也不管。
+        市價單（條件單放出去的也算）不改也不撤，等它自己結束。
         這張單自己有請求在路上，或因為別的請求在路上才過不了規則，也先留著。
         """
         blocked: list[Blocked] = []
@@ -355,10 +342,7 @@ class OrderManager:
         return OmsResult(cancels + replaces + news, blocked)
 
     def _can_change(self, parent: ParentOrder) -> bool:
-        """
-        可以改單、撤單。市價單（條件單放出來的也算）送出去馬上會有結果，不改也不撤，等它結束；
-        平倉單例外：它會分批、重試，中途可以停。
-        """
+        """可以改單、撤單。市價單不改也不撤；平倉單例外，它會分批、重試，中途可以停。"""
         is_market = isinstance(parent.triggered or parent.order, MarketOrder)
         return parent.can_change and (not is_market or parent.id == self._flat_id)
 
@@ -381,9 +365,7 @@ class OrderManager:
 
     @staticmethod
     def _needs_new_order(parent: ParentOrder, order: OrderIntent) -> bool:
-        """
-        不能改單，要撤掉重送。市價、限價只能改價；條件單放出去的限價單還掛著時，策略改了內容也要重來。
-        """
+        """不能改單，要撤掉重送：市價、限價只能改價；條件單放出去的限價單，策略改了內容也要重來。"""
         if isinstance(order, ConditionalOrder):
             return (
                 isinstance(parent.triggered, LimitOrder) and order != parent.remaining
@@ -421,7 +403,7 @@ class OrderManager:
     def _slot(order: OrderIntent) -> tuple:
         """
         槽位：比對時用來認「同一張」。市價、限價是種類加方向；條件單是每一腳觸價的方向加買賣方向，
-        所以同一個方向的停損和停利是兩張。
+        所以停損和停利是兩張。
         """
         if isinstance(order, ReservedOrder):
             return ReservedOrder, type(order.order), order.order.side
@@ -430,9 +412,7 @@ class OrderManager:
         return type(order), order.side
 
     def _aligned(self, order: OrderIntent) -> OrderIntent:
-        """
-        價格貼到跳動網格上，取對自己不利的那邊：限價買往下、賣往上；往上碰的觸發價往上、往下碰的往下。
-        """
+        """價格貼到跳動網格上，取對自己不利的那邊。"""
         snap = self._instrument.spec.tick_sizes.snap
         if isinstance(order, MarketOrder):
             return order

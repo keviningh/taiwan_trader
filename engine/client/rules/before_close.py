@@ -1,8 +1,4 @@
-"""
-收盤前平倉：離收盤夠近就只准減倉，再近一點就平倉。
-
-不寫在策略的 `decide` 裡：K 收完才會問策略，而規則的時間點不一定有 K 收完。
-"""
+"""收盤前平倉：離收盤夠近就只准減倉，再近一點就平倉。"""
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -16,7 +12,7 @@ _TAG = "flat_before_close"
 
 @dataclass(kw_only=True)
 class FlatBeforeClose(Rule):
-    """不留倉：`sections` 裡的每一節（products.json 的節名字，例如 day、night）收盤前都平倉，結算日照那天實際的收盤。"""
+    """不留倉：`sections` 裡的每一節（例如 day、night）收盤前都平倉，照那天實際的收盤。"""
 
     no_new_within: timedelta  # 離收盤這麼近只准減倉
     flatten_within: timedelta  # 離收盤這麼近就平倉

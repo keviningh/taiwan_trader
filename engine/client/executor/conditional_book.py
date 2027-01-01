@@ -1,8 +1,7 @@
 """
-扣著條件單的簿子：價格碰到就放出那一腳。沒碰到之前單都在自己的程式裡，改和撤馬上生效，不用等回報。
+扣著條件單的簿子：價格碰到就放出那一腳。
 
-放出來的先交給 OMS 記成已觸發，再由 OMS 送出去，所以 OMS 不會去改一張已經觸發的單。
-收盤時由 OMS 撤掉還扣著的，這裡不管開收盤。
+放出來的先交給 OMS 記成已觸發，再由 OMS 送出去。收盤時由 OMS 撤掉還扣著的，這裡不管開收盤。
 """
 
 from engine.client.shared.action import Action, Cancel, Replace, Submit, Triggered
@@ -33,7 +32,7 @@ class ConditionalBook:
         return others
 
     def on_trade(self, trade: Trade, s: Situation) -> list[Triggered]:
-        """這一筆讓哪些單觸發。收盤那一刻的成交不算，Gateway 那時已經不收單了。"""
+        """這一筆讓哪些單觸發。收盤那一刻的成交不算。"""
         if not s.is_open:
             return []
         triggered = []

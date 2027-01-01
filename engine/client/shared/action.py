@@ -1,6 +1,4 @@
-"""
-OMS 要對一張單做的事（`Action`）：OMS → 條件單 → 執行器。條件單觸發了，用 `Triggered` 告訴 OMS。
-"""
+"""OMS 要對一張單做的事（`Action`）：OMS → 條件單 → 執行器。條件單觸發了，用 `Triggered` 告訴 OMS。"""
 
 from dataclasses import dataclass
 
@@ -13,7 +11,7 @@ class Submit:
 
     order_id: str
     order: OrderIntent
-    keep_trying: bool  # 沒做完就一直送，直到收盤。現在只有平倉單是 True
+    keep_trying: bool  # 沒做完就一直送，直到收盤；現在只有平倉單
     trigger_price: float | None  # 條件單放出來的才有：碰到哪個價格
 
 

@@ -1,4 +1,4 @@
-"""策略的基底。每支策略進來的、交出去的都一樣，外面不用分是哪一支；實際的策略放在 engine 外面，例如 `trading/strategies/`。"""
+"""策略的基底。實際的策略放在 engine 外面，例如 `trading/strategies/`。"""
 
 from abc import ABC, abstractmethod
 from collections.abc import Sequence

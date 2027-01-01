@@ -1,13 +1,10 @@
 """
-執行器：OMS 決定該有哪張單，這裡負責把它做完，轉成交易所收的單。上匯流排的委託只從這裡產生。
+執行器：OMS 決定該有哪張單，這裡負責把它做完，轉成交易所收的單。委託只從這裡送出。
 
 - 一般的單原樣送一張，單號不變，回報也原樣往上報。
-- 要做到完的單（`Submit.keep_trying`）：超過一張的上限就分批，沒有全部成交就隔一下再送，一直到收盤。送出去的是子單，
-  單號是「母單-第幾張」；子單的結果在這裡處理，往上只報母單的成交和結束。
+- 要做到完的單（`Submit.keep_trying`）：超過上限就分批，沒有全部成交就隔一下再送，一直到收盤。
+  子單的單號是「母單-第幾張」，往上只報母單的成交和結束。
 - 撤單被拒：隔一下再撤，直到單結束，不往上報。
-
-跟 OMS 一樣，不認得時鐘和匯流排：要送的、要往上報的都放在回傳值裡，要晚一點再看的用 `next_check` 說。
-排在條件單後面，條件單放出來的單也從這裡走。還沒做：一般的單沒有全部成交時補送、大單切開。
 """
 
 from dataclasses import dataclass, replace
@@ -157,7 +154,7 @@ class Executor:
         return result
 
     def review(self, s: Situation) -> ExecutorResult:
-        """時間到了：該再撤的、該再送的。收盤時一定要叫：等著再送的在這裡結束，在外面的由 Gateway 回報失效。"""
+        """時間到了：該再撤的、該再送的。收盤時一定要叫：等著再送的在這裡結束。"""
         if not s.is_open:
             self._canceling.clear()
             waiting = [i for i, work in self._works.items() if work.retry_at]
@@ -206,9 +203,7 @@ class Executor:
     def _retry_later(
         work: _Work, report: OrderCanceled | OrderRejected, s: Situation
     ) -> list[Stuck]:
-        """
-        子單沒有全部成交，隔一下再送。被取消的維持原本的間隔，對手隨時會回來；一直被拒的，再試多半還是一樣，隔久一點。
-        """
+        """子單沒有全部成交，隔一下再送；一直被拒的隔久一點。"""
         is_rejected = isinstance(report, OrderRejected)
         slow = is_rejected and work.unfilled >= _STUCK_AFTER
         work.retry_at = s.now + (_STUCK_RETRY_AFTER if slow else _RETRY_AFTER)
@@ -239,7 +234,7 @@ class Executor:
 
     @staticmethod
     def _to_order(intent: MarketOrder | LimitOrder) -> Order:
-        """轉成匯流排上的單。有效期間照期交所的規定：市價單 IOC、限價單 ROD。"""
+        """轉成匯流排上的單：市價單 IOC、限價單 ROD。"""
         match intent:
             case MarketOrder():
                 kind, price, tif = OrderType.MARKET, None, TimeInForce.IOC

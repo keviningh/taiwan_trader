@@ -1,6 +1,4 @@
-"""
-規則這一刻的限制：規則 → OMS。規則只說部位能怎麼動，撤單、平倉由 OMS 做。
-"""
+"""規則這一刻的限制：規則 → OMS。撤單、平倉由 OMS 做。"""
 
 from datetime import datetime
 from enum import IntEnum
@@ -19,8 +17,8 @@ class Restriction(NamedTuple):
     """一條規則這一刻的限制。"""
 
     limit: Limit
-    tag: str  # 平倉單帶的標記，交易明細看得出為什麼出場
-    reason: str  # 為什麼，不用寫變成哪一級，`limit` 已經說了
+    tag: str  # 平倉單帶的標記
+    reason: str  # 為什麼，不用寫變成哪一級
 
 
 class RestrictionChange(NamedTuple):

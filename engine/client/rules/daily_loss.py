@@ -10,10 +10,7 @@ from engine.client.shared.situation import Situation
 
 @dataclass(kw_only=True)
 class DailyLossLimit(Rule):
-    """
-    一個交易日最多賠多少元，虧損從那天第一次看到的權益算起。超過一次，那天就結束：有部位就平倉，空手就停，
-    換交易日才解除。平倉後虧損可能回到線內，不記住的話會平完又進場。
-    """
+    """一個交易日最多賠多少元，從那天第一次看到的權益算起。超過一次，那天就結束，換交易日才解除。"""
 
     max_loss: float
     _date: date | None = field(default=None, init=False)

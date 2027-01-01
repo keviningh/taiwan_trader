@@ -1,6 +1,4 @@
-"""
-這一刻的狀況：外面整理好，傳給 OMS 和規則。它們只看這份，不認得時鐘、行情、帳戶。
-"""
+"""這一刻的狀況：外面整理好，傳給 OMS 和規則，它們只看這份。"""
 
 from datetime import date, datetime
 from typing import NamedTuple
@@ -20,5 +18,5 @@ class Situation(NamedTuple):
 
     @property
     def is_open(self) -> bool:
-        """現在能不能送單。收盤那一刻就不行了，跟 Gateway 一樣。"""
+        """現在能不能送單。收盤那一刻就不行了。"""
         return self.section is not None and self.now < self.section.closes_at

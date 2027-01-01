@@ -1,6 +1,4 @@
-"""
-部位能開多大：數量的上限、槓桿、保證金夠不夠。收新單時都看最壞情況：現有部位加上在外的單全部成交。
-"""
+"""部位能開多大：數量的上限、槓桿、保證金夠不夠。收新單時都假設在外的單全部成交。"""
 
 from dataclasses import dataclass
 
@@ -12,7 +10,7 @@ from engine.client.shared.situation import Situation
 
 @dataclass(kw_only=True)
 class MaxPosition(Rule):
-    """部位上限，看最壞情況：現有部位加上在外的單全部成交。減倉的單照收。"""
+    """部位上限。減倉的單照收。"""
 
     max_position: int
 
@@ -31,10 +29,7 @@ class MaxPosition(Rule):
 
 @dataclass(kw_only=True)
 class MaxLeverage(Rule):
-    """
-    槓桿上限：部位市值不能超過權益的幾倍，照最新成交價算。股票設 1，就是買的金額不能超過手上的錢。
-    只擋新單，減倉的單照收；價格變動讓槓桿變高時不處理。
-    """
+    """槓桿上限：部位市值不能超過權益的幾倍，照最新成交價算。只擋新單，減倉的單照收。"""
 
     max_leverage: float
 
@@ -59,10 +54,8 @@ class MaxLeverage(Rule):
 @dataclass(kw_only=True)
 class MarginRule(Rule):
     """
-    保證金的自我紀律，門檻要比券商的代沖銷線嚴。風險指標 = 權益 ÷（口數 × 每口原始保證金）。
-
+    保證金：風險指標 = 權益 ÷（口數 × 每口原始保證金）。只有期貨能用。
     空手時權益連一口都開不了就停：空手的權益不會變，之後也不可能再交易。
-    只有期貨能用：每口原始保證金從商品規格拿，股票沒有。
     """
 
     no_new_ratio: float  # 風險指標低於這個：只准減倉，新單也不收（1.0 = 100%）

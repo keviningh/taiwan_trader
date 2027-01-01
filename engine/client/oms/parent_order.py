@@ -1,7 +1,5 @@
 """
-OMS 手上的一張委託（母單）：內容加上單號和狀態。只有 OMS 改它：送出請求時標成在路上，之後照回報更新。
-
-條件單從待觸發開始，還在自己的程式裡，改和撤馬上生效；觸發之後跟一般的單一樣。
+OMS 手上的一張委託（母單）：內容加上單號和狀態。送出請求時標成在路上，之後照回報更新。
 
 回報的先後不能假設：成交可能比接單先到；撤單、改單還在路上時，單也可能先成交或失效。
 """
@@ -68,7 +66,7 @@ class ParentOrder:
             if isinstance(order, ConditionalOrder)
             else OrderStatus.PENDING_NEW
         )
-        # 出場單：宣告時只會減少部位。部位變了，口數要跟著縮小，不然會變成反向開倉。策略重新宣告時 OMS 會重認
+        # 出場單：宣告時只會減少部位。部位變了，口數要跟著縮小；策略重新宣告時 OMS 會重認
         self.is_exit = is_exit
         self._leaves_qty: int | None = None  # 還沒成交的口數；沒成交過是 None
         self._replacement: OrderIntent | None = None  # 在路上的改單要換成的內容
@@ -98,7 +96,7 @@ class ParentOrder:
 
     @property
     def is_untriggered(self) -> bool:
-        """條件單還沒觸發：改和撤馬上生效，不用等回報。"""
+        """條件單還沒觸發。"""
         return self.status is OrderStatus.UNTRIGGERED
 
     @property

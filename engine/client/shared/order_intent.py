@@ -1,14 +1,10 @@
 """
-策略想要的單，還沒送出去：策略、規則、OMS、條件單看到的都是這裡的型別，統稱 `OrderIntent`。上匯流排的是
-`messages/order/order.py` 的 `Order`，由執行器轉過去。
+策略想要的單，還沒送出去，統稱 `OrderIntent`。送到交易所的是 `messages/order/order.py` 的 `Order`，由執行器轉過去。
 
     MarketOrder        市價
     LimitOrder         限價
-    ConditionalOrder   條件單：一腳或多腳，每腳是「條件 → 市價或限價單」，條件到了才把那張單送出去
-    ReservedOrder      預約單：收盤後給，下一節開盤才把裡面的市價或限價單送出去
-
-觸價（停損、停利）和二擇一都是條件單：觸價是一腳 `PriceTouch`，二擇一是多腳 `PriceTouch` 加
-`one_cancels_others`。之後加移動停損、時間條件只是多一種條件。
+    ConditionalOrder   條件單：一腳或多腳，條件到了才把那一腳的單送出去
+    ReservedOrder      預約單：收盤後給，下一節開盤才送出去
 
 每一種都有 `may_send` 和 `capped`，外面不用分是哪一種。
 """
@@ -48,7 +44,7 @@ class _SingleOrder:
 
 @dataclass(frozen=True, slots=True)
 class MarketOrder(_SingleOrder):
-    tag: str = ""  # 出場理由，例如 flat_before_close、margin；交易明細看得出為什麼出場
+    tag: str = ""  # 出場理由，例如 flat_before_close、margin
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,10 +105,7 @@ class ConditionalOrder:
 
 @dataclass(frozen=True, slots=True)
 class ReservedOrder:
-    """
-    預約單：收盤後才能給，下一節開盤當成一般的單送出。給看日 K 的策略用，收 K 時已經收盤了。
-    開盤後才送，所以不參加開盤的集合競價。
-    """
+    """預約單：收盤後才能給，下一節開盤當成一般的單送出。給看日 K 的策略用。"""
 
     order: MarketOrder | LimitOrder
 

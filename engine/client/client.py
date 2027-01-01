@@ -2,11 +2,8 @@
 策略端：一支策略，和它的 OMS、條件單、執行器、帳戶、市場資料。零件之間互不認得，執行順序都寫在這裡。
 
 - 成交：條件單有沒有碰到 → 照新的價格再看一次規則 → 合 K，K 收完了問策略。
-- 回報：執行器先看，子單換回母單，它自己處理的不往上報 → 記帳 → 再給 OMS，它才看得到新的部位。
-- OMS 要做的事經過條件單、執行器變成請求，送去 Gateway；送出的請求、平掉的來回、擋下的單、平不掉的通知、風控的限制變了發到 `log`。
-- 收到的行情已經整理過（`MarketCleaner`）；晚到的成交不停，補回 K 或丟掉，發到 `log`。
-- 每次都照 `next_check` 排計時器：到了時間，沒有行情也會再看一次規則。
-- 開盤期間每分鐘記一次權益；收盤後帳戶快照到了再記一次，這時候最後的成交和結算都進帳了。
+- 回報：執行器先看，子單換回母單 → 記帳 → 再給 OMS，它才看得到新的部位。
+- 要記下來的事都發到 `log`。
 """
 
 from collections.abc import Iterable
@@ -51,7 +48,7 @@ class TradeIssue(NamedTuple):
 
 
 class RequestRecord(NamedTuple):
-    """一筆請求的紀錄：請求本身，加上送出時的最新成交價。Gateway 用不到這個價格，所以不放在請求裡。"""
+    """一筆請求的紀錄，加上送出時的最新成交價。"""
 
     request: OrderRequest
     last_price: float | None  # 還沒有成交過是 None
@@ -170,7 +167,7 @@ class Client:
                 self._log_equity()
 
     def _reconcile(self, snapshot: AccountSnapshot) -> None:
-        """跟券商對帳。成交回報比快照先到，所以這時候部位和現金都應該一樣；不一樣就是程式有錯。"""
+        """跟券商對帳。成交回報比快照先到，所以這時候部位和現金都應該一樣。"""
         positions = {p.symbol: p.qty for p in snapshot.positions}
         theirs = positions.get(self._symbol, 0), snapshot.cash
         ours = self.account.position, self.account.cash
@@ -182,7 +179,7 @@ class Client:
     # ---- 做決定 ----
 
     def _decide(self) -> None:
-        """`main` 收完了：問策略想要哪些單。收盤那一刻也問，要給預約單；規則說停就不問。"""
+        """`main` 收完了：問策略想要哪些單。收盤那一刻也問，要給預約單。"""
         s = self._situation()
         restriction = self._oms.restriction(s)
         if restriction is not None and restriction.limit is Limit.HALT:
