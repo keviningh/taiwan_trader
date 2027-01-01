@@ -1,6 +1,4 @@
-"""
-逐月跑要切成哪幾段：一個期貨商品，每個合約各跑它是主要合約的那幾天。哪一天是哪個合約照換月排程。
-"""
+"""一個期貨商品要切成哪幾段：每個合約各跑它是主要合約的那幾天，照換月排程。"""
 
 from datetime import date
 
@@ -15,8 +13,8 @@ def split_months(
     last_day: date | None,
 ) -> dict[str, tuple[date, date]]:
     """
-    合約 -> 從哪個交易日跑到哪個交易日，照時間排。日期縮到 `reader` 有資料的範圍，少跑了交易日就提醒；
-    None 是有資料的全部。中間的資料要完整，缺一天就報錯。
+    合約 -> 從哪個交易日跑到哪個交易日，照時間排。None 是有資料的全部。
+    日期縮到 `reader` 有資料的範圍，少跑了交易日就提醒；中間缺一天就報錯。
     """
     symbols = [schedule.rollovers[0].from_symbol]
     symbols += [r.to_symbol for r in schedule.rollovers]

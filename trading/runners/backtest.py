@@ -1,16 +1,9 @@
 """
-跑回測的入口：填的是商品代號、策略代稱、數字這種簡單的值，規格、日曆、費用、行情檔在這裡找齊。
-`run_backtest.py` 和 UI 都從這裡跑。
+跑回測的入口，`run_backtest.py` 和 UI 都從這裡跑。
+找齊規格、日曆、費用、行情檔，照代號切成幾段，一段一個合約、一個引擎。
 
-照代號切成幾段，一段一個合約、一個引擎，一段跑完才跑下一段：
-
-    TAIFEX.TX          每個合約各一段，見 `months.py`
-    TAIFEX.TX.202611   只有這個合約一段
-    TWSE.STK.2330      只有這檔股票一段
-
-- 前一段剩下的現金是下一段的初始資金；策略每一段建一份新的，不帶之前的狀態。
-- 每次執行一個資料夾：這次填的參數（`settings.json`，開跑前就寫好）、每一段的紀錄各一個資料夾；
-  全部跑完，來回和權益再各合併一份，前面多一欄合約（單號每一段都從 1 開始），最後算績效指標（`metrics.json`）。
+- 一段跑完才跑下一段：剩下的現金是下一段的初始資金，策略每一段建一份新的。
+- 每次執行一個資料夾，每一段的紀錄各一個資料夾；全部跑完再合併成一份，算績效指標。
 """
 
 import csv
@@ -67,8 +60,11 @@ def run_backtest(
     latency: timedelta,
 ) -> Path:
     """
-    回傳這次的輸出資料夾。日期是交易日，None 是有資料的全部；`strategy`、`risk_plan` 是對照表裡的代稱，`params`、
-    `risk_params`（規則名字 -> 數字）只寫要改的，沒給的用表裡的；`data` 是成交從哪讀：`m1`、`d` 是 K 棒，`tick` 是逐筆。
+    回傳這次的輸出資料夾。
+
+    - `first_day`、`last_day` 是交易日，None 是有資料的全部。
+    - `strategy`、`risk_plan` 是對照表裡的代稱；`params`、`risk_params`（規則名字 -> 數字）只寫要改的。
+    - `data` 是成交從哪讀：`m1`、`d` 是 K 棒，`tick` 是逐筆。
     """
     settings = dict(locals())  # 要在第一行，這時候只有參數
     if strategy not in STRATEGIES:
@@ -79,7 +75,7 @@ def run_backtest(
     entry = STRATEGIES[strategy]
     params = {**entry.params, **params}
     risk_params = _filled(risk_plan, risk_params)
-    # 存補滿之後的，以後改了對照表，這份還是能照樣重跑
+    # 存補滿之後的，改了對照表也能照樣重跑
     settings |= {"params": params, "risk_params": risk_params}
     risk_rules = [rule(**risk_params[rule.__name__]) for rule in RISK_PLANS[risk_plan]]
 
@@ -191,7 +187,7 @@ def _plain(value: Any) -> Any:
 
 
 def _merge(output: Path, name: str, contracts: list[str]) -> None:
-    """把每一段的 `name` 照順序接成一份，放在外層。"""
+    """把每一段的 `name` 照順序接成一份，放在外層。前面多一欄合約，單號每一段都從 1 開始。"""
     with (output / name).open("w", newline="", encoding="utf-8") as merged:
         writer = csv.writer(merged, lineterminator="\n")
         for i, contract in enumerate(contracts):
@@ -205,6 +201,6 @@ def _merge(output: Path, name: str, contracts: list[str]) -> None:
 
 
 def _count_alerts(folder: Path) -> Counter[str]:
-    """這一段要注意的事，每個層級各有幾件；是什麼事看 `alerts.csv`。"""
+    """這一段要注意的事，每個層級各有幾件。"""
     with (folder / "alerts.csv").open(newline="", encoding="utf-8") as file:
         return Counter(row["level"] for row in csv.DictReader(file))

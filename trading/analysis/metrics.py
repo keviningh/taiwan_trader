@@ -1,10 +1,8 @@
 """
-績效指標：讀一次執行的資料夾，算這次跑得好不好，存成 `metrics.json`。只讀檔案，以前跑過的也能補算。
+績效指標：讀一次執行的資料夾，算這次跑得好不好，存成 `metrics.json`。只讀檔案。
 
-- 每一趟的損益都扣掉手續費和稅。勝率、盈虧比不扣的話會太樂觀，台指期的稅很重。
-- 報酬率一天一個，用每個交易日最後的權益；回撤看每分鐘的權益，盤中掉下去的也算。
-- 沒有東西可以算的是 None，例如沒有交易就沒有勝率。
-- 交易分類：同一批來回照多空、日夜盤、出場原因、月份各分一次，每一組算一樣的統計。
+- 每一趟的損益都扣掉手續費和稅。沒有東西可以算的是 None。
+- 報酬率一天一個，用每個交易日最後的權益；回撤看每分鐘的權益。
 """
 
 import csv
@@ -53,7 +51,7 @@ class Metrics(NamedTuple):
     net_pnl: float  # 包括還沒平倉的部位
     return_rate: float  # 除以初始資金
     before_costs: float  # 不算成交價差、手續費、稅的話會是多少
-    fill_difference: float | None  # 已經在成交價裡，拆出來看的，見 `_fill_difference`
+    fill_difference: float | None  # 市價單的成交價差，已經在成交價裡
     commission: float  # 平掉的來回，稅也是
     tax: float
     max_drawdown: float  # 從最高點最多掉多少，負的
@@ -147,7 +145,7 @@ def report(m: Metrics) -> None:
 
 
 def _report_breakdown(b: Breakdown) -> None:
-    """月份不印，跑好幾年的太長，看 `metrics.json`。"""
+    """月份不印，看 `metrics.json`。"""
     print(
         f"\n{'':<20}{'trips':>7}{'pnl':>13}{'win rate':>10}{'payoff':>8}{'average':>10}"
     )
@@ -244,11 +242,8 @@ def _fill_difference(
     folder: Path, multiplier: float, curve: list[_EquityRow], is_bar: bool
 ) -> float | None:
     """
-    市價單的成交價，比送出時的最新成交價差多少：設定的滑價，加上等到成交這段時間價格的變動。
-    都不能算是 None。不算的：
-
-    - 開盤那一刻送的（預約單）：最新價是上一節的，差的是跳空。
-    - 讀 K 棒時，條件單觸發的：最新價是那根的最高或最低點。
+    市價單的成交價，比送出時的最新成交價差多少元。都不能算是 None。
+    開盤那一刻送的、讀 K 棒時條件單觸發的不算，那時的最新價不能拿來比。
     """
     opens = _opening_times(curve)
     total, is_counted = 0.0, False
