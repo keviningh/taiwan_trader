@@ -30,7 +30,7 @@ python trading/run_backtest.py
 | `slippage_ticks` | 市價單滑幾跳 |
 | `latency` | 送單、回報各要多久。只有 `tick` 可以給，K 棒一定是 0 |
 
-想在網頁上填參數、看結果，用 `ui/`，跑的是同一套。
+想在網頁上填參數、看結果，用 [ui/](../ui/README.md)，跑的是同一套。
 
 ## 看結果
 
