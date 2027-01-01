@@ -4,8 +4,9 @@
   HOT 怎麼接只有這裡決定：連續合約（market/stitched_bars.py）與回測都讀 rollovers.json
 - 兩個價格都是換月日前一個交易日的結算價：先用每日結算價；到期合約在到期日當天沒有（是 0），改用最後結算價，
   而且這天必須就是它的到期日
+- 換月日和合約不用連網就能記，結算價抓不到就空著，下次再補
 
-從 `start` 那天的近月補到今天已經發生的換月，已經有的不動（`start` 往前調，缺的會補上）。
+從 `start` 那天的近月補到日曆核對過的那天，價格齊的不動（`start` 往前調，缺的會補上）。
 """
 
 import json
@@ -59,7 +60,7 @@ class Rollovers:
         futures: list,
         start: date,
     ) -> bool:
-        """`futures` 例如 ["TX"]，從 `start` 那天的近月補到今天；有新增就寫回檔案，回傳有沒有變。"""
+        """`futures` 例如 ["TX"]，從 `start` 那天的近月補到日曆核對過的那天；有變就寫回檔案，回傳有沒有變。"""
         logging.info("=============== Rollover Update ===============")
         changed = False
         for product in futures:
@@ -67,12 +68,14 @@ class Rollovers:
             spec = catalog.get(EXCHANGE, product)
             rules = ContractRules(spec, calendar)
             rollovers = parse_rollovers(key, self._data.get(key, {}))
-            added = self._update_product(server, rules, product, rollovers, start)
-            if added:
+            added = self._add_missing(rules, rollovers, start)
+            filled = self._fill_prices(server, product, rollovers)
+            if added or filled:
                 self._data[key] = dump_rollovers(rollovers)
                 changed = True
             logging.info(
-                f"[Rollover] {key}: +{added} rollovers ({len(rollovers)} total)"
+                f"[Rollover] {key}: +{added} rollovers, +{filled} settlement prices "
+                f"({len(rollovers)} total)"
             )
 
         if changed:
@@ -83,79 +86,83 @@ class Rollovers:
             )
         return changed
 
-    def _update_product(
-        self,
-        server: TaiwanServer,
-        rules: ContractRules,
-        product: str,
-        rollovers: list[Rollover],
-        start: date,
+    def _add_missing(
+        self, rules: ContractRules, rollovers: list[Rollover], start: date
     ) -> int:
-        """補上缺的換月（加進 `rollovers`），回傳新增幾筆；抓不到就停在那裡，下次再補。"""
-        today = date.today()
+        """
+        從 `start` 那天的近月到日曆核對過的那天，缺的換月加進 `rollovers`，結算價先空著；不用連網。回傳加了幾筆。
+        還沒核對的不記：到期日可能遇到臨時停市而順延，記了就不會再改。
+        """
+        confirmed = rules.calendar.confirmed_through
+        if confirmed is None:
+            return 0
         known = {r.date for r in rollovers}
         added = 0
         month = rules.front_month(start)
-        while True:
-            roll_date = self._roll_date(rules, month)
-            if roll_date > today:
-                return added
+        while (roll_date := self._roll_date(rules, month)) <= confirmed:
+            next_month = add_months(month, 1)
             if roll_date not in known:
-                rollover = self._build(server, rules, product, month, roll_date)
-                if rollover is None:
-                    return added
-                rollovers.append(rollover)
+                rollovers.append(
+                    Rollover(
+                        date=roll_date,
+                        from_symbol=rules.symbol(month),
+                        to_symbol=rules.symbol(next_month),
+                        price_date=rules.calendar.previous_trading_day(roll_date),
+                        old_settle=None,
+                        new_settle=None,
+                    )
+                )
                 added += 1
-            month = add_months(month, 1)
+            month = next_month
+        rollovers.sort()
+        return added
 
-    def _build(
-        self,
-        server: TaiwanServer,
-        rules: ContractRules,
-        product: str,
-        month: date,
-        roll_date: date,
-    ) -> Rollover | None:
-        next_month = add_months(month, 1)
-        price_date = rules.calendar.previous_trading_day(roll_date)
+    def _fill_prices(
+        self, server: TaiwanServer, product: str, rollovers: list[Rollover]
+    ) -> int:
+        """補上還空著的結算價，回傳補了幾筆；抓不到就停在那裡，下次再補。"""
+        filled = 0
+        for i, rollover in enumerate(rollovers):
+            if rollover.old_settle is not None and rollover.new_settle is not None:
+                continue
+            prices = self._fetch_prices(server, product, rollover)
+            if prices is None:
+                break
+            old_settle, new_settle = prices
+            rollovers[i] = rollover._replace(
+                old_settle=old_settle, new_settle=new_settle
+            )
+            filled += 1
+        return filled
+
+    def _fetch_prices(
+        self, server: TaiwanServer, product: str, rollover: Rollover
+    ) -> tuple[float, float] | None:
+        """一次換月的兩個結算價（舊合約、新合約）；有一個抓不到就回 None。"""
+        day = rollover.price_date
         try:
-            settlements = server.fetch_futures_settlements(product, price_date)
+            settlements = server.fetch_futures_settlements(product, day)
         except Exception as e:
-            logging.error(f"[Rollover] {product} settlements {price_date} failed: {e}")
+            logging.warning(f"[Rollover] {product} settlements {day} left empty: {e}")
             return None
 
-        old_settle = settlements.get(month, 0.0)
-        new_settle = settlements.get(next_month, 0.0)
+        new_settle = settlements.get(rollover.to_symbol.future_month, 0.0)
         if not new_settle:
-            logging.error(
-                f"[Rollover] {rules.symbol(next_month)} has no settlement on {price_date}"
+            logging.warning(
+                f"[Rollover] {rollover.to_symbol} has no settlement on {day}"
             )
             return None
+        old_settle = settlements.get(rollover.from_symbol.future_month, 0.0)
         if not old_settle:
-            old_settle = self._final_settlement(
-                server, rules, product, month, price_date
-            )
-            if old_settle is None:
-                return None
-
-        return Rollover(
-            date=roll_date,
-            from_symbol=rules.symbol(month),
-            to_symbol=rules.symbol(next_month),
-            price_date=price_date,
-            old_settle=old_settle,
-            new_settle=new_settle,
-        )
+            old_settle = self._final_settlement(server, product, rollover)
+        return None if old_settle is None else (old_settle, new_settle)
 
     def _final_settlement(
-        self,
-        server: TaiwanServer,
-        rules: ContractRules,
-        product: str,
-        month: date,
-        price_date: date,
+        self, server: TaiwanServer, product: str, rollover: Rollover
     ) -> float | None:
         """到期合約在到期日當天的最後結算價；price_date 不是它的到期日就是資料有問題。"""
+        symbol = rollover.from_symbol
+        month = symbol.future_month
         cache_key = (product, month.year)
         if cache_key not in self._finals:
             try:
@@ -163,20 +170,20 @@ class Rollovers:
                     product, month.year
                 )
             except Exception as e:
-                logging.error(
-                    f"[Rollover] {product} final settlements {month.year} failed: {e}"
+                logging.warning(
+                    f"[Rollover] {product} final settlements {month.year} left empty: {e}"
                 )
                 return None
 
         final = self._finals[cache_key].get(month)
         if final is None:
-            logging.error(f"[Rollover] {rules.symbol(month)} has no final settlement")
+            logging.warning(f"[Rollover] {symbol} has no final settlement")
             return None
         settle_day, price = final
-        if settle_day != price_date:
+        if settle_day != rollover.price_date:
             logging.error(
-                f"[Rollover] {rules.symbol(month)} settles on {settle_day}, "
-                f"but the price is needed for {price_date}"
+                f"[Rollover] {symbol} settles on {settle_day}, "
+                f"but the price is needed for {rollover.price_date}"
             )
             return None
         return price
