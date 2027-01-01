@@ -19,14 +19,14 @@ python trading/run_backtest.py
 | 參數 | 填什麼 |
 |---|---|
 | `SYMBOL` | `TAIFEX.TX` 是每個合約接著跑，`TAIFEX.TX.202611` 是一個合約，`TWSE.STK.2330` 是一檔股票 |
-| `first_day`、`last_day` | 交易日，例如 `date(2026, 11, 2)`。`None` 是有資料的全部 |
+| `first_day`、`last_day` | 交易日，例如 `date(2026, 11, 2)`。`None` 是有資料的全部。超出資料的部分不會跑，會印一行提醒 |
 | `strategy` | 策略的代稱，見 [registry.py](strategies/registry.py) |
 | `params` | 只寫這次要改的，例如 `{"slow": 120}` |
 | `risk_plan` | 風控的代稱，見 [risk_plans.py](risk_plans.py)。期貨用 `future`，股票用 `stock` |
 | `risk_params` | 只寫這次要改的，例如 `{"MaxPosition": {"max_position": 2}}` |
 | `initial_capital` | 初始資金，元 |
 | `fee_plan` | 手續費方案，見 `storage/reference/fee_plans.json` |
-| `data` | 成交從哪讀：`m1`、`d` 是 K 棒，`tick` 是逐筆 |
+| `data` | 成交從哪讀：`m1`、`d` 是 K 棒，`tick` 是逐筆。逐筆要另外裝 `pip install -e ".[wt]"` |
 | `slippage_ticks` | 市價單滑幾跳 |
 | `latency` | 送單、回報各要多久。只有 `tick` 可以給，K 棒一定是 0 |
 

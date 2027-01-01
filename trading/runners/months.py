@@ -15,8 +15,8 @@ def split_months(
     last_day: date | None,
 ) -> dict[str, tuple[date, date]]:
     """
-    合約 -> 從哪個交易日跑到哪個交易日，照時間排。日期是 None 就是 `reader` 有資料的全部。
-    資料要完整，缺一天就報錯。
+    合約 -> 從哪個交易日跑到哪個交易日，照時間排。日期縮到 `reader` 有資料的範圍，少跑了交易日就提醒；
+    None 是有資料的全部。中間的資料要完整，缺一天就報錯。
     """
     symbols = [schedule.rollovers[0].from_symbol]
     symbols += [r.to_symbol for r in schedule.rollovers]
@@ -29,16 +29,21 @@ def split_months(
     if not available:
         raise ValueError(f"no data for {symbols[0]} or any later contract")
 
-    first_day = first_day or min(available)
-    last_day = last_day or max(available)
-    days = calendar.trading_days(first_day, last_day)
+    start, end = min(available), max(available)
+    first_day, last_day = first_day or start, last_day or end
+    asked = calendar.trading_days(first_day, last_day)
+    days = [day for day in asked if start <= day <= end]
     if not days:
-        raise ValueError(f"no trading day between {first_day} and {last_day}")
+        raise ValueError(
+            f"no trading day with data from {first_day} to {last_day}; "
+            f"data covers {start} to {end}"
+        )
     if missing := [str(day) for day in days if day not in available]:
         raise ValueError(
-            f"no data for {len(missing)} trading days, from {missing[0]} to {missing[-1]}; "
-            f"data covers {min(available)} to {max(available)}"
+            f"no data for {len(missing)} trading days, from {missing[0]} to {missing[-1]}"
         )
+    if len(days) < len(asked):
+        print(f"data covers {start} to {end}, run {days[0]} to {days[-1]}")
 
     by_contract: dict[str, list[date]] = {}
     for day in days:

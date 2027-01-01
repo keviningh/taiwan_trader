@@ -21,7 +21,7 @@ from engine.runtime.clock import SimulatedClock
 from engine.runtime.transport import Bus
 from engine.source.history_loader import HistoryLoader
 from engine.source.replay.replay_source import ReplaySource
-from engine.source.replay.trade_reader import BarReader, TradeReader
+from engine.source.replay.trade_reader import BarReader, TickReader, TradeReader
 
 
 class BacktestConfig(NamedTuple):
@@ -75,15 +75,32 @@ def build_backtest(
 
 
 def _days(instrument: Instrument, backtest: BacktestConfig) -> tuple[date, date]:
-    """從哪一天播到哪一天：沒有寫的，換成有資料的第一天、最後一天。"""
-    first_day, last_day = backtest.first_day, backtest.last_day
-    if first_day is None or last_day is None:
-        days = backtest.reader.days(instrument.symbol)
-        if not days:
-            raise ValueError(f"no data for {instrument.symbol}")
-        first_day = first_day or days[0]
-        last_day = last_day or days[-1]
-    return first_day, last_day
+    """
+    從哪個交易日播到哪個交易日：填的縮到有資料的範圍，少跑了交易日就提醒；沒填的是有資料的第一天、最後一天。
+    中間缺的天，逐筆是缺檔，報錯；K 棒分不出是缺資料還是停牌，照跑。
+    """
+    symbol, reader = instrument.symbol, backtest.reader
+    available = reader.days(symbol)
+    if not available:
+        raise ValueError(f"no data for {symbol}, run market_updater first")
+    start, end = available[0], available[-1]
+    first_day, last_day = backtest.first_day or start, backtest.last_day or end
+    asked = instrument.calendar.trading_days(first_day, last_day)
+    days = [day for day in asked if start <= day <= end]
+    if not days:
+        raise ValueError(
+            f"{symbol} has no trading day with data from {first_day} to {last_day}; "
+            f"data covers {start} to {end}"
+        )
+    if isinstance(reader, TickReader):
+        if missing := [str(day) for day in days if day not in available]:
+            raise ValueError(
+                f"{symbol} has no ticks for {len(missing)} trading days, "
+                f"from {missing[0]} to {missing[-1]}"
+            )
+    if len(days) < len(asked):
+        print(f"{symbol}: data covers {start} to {end}, run {days[0]} to {days[-1]}")
+    return days[0], days[-1]
 
 
 # ---- 開跑前的檢查：設定對不上就報錯，不然會安靜地跑出錯的結果 ----
