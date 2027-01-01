@@ -1,19 +1,17 @@
-# 依賴宣告與測試設定。
-#
-# 為什麼要分層：這個專案的三個部分依賴程度差很多，混在一起宣告會逼人裝用不到的東西，
-# 也讓 CI 沒辦法只跑「不需要 wtpy 與 storage/ 資料」的那一層。
-#
-#   核心引擎   backtest/{engine,account,metrics,compare,config}.py
-#              零第三方依賴，純標準函式庫。0.1 / 0.2 的測試只需要 dev 這組。
-#   plot       backtest/analysis/report.py  需要 matplotlib + numpy
-#   ui         ui/                             需要 fastapi + uvicorn
-#   wt         reconcile/、backtest_wt/、market_updater/、tools/  需要 wtpy + requests
-#
-# 版本下限寫的是「開發當下實測可用的版本」，不是查證過的最低相容版本。真的需要往下
-# 相容時再逐一驗，不要憑印象放寬。
+# 安裝和測試的設定。
 #
 # `pip install -e .` 只裝 engine 和 common，裝好後在哪裡都能 import，改程式馬上生效、不用重裝。
 # 其他資料夾是拿來執行的，不裝。只裝在自己的環境，不發佈：這兩個名字太通用，要發佈得先改名。
+#
+# 用 K 棒跑回測不需要其他套件，其他的用到才裝：
+#   wt     抓資料、讀寫逐筆、跟 WonderTrader 對帳
+#   ui     網頁
+#   dev    測試
+#   plot   只有舊引擎 backtest/ 的報表用，跟它一起刪
+#
+# 版本下限是開發時實際用的版本，不是查過的最低版本。
+#
+# wtpy 直接指定 GitHub 上的一個 commit（0.9.10）：PyPI 最新的 0.9.9.3 綁了很舊的 pandas，Python 3.12 裝不起來。
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -22,14 +20,17 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "taiwan-trader"
 version = "0.1.0"
-description = "台指期資料管線、WonderTrader 回測，以及一個自己手寫的最小回測引擎"
+description = "A backtesting engine for Taiwan index futures and stocks"
 requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.11", "numpy>=2.5"]
 ui = ["fastapi>=0.139", "uvicorn>=0.51"]
-wt = ["wtpy>=0.9.10", "requests>=2.34"]
+wt = [
+    "wtpy @ https://github.com/wondertrader/wtpy/archive/c386cc0b54e481295260d6a5553600f22c14690b.zip",
+    "requests>=2.34",
+]
 dev = ["pytest>=9", "hypothesis>=6"]
 
 [tool.setuptools.packages.find]

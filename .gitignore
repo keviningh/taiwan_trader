@@ -21,6 +21,7 @@ trading/outputs/
 reconcile/outputs/
 
 # Python
+.venv/
 __pycache__/
 *.egg-info/
 *.pyc
