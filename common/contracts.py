@@ -1,10 +1,6 @@
 """
-期貨合約怎麼到期，純計算、不連網。規則是商品的 `expiry_rule`（products.json 的 `expiry_rules` 表）：
-每個月第 nth_in_month 個 weekday，遇到非交易日順延到下一個交易日。
-
-怎麼把各月合約接成連續合約（HOT）不在這裡 —— 那是 market_updater 建 rollovers.json 的做法，見 reference/rollover.py。
-
-月份一律用該月 1 號的 date 表示（日不管）。
+期貨合約怎麼到期，純計算、不連網：每個月第 nth_in_month 個 weekday，遇到非交易日順延到下一個交易日。
+規則是商品的 `expiry_rule`。月份一律用該月 1 號的 date 表示（日不管）。
 """
 
 from datetime import date, timedelta
@@ -15,7 +11,7 @@ from common.symbol import Symbol
 
 
 def add_months(month: date, n: int) -> date:
-    # 月份先 -1 換成 0 ~ 11 才能用 // 和 % 拆回年月（不 -1 的話 12 月會變成隔年 0 月），拆完再 +1
+    # 月份先 -1 換成 0 ~ 11 才能用 // 和 % 拆回年月，拆完再 +1
     i = month.year * 12 + month.month - 1 + n
     return date(i // 12, i % 12 + 1, 1)
 
@@ -48,7 +44,7 @@ class ContractRules:
         )
 
     def front_month(self, d: date) -> date:
-        """`d` 該日期的所屬的合約, 也是近月合約"""
+        """`d` 那天的近月合約，到期日當天還是它。"""
         # 順延只會往後：規則上的日期已經 >= d 就一定還沒到期，不用查日曆（明年的休市日表可能還沒公布）
         month = d.replace(day=1)
         while self._scheduled(month) < d and self.expiry_date(month) < d:
@@ -58,8 +54,7 @@ class ContractRules:
     def _scheduled(self, month: date) -> date:
         """規則上的到期日（還沒順延）：`month` 第 nth_in_month 個 weekday。"""
         first = month.replace(day=1)
-        # Python 的 % 在除數為正時結果一定是 0 ~ 6（-2 % 7 = 5），剛好是「往後幾天到那個星期」；
-        # C / C++ 的 -2 % 7 是 -2，照搬會錯
+        # Python 的 -2 % 7 是 5，剛好是「往後幾天到那個星期」；C++ 是 -2，照搬會錯
         first_match = first + timedelta(
             days=(self.expiry_rule.weekday - first.weekday()) % 7
         )

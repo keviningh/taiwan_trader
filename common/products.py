@@ -1,13 +1,9 @@
 """
-商品設定 storage/reference/products.json（手寫）：交易所 -> 商品，商品沒寫的欄位沿用交易所（例如 calendar、timezone）。
+商品設定 `storage/reference/products.json`（手寫）：交易所 -> 商品，商品沒寫的欄位沿用交易所（例如 calendar、timezone）。
 `tick_sizes`（跳動級距）、`sessions`（交易時段）、`tax_rates`（交易稅率）、`expiry_rules`（期貨怎麼到期）、
-`max_order_qty`（一張單的數量上限）是有名字的表，商品用名字引用。欄位只寫在有意義的商品上，不放空值；每種商品必填哪些看 _REQUIRED。
+`max_order_qty`（一張單的數量上限）是有名字的表，商品用名字引用。欄位只寫在有意義的商品上，不放空值。
 
-交易時段的 `sections` 照交易日裡的順序排：時間一路往後、不重疊也不相連，最多跨午夜一次，最後一節不能跨午夜；
-跨過午夜的那一節（或跨午夜之前的）屬於前一天開盤。
-
-ProductCatalog 讀檔時就把每張表解析成有型別的物件、全部檢查完，並接到 ProductSpec 上：拿到之後直接用 spec.session、
-spec.tick_sizes，不用再查表。每張表怎麼解析、檢查，在各自的型別裡。
+ProductCatalog 讀檔時就全部檢查完，把每張表接到 ProductSpec 上，拿到之後直接用 spec.session、spec.tick_sizes。
 """
 
 import bisect
@@ -69,8 +65,7 @@ class Section(NamedTuple):
 class Session(NamedTuple):
     name: str  # `sessions` 的表名，例如 TW_FUTURES
     sections: tuple[Section, ...]
-    # 交易日在幾點換到下一天：這個時刻（含）之後屬於下一個交易日。第一節在前一天開盤（期交所夜盤）時是
-    # 第一節的開盤 15:00；00:00 就是日曆日（股票）。從 sections 推（_find_day_boundary），見 TradingCalendar.trading_date
+    # 交易日在幾點換到下一天：這個時刻（含）之後屬於下一個交易日。期貨是夜盤開盤 15:00；股票是 00:00，就是日曆日
     day_boundary: time
 
     @classmethod
@@ -85,9 +80,8 @@ class Session(NamedTuple):
     @staticmethod
     def _check_order(name: str, sections: tuple[Section, ...]) -> None:
         """
-        sections 要照交易日裡的順序排：沿著時間軸走，下一節在上一節收盤之後才開（不重疊、不相連 —— 相連的話
-        收盤那一刻屬於兩節），整天最多跨午夜一次、不超過 24 小時；最後一節不能跨午夜（交易日在最後一節收盤，
-        夜盤排到日盤後面就是排反了）。
+        sections 要照交易日裡的順序排：下一節在上一節收盤之後才開，不重疊、不相連（相連的話收盤那一刻屬於兩節）。
+        整天最多跨午夜一次、不超過 24 小時，最後一節不能跨午夜。
         """
 
         def minutes(t: time) -> int:
@@ -124,8 +118,8 @@ class Session(NamedTuple):
     @staticmethod
     def _find_day_boundary(sections: tuple[Section, ...]) -> time:
         """
-        交易日在幾點換到下一天。有跨過午夜 —— 某一節 close < open、一整天的一節（open == close）不是從 00:00
-        開始、或下一節比上一節收盤還早開 —— 第一節就是在前一天開盤，分界是它的開盤；沒有就是 00:00（日曆日）。
+        從 sections 推 `day_boundary`：有跨過午夜，第一節就是在前一天開盤，分界是它的開盤；沒有就是 00:00。
+        跨過午夜是：某一節 close < open、一整天的一節不是從 00:00 開始、或下一節比上一節收盤還早開。
         """
         crosses = any(
             s.close < s.open or (s.close == s.open and s.open != time(0))

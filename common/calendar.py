@@ -1,15 +1,14 @@
 """
-交易日曆 storage/reference/calendar.json，一份日曆一筆，鍵是它的名字（例如 TAIWAN）：
-- weekdays：每週固定開市的星期，寫名稱（"monday" … "sunday"）；讀進來是 date.weekday()（週一 = 0）
+交易日曆 `storage/reference/calendar.json`，一份日曆一筆，鍵是它的名字（例如 TAIWAN），日期一律 "YYYYMMDD"：
+
+- weekdays：每週固定開市的星期，寫名稱（"monday" … "sunday"）
 - start：日曆從哪天開始，更早的日子不知道有沒有開市
-- holidays：事先公布的休市日（證交所休市日表），只留落在 weekdays 的
-- closures：事先沒公布、實際卻沒開市的日子（颱風停市），比對證交所每月的實際交易日找出來
+- holidays：事先公布的休市日，只留落在 weekdays 的
+- closures：事先沒公布、實際卻沒開市的日子（颱風停市）
 - scheduled_through：休市日表涵蓋到哪一天，之後的日子不知道有沒有開市
 
-實際交易日核對到哪一天（confirmed_through，在這之前的 closures 是確定的）另外放 calendar_confirmed.json：{"TAIWAN": "20261224"}。
-它講的是這台電腦的資料更新到哪，每次更新都會變，所以不進 git；跑過 market_updater 才有。
-
-日期一律 "YYYYMMDD"。這裡只有格式、讀取與規則；寫檔、什麼時候更新、怎麼找出 closures 在 market_updater（一份檔案一個寫入者）。
+`calendar_confirmed.json` 是實際交易日核對到哪一天，在這之前的 closures 是確定的：{"TAIWAN": "20261224"}。
+這裡只有格式、讀取與規則，寫檔在 market_updater。
 """
 
 import json
@@ -144,10 +143,8 @@ class TradingCalendar:
 
     def trading_date(self, dt: datetime, day_boundary: time) -> date:
         """
-        `dt` 這個時間點屬於哪個交易日：`day_boundary`（交易時段的分界，期貨是夜盤開盤 15:00；00:00 是交易日
-        就是日曆日）（含）之後算隔天，其他算當天，再往後滾到交易日。
-        週五 15:00 的夜盤算到週六、週六凌晨的後半段也是週六，週六不開市，都滾到下週一；連假前的夜盤同理。
-        直接比時間，所以剛好在開盤那一刻也不會落在分界上。超出日曆涵蓋的範圍會報錯（is_trading_day）。
+        `dt` 這個時間點屬於哪個交易日：`day_boundary`（含）之後算隔天，再往後滾到交易日。期貨的分界是夜盤開盤
+        15:00，所以週五 15:00 到週六凌晨都算下週一；00:00 就是日曆日。超出日曆涵蓋的範圍會報錯。
         """
         d = dt.date()
         if day_boundary != time(0) and dt.time() >= day_boundary:

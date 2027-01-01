@@ -1,8 +1,7 @@
 """
 某一檔在某個交易日，每一節實際幾點開、幾點收（有日期）。期貨、股票都適用。
 
-products.json 的 Session 是固定的時刻表，沒有日期、不分合約；這裡加上日曆（夜盤開在前一個交易日）與到期規則
-（台指期最後交易日的日盤 13:30 收，同一天其他月份照常 13:45）。
+products.json 的 Session 是固定的時刻表，這裡加上日曆（夜盤開在前一個交易日）和到期規則（最後交易日提早收）。
 """
 
 from datetime import date, datetime, time, timedelta

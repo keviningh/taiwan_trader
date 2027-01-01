@@ -1,13 +1,12 @@
 """
-換月排程 storage/reference/rollovers.json：{"TAIFEX.TX": {換月日: {from, to, price_date, old_settle, new_settle}}}。
-- 換月日是新合約使用的第一天（market_updater 的 reference/rollover.py 從到期規則往前推）
-- price_date 是換月日的前一個交易日（舊合約最後一天），兩個價格都是這天的結算價（到期合約用最後結算價）。抓不到就是 null，
-  只影響係數，哪天用哪個合約不受影響
-- 換月日之前的 bar 乘 new_settle / old_settle 接上新合約（往回累乘）
+換月排程 `storage/reference/rollovers.json`：{"TAIFEX.TX": {換月日: {from, to, price_date, old_settle, new_settle}}}。
 
-檔案裡的合約寫期交所的代號（TX202608），日期寫 "YYYYMMDD"；讀進來是 Symbol 與 date。
-這裡只有格式、讀取與規則；寫檔、怎麼抓結算價在 market_updater（一份檔案一個寫入者）。
-WT 不需要 hots.json：csv 模式直接讀已經復權好的 HOT csv（storage/csv/）。
+- 換月日是新合約使用的第一天
+- price_date 是換月日的前一個交易日（舊合約最後一天），兩個價格都是這天的結算價（到期合約用最後結算價）。
+  抓不到就是 null，只影響復權係數
+- 合約寫期交所的代號（TX202608），日期寫 "YYYYMMDD"；讀進來是 Symbol 與 date
+
+這裡只有格式、讀取與規則，寫檔在 market_updater。
 """
 
 import json
@@ -72,9 +71,8 @@ def read_rollovers(reference_path: Path) -> dict:
 
 class RolloverSchedule:
     """
-    一個期貨商品的換月排程與復權係數表。係數照 `through` 算：只算換月日 <= `through` 的
-    （新合約還沒有資料的換月不算，否則整條會多乘一次）。`through` 由使用的人給：HOT csv 用 1 分 K 的最後一天，
-    回測用日曆核對過的那天（1 分 K 也只建到那天）。還沒有換月就是空的，係數都是 1。
+    一個期貨商品的換月排程與復權係數表。還沒有換月就是空的，係數都是 1。
+    係數只算換月日 <= `through` 的：新合約還沒有資料的換月不能算，否則整條會多乘一次。
     """
 
     def __init__(self, rollovers: list[Rollover], through: date) -> None:
@@ -93,8 +91,8 @@ class RolloverSchedule:
     @cached_property
     def factors(self) -> list[tuple[date, float]]:
         """
-        [(換月日, 係數), ...] 由小到大：換月日之前的交易日乘這個係數，最後一段是 1.0（真實價格）。
-        要用到的換月缺結算價就報錯；只問哪天用哪個合約的人不會碰到。
+        [(換月日, 係數), ...] 由小到大：換月日之前的交易日乘這個係數，最後一次換月之後是 1.0。
+        要用到的換月缺結算價就報錯。
         """
         factors, cum = [], 1.0
         for r in reversed(self.rollovers):
@@ -109,14 +107,11 @@ class RolloverSchedule:
         return factors[::-1]
 
     def factor(self, day: date) -> float:
-        """`day` 那個交易日的係數：第一個換月日 > day 的那一段；最後一次換月之後是 1.0。"""
+        """`day` 那個交易日的係數，最後一次換月之後是 1.0。"""
         return next((f for switch, f in self.factors if day < switch), 1.0)
 
     def contract_on(self, day: date) -> Symbol | None:
-        """
-        `day` 那個交易日連續合約用的合約，例如 TAIFEX.TX.202608：最後一次換月日 <= day 的那個新合約，第一次換月之前是
-        它換出去的合約（更早的日子沒有資料）。還沒有任何換月回 None。
-        """
+        """`day` 那個交易日用的合約，例如 TAIFEX.TX.202608。第一次換月之前是它換出去的合約；還沒有任何換月回 None。"""
         if not self.rollovers:
             return None
         symbol = self.rollovers[0].from_symbol
