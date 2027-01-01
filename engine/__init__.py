@@ -1,8 +1,4 @@
-"""
-engine 的入口：寫策略、跑回測要用的都從這裡 import，不用知道放在裡面哪個檔。
-
-engine 不認得任何一支策略，也不知道資料放在哪；那些由使用的人給，例如 `trading/`。
-"""
+"""engine 的入口：寫策略、跑回測要用的都從這裡 import。"""
 
 from common.calendar import TradingCalendar
 from common.products import ProductCatalog

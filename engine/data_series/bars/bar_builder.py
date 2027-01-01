@@ -25,7 +25,7 @@ class BarBuilder(ABC):
     def begin(
         self, dt: datetime, trading_date: date, sections: list[DatedSection]
     ) -> None:
-        """一節開盤，或上一根剛收完：時間 K 從 `dt` 開始下一根。量 K 等第一筆成交，這裡不用做事。"""
+        """從 `dt` 開始下一根。量 K 等第一筆成交，這裡不用做事。"""
 
     @abstractmethod
     def label(self, dt: datetime, sections: list[DatedSection]) -> datetime:

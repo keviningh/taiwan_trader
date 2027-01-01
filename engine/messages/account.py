@@ -1,6 +1,4 @@
-"""
-券商帳戶：Gateway 把 `AccountSnapshot`、`PositionSettled` 發布到 `account`，策略端也可以送 `AccountQuery` 去要一份快照。
-"""
+"""券商帳戶的訊息：快照、到期結算、查詢。"""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -8,7 +6,7 @@ from datetime import datetime
 
 @dataclass(frozen=True, slots=True)
 class AccountQuery:
-    """查詢實際帳戶：Gateway 回一份帳戶快照。開盤、斷線重連後、收盤後的全面對帳用。"""
+    """查詢實際帳戶，Gateway 回一份快照。"""
 
     dt: datetime
 
@@ -32,7 +30,7 @@ class Position:
 
 @dataclass(frozen=True, slots=True)
 class AccountSnapshot:
-    """實際帳戶的快照。Gateway 成交後、收盤後主動發，收到查詢也回一份。"""
+    """實際帳戶的快照。成交後、收盤後主動發，收到查詢也回一份。"""
 
     dt: datetime
     positions: tuple[Position, ...]  # 有部位的合約

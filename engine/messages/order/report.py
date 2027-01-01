@@ -1,8 +1,4 @@
-"""
-委託回報：Gateway → 策略端，發布到 `exec.report`。一種回報一個型別，各自只帶需要的欄位。
-
-單號是策略端當初送出時的單號。不帶策略，策略端用單號自己對回去。價格一律是真實合約的價格，沒有復權。
-"""
+"""委託回報：Gateway → 策略端。單號是策略端送出時給的，價格是合約真的價格，沒有復權。"""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -57,9 +53,7 @@ class OrderCancelRejected(_Report):
 
 @dataclass(frozen=True, slots=True)
 class OrderFilled(_Report):
-    """
-    成交。帶買賣方向：二擇一的單光看單號不知道是哪一腳成交，部位要往哪邊加看這個。
-    """
+    """成交。帶買賣方向：二擇一的單只看單號，不知道是哪一腳成交。"""
 
     side: Side
     price: float

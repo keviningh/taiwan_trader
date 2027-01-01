@@ -1,10 +1,7 @@
 """
-開始之前的歷史資料：看 `MarketData` 要哪幾種 K、幾根，自己挑檔案、合出來。
+開始之前的 K：照 `MarketData` 要的種類和根數，挑檔案、合出來。資料不夠就有幾根給幾根。
 
-- 挑檔案：日 K 先找日 K 檔，再來 1 分 K、tick；分鐘 K 先找 1 分 K 檔，再來 tick；量 K 只用 tick。
-  檔案要有開始日的前一個交易日才用，不然中間會空一段。都沒有就不補。
-- 合 K 跟盤中一樣用 `BarSeries`，不直接拿檔案裡的 K：檔案沒有平盤。
-- 資料不夠就有幾根給幾根，開始後由 `MarketData` 自己累積。
+檔案照日 K、1 分 K、tick 的順序找，只找合得出那種 K 的，而且要有開始日的前一個交易日。
 """
 
 from datetime import date
@@ -72,7 +69,7 @@ class HistoryLoader:
     def _replay(
         instrument: Instrument, kind: Bars, reader: TradeReader, days: list[date]
     ) -> list[Bar]:
-        """用自己的時鐘把這幾天播一遍，合出來的 K。"""
+        """用自己的時鐘把這幾天播一遍，合出來的 K 才跟盤中一樣。"""
         clock = SimulatedClock()
         series = BarSeries(clock, instrument, kind, on_bar=lambda is_new: None)
 

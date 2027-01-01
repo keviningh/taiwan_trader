@@ -1,8 +1,4 @@
-"""
-委託請求：策略端 → Gateway，用 `send` 送。一種請求一個型別。
-
-單號是 OMS 給的，從送出到成交都是同一個。不帶策略 —— Gateway 不知道策略，策略端用單號自己對回去。
-"""
+"""委託請求：策略端 → Gateway。單號是 OMS 給的，從送出到成交都是同一個。"""
 
 from dataclasses import dataclass
 from datetime import datetime

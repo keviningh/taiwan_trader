@@ -1,7 +1,4 @@
-"""
-一個合約的全部規格。組裝時每個合約建一個，發給要用的元件：其他地方不拆代號、不查商品目錄，日曆也跟它拿。
-手續費看帳戶用哪個收費方案，不在這裡，見 fees.py。
-"""
+"""一個合約的全部規格，要用的元件都跟它拿。手續費不在這裡，見 `fees.py`。"""
 
 from datetime import date, datetime
 
@@ -33,7 +30,7 @@ class Instrument:
         return cls(symbol, catalog.get(parsed.exchange, parsed.product), calendar)
 
     def sections_on(self, day: date) -> list[DatedSection]:
-        """交易日 `day` 的每一節幾點開、幾點收，照時間排（結算日日盤 13:30 收）。不是交易日、已經到期都報錯。"""
+        """交易日 `day` 的每一節幾點開、幾點收，照時間排。不是交易日、已經到期都報錯。"""
         return self._sessions.sections_on(self._parsed, day)
 
     def __repr__(self) -> str:

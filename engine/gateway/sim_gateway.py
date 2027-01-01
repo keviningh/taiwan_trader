@@ -1,13 +1,9 @@
 """
-模擬 Gateway：一個合約、一個帳戶。收委託、檢查、撮合、發回報，並記一份實際帳戶。回測和沙盤共用，差別只在行情和時鐘。
+模擬 Gateway：一個合約、一個帳戶。收委託、檢查、撮合、發回報，並記一份券商的帳。
 
-- 只認得單號、合約，不知道策略。只收市價、限價；條件單扣在策略端，送到這裡是程式寫錯。
-- 行情先進這裡（`on_data`），再給策略端：策略端看到這個價格時，這一筆造成的成交已經發生。
-- 只撮送到之後的成交：T 送到的單，撮得到 T 的下一筆。例外是 K 棒裡觸發的條件單，見 `_fill_inside_bar`。
+- 行情先進這裡（`on_data`），再給策略端。
+- 只撮送到之後的成交，例外見 `_fill_inside_bar`。
 - 開盤（含）到收盤（不含）才收單、才撮合。
-- 到期那一刻收盤時，剩下的部位用最後成交價結算。
-- 規則跟真的券商一樣嚴，回測放水的話，實盤就會被拒。
-- 還沒做：部分成交（一律全部成交）、保證金不夠就拒單、開盤前收單（`PRE_OPEN`）。
 """
 
 from dataclasses import replace
@@ -105,8 +101,7 @@ class SimGateway:
     ) -> float | None:
         """
         這張單遇到這一筆，成交在什麼價；不成交回 None。
-        限價單：上一筆就碰到限價，表示是之後才送到、馬上能成交的，成交在這一筆的價格；不然是掛著等的，成交在限價。
-        這一節的第一筆沒有上一筆，一律當成馬上能成交的。
+        限價單：上一筆就碰到限價（或這是這一節的第一筆），是馬上能成交的，成交在這一筆的價格；不然是掛著等的，成交在限價。
         """
         if order.type is OrderType.MARKET:
             ticks = self._spec.tick_sizes
@@ -119,8 +114,8 @@ class SimGateway:
 
     def _fill_inside_bar(self, request: NewOrder) -> None:
         """
-        K 棒裡觸發的單，當成馬上遇到一筆觸發時的價格。等下一筆的話，那已經是這根 K 的另一端。
-        觸發時的價格：這一筆是從同一根的上一筆連續走過來的，中間經過觸發價就是觸發價；開盤就越過的是開盤價。
+        K 棒裡觸發的單，馬上用觸發時的價格撮，不等下一筆：那已經是這根 K 的另一端。
+        從同一根的上一筆走過來，中間經過觸發價就是觸發價；開盤就越過的是開盤價。
         """
         before, last = self._previous_trade, self._last_trade
         price = last.price
@@ -166,7 +161,7 @@ class SimGateway:
         self._book.clear()
 
     def _settle(self, trading_date: date) -> None:
-        """到期結算。官方是指數最後一段時間的平均，這裡用最後成交價代替。"""
+        """到期結算，用最後成交價代替官方的結算價。"""
         settled = PositionSettled(
             self._clock.now(), self._symbol, self._last_trade.price
         )

@@ -1,9 +1,6 @@
 """
-行情：行情來源發、策略端收。三種模式共用，只是資料。
-
-每則都帶時間（事件發生的時間）、商品代號（合約，例如 `TAIFEX.TX.202607`）、交易日（夜盤屬於隔天的交易日）。
-交易日是交易所的資料本來就帶的；每則自己就完整，不靠之前收過的交易狀態。
-`Bar` 例外，不帶代號：它還沒有上匯流排，只在程式裡交給要用的人。
+行情：行情來源發、策略端收。每則都帶時間、合約代號、交易日（夜盤屬於隔天的交易日）。
+`Bar` 不帶代號：它不上匯流排，只在程式裡用。
 """
 
 from dataclasses import dataclass
@@ -27,7 +24,7 @@ class Trade:
 
 @dataclass(frozen=True, slots=True)
 class Book:
-    """五檔：買賣各最多 5 檔，從最好的價往外排。資料有才發。"""
+    """五檔：買賣各最多 5 檔，從最好的價往外排。"""
 
     dt: datetime
     symbol: str
@@ -56,7 +53,7 @@ class Book:
 class Bar:
     """一根收完的 K。"""
 
-    dt: datetime  # 收完的時刻；時間 K 跟 CSV 的標籤一樣
+    dt: datetime  # 收完的時刻
     trading_date: date
     open: float
     high: float
@@ -73,10 +70,7 @@ class StatusKind(Enum):
 
 @dataclass(frozen=True, slots=True)
 class Status:
-    """
-    交易狀態。開盤、收盤帶節的名字（products.json 的 `day`、`night`）；換交易日不屬於哪一節，是 None。
-    開盤另外帶這一節幾點收，收的人不用查日曆就能排時間。
-    """
+    """交易狀態。開盤、收盤帶節的名字（`day`、`night`），換交易日是 None。"""
 
     dt: datetime
     symbol: str

@@ -1,6 +1,4 @@
-"""
-接好的引擎：啟動的順序、行情怎麼分給 Gateway 和策略端。每種模式共用；選哪些零件在各模式自己的檔（`backtest.py`）。
-"""
+"""接好的引擎：啟動的順序、行情怎麼分給 Gateway 和策略端。每種模式共用。"""
 
 from typing import NamedTuple
 

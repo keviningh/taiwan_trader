@@ -1,6 +1,4 @@
-"""
-組裝回測：檢查設定、選回測的零件（模擬時鐘、播放、模擬 Gateway），補開始之前的 K，接成 `Engine`。
-"""
+"""組裝回測：檢查設定、選零件，補開始之前的 K，接成 `Engine`。"""
 
 from datetime import date, timedelta
 from pathlib import Path
@@ -76,8 +74,8 @@ def build_backtest(
 
 def _days(instrument: Instrument, backtest: BacktestConfig) -> tuple[date, date]:
     """
-    從哪個交易日播到哪個交易日：填的縮到有資料的範圍，少跑了交易日就提醒；沒填的是有資料的第一天、最後一天。
-    中間缺的天，逐筆是缺檔，報錯；K 棒分不出是缺資料還是停牌，照跑。
+    從哪個交易日播到哪個交易日：縮到有資料的範圍，少跑了交易日就提醒。
+    中間缺的天，逐筆報錯；K 棒分不出是缺資料還是停牌，照跑。
     """
     symbol, reader = instrument.symbol, backtest.reader
     available = reader.days(symbol)
@@ -103,7 +101,7 @@ def _days(instrument: Instrument, backtest: BacktestConfig) -> tuple[date, date]
     return days[0], days[-1]
 
 
-# ---- 開跑前的檢查：設定對不上就報錯，不然會安靜地跑出錯的結果 ----
+# ---- 開跑前的檢查：設定對不上就報錯 ----
 
 
 def _check_rules(instrument: Instrument, rules: list[Rule]) -> None:
@@ -129,7 +127,7 @@ def _check_reader(strategy: Strategy, reader: TradeReader) -> None:
 
 
 def _check_latency(backtest: BacktestConfig) -> None:
-    """K 棒拆出來的成交，時間是假的：加了延遲，K 棒裡觸發的單會晚一根才成交。"""
+    """K 棒拆出來的成交，時間是假的，不能加延遲。"""
     if isinstance(backtest.reader, BarReader) and backtest.latency:
         raise ValueError(
             f"latency must be 0 when trades come from bars, got {backtest.latency}"

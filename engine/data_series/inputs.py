@@ -7,8 +7,7 @@
         "kd": Indicator(partial(kd, n=9), on="m5", window=60, count=2),
     }
 
-指標的公式在 `indicators/`，參數用 `partial` 先填好；只有一支策略用的公式寫在那支策略自己的檔。
-K 是從外面來的，啟動期可以先補；指標是從 K 算出來的，由 `MarketData` 算。
+指標的參數用 `partial` 先填好。
 """
 
 from collections.abc import Callable, Sequence
@@ -42,7 +41,7 @@ class TimeBars:
 
 @dataclass(frozen=True)
 class VolumeBars:
-    """量 K，每累積 `size` 口一根，留最近 `count` 根。要真的 tick 才準；1 分 K 拆出來的一筆量很大，只是近似。"""
+    """量 K，每累積 `size` 口一根，留最近 `count` 根。要真的 tick 才準。"""
 
     size: float
     count: int

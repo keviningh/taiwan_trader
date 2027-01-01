@@ -1,8 +1,6 @@
 """
-交易費用：手續費照帳戶的收費方案（storage/reference/fee_plans.json），稅照商品（products.json 的 tax_rates）。
-
-只負責算一筆成交的手續費和稅。是不是當沖由帳戶判斷（要看平掉的是不是當天開的倉）。
-成交金額 = 價格 × 乘數 × 數量。不四捨五入，也還沒有最低手續費。
+交易費用：手續費照帳戶的收費方案，稅照商品。只算一筆成交，是不是當沖由帳戶判斷。
+成交金額 = 價格 × 乘數 × 數量，不四捨五入。
 """
 
 import json
@@ -15,7 +13,7 @@ FEE_PLANS_FILE = "fee_plans.json"
 
 
 class Commission(NamedTuple):
-    """手續費怎麼收。加一種收費方式（最低手續費、掛單吃單不同價）只改這裡。"""
+    """手續費怎麼收。"""
 
     amount: float
     by_volume: bool  # True：`amount` 是元/口（期貨）；False：成交金額的比率（股票）

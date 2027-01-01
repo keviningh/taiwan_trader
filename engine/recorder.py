@@ -1,13 +1,12 @@
 """
-紀錄器：把匯流排上發生過的事馬上寫成檔案，程式中途停掉，前面的也都在。回測、實盤用同一份。
-只有組裝認得它，發布的零件不知道有沒有人在記。
+紀錄器：把匯流排上發生過的事馬上寫成檔案，程式中途停掉，前面的也都在。
 
     round_trips.csv   一列一趟平掉的來回
     orders.csv        一列一件委託的事：送出的請求、Gateway 的回報、擋下的單
-    equity.csv        一列一次權益：開盤期間每分鐘一次，收盤後一次
-    alerts.csv        一列一件要注意的事：平不掉的單、有問題的成交、風控的限制變了
+    equity.csv        一列一次權益
+    alerts.csv        一列一件要注意的事
 
-列的先後是策略端知道的先後；`dt` 是事情發生的時間，回報晚一點才到，所以不一定一列比一列晚。
+`dt` 是事情發生的時間，回報晚一點才到，所以不一定一列比一列晚。
 """
 
 import csv
@@ -88,7 +87,7 @@ _EVENTS = {
 
 class Recorder:
     def __init__(self, bus: Bus, folder: Path) -> None:
-        """`folder` 是這次執行專用的，已經存在就報錯，才不會跟別次的混在一起。"""
+        """`folder` 是這次執行專用的，已經存在就報錯。"""
         folder.mkdir(parents=True)
         self._writers = {}  # 檔名 -> 寫的人；寫檔失敗後是空的
         for name, header in _HEADERS.items():
@@ -188,7 +187,7 @@ class Recorder:
         self._write("alerts", (dt, _LEVELS[kind], kind, rule, detail))
 
     def _write(self, name: str, row: Iterable[Any]) -> None:
-        """寫不進去（例如硬碟滿了）就通知一次、不再記，交易不能跟著停。"""
+        """寫不進去就通知一次、不再記，交易不能跟著停。"""
         if name not in self._writers:
             return
         try:

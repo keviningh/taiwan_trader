@@ -1,10 +1,7 @@
 """
-匯流排：整個引擎一條，行情來源、Gateway、策略端之間只透過它溝通。`publish` 通知訂閱這個頻道的每一個，
-`send` 把命令交給指定的目的地。
+匯流排：行情來源、Gateway、策略端之間只透過它溝通。`publish` 通知訂閱這個頻道的每一個，`send` 把命令交給指定的目的地。
 
-送達一律經過 clock（延遲 0 也一樣），一筆資料引起的反應才會照順序做完。訂閱者在發布的當下決定。
-延遲只套用在跟 Gateway 的往來：委託、回報、帳戶快照。行情不延遲 —— K 照時間準時收，成交晚到就進不了那一根。
-現在只有程式內傳送；網路的橋之後再加。
+送達一律經過 clock，延遲 0 也一樣。延遲只套用在跟 Gateway 的往來，行情不延遲。
 """
 
 from collections.abc import Callable
@@ -18,7 +15,7 @@ Handler = Callable[[Any], None]
 
 GATEWAY = "gateway"  # 目的地：委託、帳戶查詢送到這裡
 
-# 頻道。一個引擎只跑一個合約，所以不用再分是哪個合約
+# 頻道
 TRADE = "md.trade"
 BOOK = "md.book"
 STATUS = "md.status"

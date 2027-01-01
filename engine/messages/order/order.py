@@ -1,8 +1,4 @@
-"""
-交易所收的委託，市價或限價。送到 Gateway 的只有這一種。
-
-策略想要的單（市價、限價、條件單）在 `engine/client/shared/order_intent.py`，由執行器轉成這一種才送出。
-"""
+"""交易所收的委託，市價或限價。送到 Gateway 的只有這一種；策略想要的單是 `OrderIntent`。"""
 
 from dataclasses import dataclass
 from enum import Enum, IntEnum
@@ -21,7 +17,7 @@ class OrderType(Enum):
 
 
 class TimeInForce(Enum):
-    """有效期間。跟期交所一樣：市價單用 IOC，限價單用 ROD，其他組合 Gateway 會拒單。"""
+    """有效期間。市價單用 IOC，限價單用 ROD，其他組合 Gateway 會拒單。"""
 
     ROD = "rod"  # 當節有效
     IOC = "ioc"  # 立即成交，剩下的取消
